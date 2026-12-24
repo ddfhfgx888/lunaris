@@ -1,0 +1,78 @@
+{
+  "data": [
+    {
+      "id": "anthropic/claude-sonnet-5.5",
+      "canonical_slug": "anthropic/claude-sonnet-5.5",
+      "name": "Anthropic: Claude Sonnet 5.5",
+      "created": 1790000000,
+      "description": "精简的测试数据（字段结构按 OpenRouter 文档的 GET /api/v1/models）",
+      "context_length": 1000000,
+      "architecture": {"modality": "text+image->text", "input_modalities": ["text", "image", "file"], "output_modalities": ["text"], "tokenizer": "Claude", "instruct_type": null},
+      "pricing": {"prompt": "0.000003", "completion": "0.000015", "request": "0", "image": "0", "input_cache_read": "0.0000003", "input_cache_write": "0.00000375"},
+      "top_provider": {"context_length": 1000000, "max_completion_tokens": 64000, "is_moderated": false},
+      "per_request_limits": null,
+      "supported_parameters": ["include_reasoning", "max_tokens", "reasoning", "stop", "temperature", "tool_choice", "tools", "top_p"]
+    },
+    {
+      "id": "openai/gpt-5.4-mini",
+      "canonical_slug": "openai/gpt-5.4-mini",
+      "name": "OpenAI: GPT-5.4 Mini",
+      "created": 1789000000,
+      "context_length": 400000,
+      "architecture": {"modality": "text+image->text", "input_modalities": ["text", "image"], "output_modalities": ["text"], "tokenizer": "GPT"},
+      "pricing": {"prompt": "0.00000025", "completion": "0.000002", "input_cache_read": "0.000000025"},
+      "top_provider": {"context_length": 400000, "max_completion_tokens": 128000, "is_moderated": true},
+      "supported_parameters": ["max_tokens", "reasoning", "response_format", "structured_outputs", "tools"]
+    },
+    {
+      "id": "deepseek/deepseek-v4-flash",
+      "name": "DeepSeek: DeepSeek V4 Flash",
+      "created": 1788000000,
+      "context_length": 163840,
+      "architecture": {"input_modalities": ["text"], "output_modalities": ["text"], "tokenizer": "DeepSeek"},
+      "pricing": {"prompt": "0.0000002", "completion": "0.0000008"},
+      "top_provider": {"context_length": 163840, "max_completion_tokens": 32768, "is_moderated": false},
+      "supported_parameters": ["max_tokens", "temperature", "tools"]
+    },
+    {
+      "id": "deepseek/deepseek-v4-flash:free",
+      "name": "DeepSeek: DeepSeek V4 Flash (free)",
+      "created": 1788000000,
+      "context_length": 163840,
+      "architecture": {"input_modalities": ["text"], "output_modalities": ["text"], "tokenizer": "DeepSeek"},
+      "pricing": {"prompt": "0", "completion": "0"},
+      "top_provider": {"context_length": 163840, "max_completion_tokens": null, "is_moderated": false},
+      "supported_parameters": ["max_tokens", "temperature"]
+    },
+    {
+      "id": "qwen/qwen3.8-max:thinking",
+      "name": "Qwen: Qwen3.8 Max (thinking)",
+      "created": 1787000000,
+      "context_length": 262144,
+      "architecture": {"input_modalities": ["text"], "output_modalities": ["text"], "tokenizer": "Qwen"},
+      "pricing": {"prompt": "0.0000012", "completion": "0.000006"},
+      "top_provider": {"context_length": 262144, "max_completion_tokens": 65536, "is_moderated": false},
+      "supported_parameters": ["max_tokens", "temperature"]
+    },
+    {
+      "id": "moonshotai/kimi-k3.1",
+      "name": "MoonshotAI: Kimi K3.1",
+      "created": 1786000000,
+      "context_length": 262144,
+      "architecture": {"input_modalities": ["text"], "output_modalities": ["text"], "tokenizer": "Other"},
+      "pricing": {"prompt": "0.0000006", "completion": "0.0000025"},
+      "top_provider": {"context_length": 262144, "max_completion_tokens": 65536, "is_moderated": false},
+      "supported_parameters": ["max_tokens", "tools"]
+    },
+    {
+      "id": "openrouter/auto",
+      "name": "Auto Router",
+      "created": 1700000000,
+      "context_length": 2000000,
+      "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"], "tokenizer": "Router"},
+      "pricing": {"prompt": "-1", "completion": "-1"},
+      "top_provider": {"context_length": null, "max_completion_tokens": null, "is_moderated": false},
+      "supported_parameters": []
+    }
+  ]
+}

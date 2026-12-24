@@ -1,0 +1,17 @@
+{
+  "vendor": "minimax",
+  "label": "MiniMax",
+  "cherryOwners": ["minimax"],
+  "defaults": { "vis": "full", "toggleParam": "thinking_type", "budget": "toggle" },
+  "adjust": [],
+  "rules": [
+    { "id": "minimax-media", "family": "MiniMax 图像生成", "re": ["^image-01"], "kind": "image_gen", "prio": 300 },
+    { "id": "minimax-text-01", "family": "MiniMax-Text-01", "re": ["^minimax-(text-)?01"], "ctx": 1000192, "out": 0, "caps": "t", "mods": "t", "prio": 110 },
+    { "id": "minimax-vl-01", "family": "MiniMax-VL-01", "re": ["^minimax-vl-01"], "ctx": 1000192, "out": 0, "caps": "v", "mods": "ti", "prio": 111 },
+    { "id": "abab-6-5s", "family": "abab6.5s", "re": ["^abab6[.-]5s"], "ctx": 245760, "out": 8192, "caps": "t", "mods": "t", "prio": 110 },
+    { "id": "abab-6-5", "family": "abab6.5", "re": ["^abab6[.-]5"], "ctx": 8192, "out": 2048, "caps": "t", "mods": "t" },
+    { "id": "abab-fallback", "family": "abab", "re": ["^abab"], "ctx": 8192, "out": 2048, "caps": "t", "mods": "t", "fb": true },
+    { "id": "minimax-m1-fallback", "family": "MiniMax-M1", "re": ["^minimax-m1"], "ctx": 1000000, "out": 80000, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "fb": true },
+    { "id": "minimax-fallback", "family": "MiniMax-M", "re": ["^minimax"], "ctx": 204800, "out": 131072, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "fb": true }
+  ]
+}

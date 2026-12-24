@@ -1,0 +1,17 @@
+{
+  "vendor": "tencent",
+  "label": "腾讯混元 Hunyuan",
+  "cherryOwners": ["tencent"],
+  "defaults": { "vis": "full", "toggleParam": "enable_thinking", "budget": "toggle" },
+  "adjust": [],
+  "rules": [
+    { "id": "hunyuan-image", "family": "混元 图像 / 3D", "re": ["^(hunyuan|hy)-?(image|3d|dit)"], "kind": "image_gen", "prio": 300 },
+    { "id": "hunyuan-turbos", "family": "混元 TurboS", "re": ["^hunyuan-turbos"], "ctx": 262144, "out": 16384, "caps": "t", "mods": "t", "prio": 105 },
+    { "id": "hunyuan-t1", "family": "混元 T1", "re": ["^hunyuan-t1"], "ctx": 65536, "out": 32768, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "prio": 105 },
+    { "id": "hunyuan-vision", "family": "混元 Vision", "re": ["^hunyuan-(turbo-)?vision"], "ctx": 8192, "out": 2048, "caps": "v", "mods": "ti", "prio": 105 },
+    { "id": "hunyuan-large", "family": "混元 Large", "re": ["^hunyuan-large"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "prio": 105 },
+    { "id": "hunyuan-legacy", "family": "混元 Standard / Lite / Pro", "re": ["^hunyuan-(standard|lite|pro|code|role|functioncall|translation|turbo)"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "prio": 105 },
+    { "id": "hunyuan-fallback", "family": "混元", "re": ["^hunyuan"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "fb": true },
+    { "id": "hy-fallback", "family": "混元 HY", "re": ["^hy\\d"], "ctx": 262144, "out": 65536, "caps": "tr", "mods": "t", "rs": "effort:none,low,high:high", "vis": "full", "fb": true }
+  ]
+}

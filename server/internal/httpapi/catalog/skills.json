@@ -1,0 +1,531 @@
+[
+  {
+    "id": "anthropics-frontend-design",
+    "kind": "skill",
+    "name": "前端界面设计",
+    "description": "指导模型在做网页和应用界面时先确定审美方向，注意字体、配色与版式取舍，避免做出千篇一律的模板感页面。",
+    "category": "design",
+    "tags": [
+      "前端",
+      "UI",
+      "设计"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/frontend-design",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/frontend-design",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "anthropics-algorithmic-art",
+    "kind": "skill",
+    "name": "算法艺术（p5.js）",
+    "description": "用 p5.js 写带随机种子的生成艺术，可交互调节参数，适合流场、粒子系统等创意编程作品。",
+    "category": "design",
+    "tags": [
+      "生成艺术",
+      "p5.js",
+      "创意编程"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/algorithmic-art",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/algorithmic-art",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "anthropics-theme-factory",
+    "kind": "skill",
+    "name": "主题风格套件",
+    "description": "给幻灯片、文档、报告或落地页统一套用预置的配色与字体主题，也能按需即时生成新主题。",
+    "category": "design",
+    "tags": [
+      "主题",
+      "配色",
+      "字体"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/theme-factory",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/theme-factory",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "anthropics-slack-gif-creator",
+    "kind": "skill",
+    "name": "Slack 动图制作",
+    "description": "按 Slack 对尺寸和体积的限制制作动画 GIF，附带校验工具和动画设计思路。",
+    "category": "design",
+    "tags": [
+      "GIF",
+      "动画",
+      "Slack"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/slack-gif-creator",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/slack-gif-creator",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "anthropics-web-artifacts-builder",
+    "kind": "skill",
+    "name": "复杂网页成品构建",
+    "description": "用 React、Tailwind 和 shadcn/ui 组织多组件、带状态与路由的网页成品，适合比单文件 HTML 更复杂的场景。",
+    "category": "dev",
+    "tags": [
+      "React",
+      "Tailwind",
+      "前端"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/web-artifacts-builder",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/web-artifacts-builder",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "anthropics-webapp-testing",
+    "kind": "skill",
+    "name": "网页应用测试",
+    "description": "借助 Playwright 对本地 Web 应用做功能验证、界面调试、截图和浏览器日志查看。",
+    "category": "dev",
+    "tags": [
+      "测试",
+      "Playwright",
+      "调试"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/webapp-testing",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/webapp-testing",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "anthropics-mcp-builder",
+    "kind": "skill",
+    "name": "MCP 服务器开发指南",
+    "description": "指导如何设计并实现高质量的 MCP 服务器，覆盖 Python（FastMCP）与 Node/TypeScript 两条路线。",
+    "category": "dev",
+    "tags": [
+      "MCP",
+      "开发",
+      "API"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/mcp-builder",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/mcp-builder",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "anthropics-skill-creator",
+    "kind": "skill",
+    "name": "技能创建与评测",
+    "description": "从零编写技能、修改已有技能，并通过评测与对比来优化技能说明，提高被正确触发的概率。",
+    "category": "dev",
+    "tags": [
+      "技能",
+      "评测",
+      "提示词"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/skill-creator",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/skill-creator",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "anthropics-internal-comms",
+    "kind": "skill",
+    "name": "内部沟通写作",
+    "description": "按常见的企业内部格式撰写进展汇报、领导层简报、公司通讯、常见问题与事故报告等文稿。",
+    "category": "writing",
+    "tags": [
+      "汇报",
+      "公文",
+      "沟通"
+    ],
+    "author": "Anthropic",
+    "homepage": "https://github.com/anthropics/skills/tree/ca45fc496a3436251f191354091d557da31c15b5/skills/internal-comms",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "anthropics/skills",
+      "path": "skills/internal-comms",
+      "ref": "ca45fc496a3436251f191354091d557da31c15b5"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "obra-brainstorming",
+    "kind": "skill",
+    "name": "动手前先头脑风暴",
+    "description": "在开始任何创造性工作之前先梳理需求和方案，把模糊想法讨论成明确设计后再动手。",
+    "category": "productivity",
+    "tags": [
+      "规划",
+      "需求",
+      "设计"
+    ],
+    "author": "Jesse Vincent",
+    "homepage": "https://github.com/obra/superpowers/tree/2ce8aa15d05bd57213e6f746f953aafb7ded7a8b/skills/brainstorming",
+    "license": "MIT",
+    "source": {
+      "repo": "obra/superpowers",
+      "path": "skills/brainstorming",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "obra-writing-plans",
+    "kind": "skill",
+    "name": "编写实施计划",
+    "description": "拿到需求或规格后，在动代码之前先写出分步骤的实施计划，便于逐步执行与核对。",
+    "category": "productivity",
+    "tags": [
+      "计划",
+      "拆解",
+      "流程"
+    ],
+    "author": "Jesse Vincent",
+    "homepage": "https://github.com/obra/superpowers/tree/2ce8aa15d05bd57213e6f746f953aafb7ded7a8b/skills/writing-plans",
+    "license": "MIT",
+    "source": {
+      "repo": "obra/superpowers",
+      "path": "skills/writing-plans",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "obra-systematic-debugging",
+    "kind": "skill",
+    "name": "系统化排错",
+    "description": "遇到缺陷、测试失败或异常行为时，先定位根因再提出修复，避免凭猜测乱改。",
+    "category": "dev",
+    "tags": [
+      "调试",
+      "排错",
+      "根因"
+    ],
+    "author": "Jesse Vincent",
+    "homepage": "https://github.com/obra/superpowers/tree/2ce8aa15d05bd57213e6f746f953aafb7ded7a8b/skills/systematic-debugging",
+    "license": "MIT",
+    "source": {
+      "repo": "obra/superpowers",
+      "path": "skills/systematic-debugging",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "obra-test-driven-development",
+    "kind": "skill",
+    "name": "测试驱动开发",
+    "description": "实现功能或修复缺陷时先写失败的测试，再写实现，让每一步改动都有验证依据。",
+    "category": "dev",
+    "tags": [
+      "TDD",
+      "测试",
+      "开发流程"
+    ],
+    "author": "Jesse Vincent",
+    "homepage": "https://github.com/obra/superpowers/tree/2ce8aa15d05bd57213e6f746f953aafb7ded7a8b/skills/test-driven-development",
+    "license": "MIT",
+    "source": {
+      "repo": "obra/superpowers",
+      "path": "skills/test-driven-development",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "obra-requesting-code-review",
+    "kind": "skill",
+    "name": "发起代码评审",
+    "description": "完成任务或重要功能后、合并前，按固定流程请求评审并对照需求检查成果。",
+    "category": "dev",
+    "tags": [
+      "代码评审",
+      "质量",
+      "合并"
+    ],
+    "author": "Jesse Vincent",
+    "homepage": "https://github.com/obra/superpowers/tree/2ce8aa15d05bd57213e6f746f953aafb7ded7a8b/skills/requesting-code-review",
+    "license": "MIT",
+    "source": {
+      "repo": "obra/superpowers",
+      "path": "skills/requesting-code-review",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "obra-verification-before-completion",
+    "kind": "skill",
+    "name": "完成前先验证",
+    "description": "在宣称工作完成、已修复或测试通过之前，必须先运行验证命令并确认输出，用证据而不是断言说话。",
+    "category": "dev",
+    "tags": [
+      "验证",
+      "质量",
+      "测试"
+    ],
+    "author": "Jesse Vincent",
+    "homepage": "https://github.com/obra/superpowers/tree/2ce8aa15d05bd57213e6f746f953aafb7ded7a8b/skills/verification-before-completion",
+    "license": "MIT",
+    "source": {
+      "repo": "obra/superpowers",
+      "path": "skills/verification-before-completion",
+      "ref": "2ce8aa15d05bd57213e6f746f953aafb7ded7a8b"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "coreyhaines31-copywriting",
+    "kind": "skill",
+    "name": "营销文案撰写",
+    "description": "撰写或改写首页、落地页、定价页、产品页等营销文案，涵盖标题、价值主张、行动号召与口号。",
+    "category": "writing",
+    "tags": [
+      "文案",
+      "营销",
+      "落地页"
+    ],
+    "author": "Corey Haines",
+    "homepage": "https://github.com/coreyhaines31/marketingskills/tree/88c79f6528a9347420e57ceb1fff9a60de651768/skills/copywriting",
+    "license": "MIT",
+    "source": {
+      "repo": "coreyhaines31/marketingskills",
+      "path": "skills/copywriting",
+      "ref": "88c79f6528a9347420e57ceb1fff9a60de651768"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "coreyhaines31-content-strategy",
+    "kind": "skill",
+    "name": "内容策略规划",
+    "description": "规划要做哪些内容、覆盖哪些主题，包括选题集群、编辑日历与内容路线图。",
+    "category": "writing",
+    "tags": [
+      "内容",
+      "选题",
+      "SEO"
+    ],
+    "author": "Corey Haines",
+    "homepage": "https://github.com/coreyhaines31/marketingskills/tree/88c79f6528a9347420e57ceb1fff9a60de651768/skills/content-strategy",
+    "license": "MIT",
+    "source": {
+      "repo": "coreyhaines31/marketingskills",
+      "path": "skills/content-strategy",
+      "ref": "88c79f6528a9347420e57ceb1fff9a60de651768"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "coreyhaines31-customer-research",
+    "kind": "skill",
+    "name": "用户研究与洞察",
+    "description": "开展并分析用户研究：访谈与问卷整理、客服工单分析、用户画像和待办任务（JTBD）提炼。",
+    "category": "research",
+    "tags": [
+      "用户研究",
+      "访谈",
+      "画像"
+    ],
+    "author": "Corey Haines",
+    "homepage": "https://github.com/coreyhaines31/marketingskills/tree/88c79f6528a9347420e57ceb1fff9a60de651768/skills/customer-research",
+    "license": "MIT",
+    "source": {
+      "repo": "coreyhaines31/marketingskills",
+      "path": "skills/customer-research",
+      "ref": "88c79f6528a9347420e57ceb1fff9a60de651768"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "coreyhaines31-competitor-profiling",
+    "kind": "skill",
+    "name": "竞品画像分析",
+    "description": "根据竞品网址梳理其定位、产品、定价与打法，形成竞品画像和竞争格局概览。",
+    "category": "research",
+    "tags": [
+      "竞品",
+      "市场",
+      "调研"
+    ],
+    "author": "Corey Haines",
+    "homepage": "https://github.com/coreyhaines31/marketingskills/tree/88c79f6528a9347420e57ceb1fff9a60de651768/skills/competitor-profiling",
+    "license": "MIT",
+    "source": {
+      "repo": "coreyhaines31/marketingskills",
+      "path": "skills/competitor-profiling",
+      "ref": "88c79f6528a9347420e57ceb1fff9a60de651768"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "coreyhaines31-analytics",
+    "kind": "skill",
+    "name": "数据埋点与分析",
+    "description": "搭建、改进或审查网站与产品的埋点和度量体系，涉及 GA4、事件跟踪、UTM 与跟踪方案设计。",
+    "category": "data",
+    "tags": [
+      "埋点",
+      "GA4",
+      "指标"
+    ],
+    "author": "Corey Haines",
+    "homepage": "https://github.com/coreyhaines31/marketingskills/tree/88c79f6528a9347420e57ceb1fff9a60de651768/skills/analytics",
+    "license": "MIT",
+    "source": {
+      "repo": "coreyhaines31/marketingskills",
+      "path": "skills/analytics",
+      "ref": "88c79f6528a9347420e57ceb1fff9a60de651768"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "coreyhaines31-ab-testing",
+    "kind": "skill",
+    "name": "A/B 实验设计",
+    "description": "规划、设计并落地 A/B 测试与增长实验，包括假设、样本量、统计显著性与结果解读。",
+    "category": "data",
+    "tags": [
+      "实验",
+      "A/B",
+      "增长"
+    ],
+    "author": "Corey Haines",
+    "homepage": "https://github.com/coreyhaines31/marketingskills/tree/88c79f6528a9347420e57ceb1fff9a60de651768/skills/ab-testing",
+    "license": "MIT",
+    "source": {
+      "repo": "coreyhaines31/marketingskills",
+      "path": "skills/ab-testing",
+      "ref": "88c79f6528a9347420e57ceb1fff9a60de651768"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "huggingface-datasets",
+    "kind": "skill",
+    "name": "Hugging Face 数据集查询",
+    "description": "通过 Dataset Viewer API 查看数据集的子集与划分、分页读取样本、文本搜索、筛选以及获取规模统计。",
+    "category": "data",
+    "tags": [
+      "数据集",
+      "Hugging Face",
+      "API"
+    ],
+    "author": "Hugging Face",
+    "homepage": "https://github.com/huggingface/skills/tree/25910b3d0ba31a2ba102f901cdc9e008c278a69c/skills/huggingface-datasets",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "huggingface/skills",
+      "path": "skills/huggingface-datasets",
+      "ref": "25910b3d0ba31a2ba102f901cdc9e008c278a69c"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  },
+  {
+    "id": "huggingface-papers",
+    "kind": "skill",
+    "name": "Hugging Face 论文阅读",
+    "description": "读取 Hugging Face 论文页（含 arXiv 链接），获取作者、关联模型与数据集、代码仓库等元数据，并协助总结解读论文。",
+    "category": "research",
+    "tags": [
+      "论文",
+      "arXiv",
+      "AI 研究"
+    ],
+    "author": "Hugging Face",
+    "homepage": "https://github.com/huggingface/skills/tree/25910b3d0ba31a2ba102f901cdc9e008c278a69c/skills/huggingface-papers",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "huggingface/skills",
+      "path": "skills/huggingface-papers",
+      "ref": "25910b3d0ba31a2ba102f901cdc9e008c278a69c"
+    },
+    "install": {
+      "type": "skill-dir"
+    }
+  }
+]

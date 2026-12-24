@@ -1,0 +1,18 @@
+{
+  "vendor": "xai",
+  "label": "xAI Grok",
+  "cherryOwners": ["xai"],
+  "defaults": { "vis": "none", "toggleParam": "enable_thinking", "budget": "effort" },
+  "adjust": [
+    { "re": "^grok-3-mini", "set": { "vis": "full" } }
+  ],
+  "rules": [
+    { "id": "grok-image", "family": "Grok 图像生成", "re": ["^grok-.*image", "^grok-imagine"], "kind": "image_gen", "prio": 300 },
+    { "id": "grok-4-non-reasoning", "family": "Grok 4（非推理）", "re": ["^grok-4.*non-reasoning"], "ctx": 2000000, "out": 30000, "caps": "vt", "mods": "ti", "prio": 110 },
+    { "id": "grok-4-fast", "family": "Grok 4 Fast", "re": ["^grok-4-fast"], "ctx": 2000000, "out": 30000, "caps": "vtr", "mods": "ti", "rs": "none", "prio": 105 },
+    { "id": "grok-2-vision-legacy", "family": "Grok 2 Vision", "re": ["^grok-2-vision"], "ctx": 32768, "out": 4096, "caps": "vt", "mods": "ti", "prio": 105 },
+    { "id": "grok-4-plus-fallback", "family": "Grok 4+", "re": ["^grok-[4-9]"], "ctx": 256000, "out": 32768, "caps": "vtr", "mods": "ti", "rs": "none", "fb": true },
+    { "id": "grok-3-fallback", "family": "Grok 3", "re": ["^grok-3"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t", "fb": true },
+    { "id": "grok-fallback", "family": "Grok", "re": ["^grok"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t", "fb": true }
+  ]
+}

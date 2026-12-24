@@ -1,0 +1,180 @@
+{
+ "success": true,
+ "data": [
+  {
+   "model_name": "claude-opus-5-5",
+   "tags": "对话,工具,识图",
+   "model_type": "对话",
+   "quota_type": 0,
+   "model_ratio": 2,
+   "model_price": 0,
+   "completion_ratio": 5,
+   "cache_ratio": 0.05,
+   "cache_creation_5m_ratio": 1.25,
+   "enable_groups": [
+    "AWS-Bedrock-2",
+    "AWS-Claude-2",
+    "AWS-Claude-3",
+    "Anthropic-Claude-1"
+   ]
+  },
+  {
+   "model_name": "gpt-image-2-c",
+   "tags": "绘画",
+   "model_type": "图像",
+   "quota_type": 1,
+   "model_ratio": 0,
+   "model_price": 0.12,
+   "completion_ratio": 0,
+   "enable_groups": [
+    "Gpt-Image-1",
+    "Gpt-Image-2",
+    "Gpt-Image-3"
+   ]
+  },
+  {
+   "model_name": "gemini-3-pro-image-preview",
+   "tags": "绘画",
+   "model_type": "图像",
+   "quota_type": 1,
+   "model_ratio": 0,
+   "model_price": 0.33,
+   "completion_ratio": 0,
+   "enable_groups": [
+    "Aistudio-Gemini-1",
+    "Aistudio-Gemini-2",
+    "Aistudio-Gemini-3",
+    "Aistudio-Gemini-4"
+   ]
+  },
+  {
+   "model_name": "gpt-6-sol",
+   "tags": "对话,工具,识图,思考",
+   "model_type": "对话",
+   "quota_type": 0,
+   "model_ratio": 1,
+   "model_price": 0,
+   "completion_ratio": 5,
+   "cache_ratio": 0.1,
+   "cache_creation_ratio": 1.25,
+   "cache_creation_5m_ratio": 1.25,
+   "enable_groups": [
+    "Azure-Gpt-2",
+    "Azure-Gpt-3",
+    "Azure-Gpt-4",
+    "Azure-Gpt-5"
+   ]
+  },
+  {
+   "model_name": "gemini-2.5-pro",
+   "tags": "对话,识图,思考",
+   "model_type": "对话",
+   "quota_type": 0,
+   "model_ratio": 0.625,
+   "model_price": 0,
+   "completion_ratio": 8,
+   "cache_ratio": 0.1,
+   "enable_groups": [
+    "Aistudio-Gemini-2",
+    "Aistudio-Gemini-3",
+    "Aistudio-Gemini-4",
+    "Anti-Gemini-1"
+   ]
+  },
+  {
+   "model_name": "gpt-4o",
+   "tags": "对话,识图",
+   "model_type": "对话",
+   "quota_type": 0,
+   "model_ratio": 1.25,
+   "model_price": 0,
+   "completion_ratio": 4,
+   "cache_ratio": 0.5,
+   "enable_groups": [
+    "Azure-Gpt-1",
+    "Azure-Gpt-2",
+    "Azure-Gpt-3",
+    "Azure-Gpt-4"
+   ]
+  },
+  {
+   "model_name": "grok-imagine-video-1.5-preview",
+   "tags": "首帧",
+   "model_type": "音视频",
+   "quota_type": 1,
+   "model_ratio": 0,
+   "model_price": 0.01,
+   "completion_ratio": 0,
+   "enable_groups": [
+    "Xai-Grok-1"
+   ]
+  },
+  {
+   "model_name": "gpt-5",
+   "tags": "对话,思考,工具,识图",
+   "model_type": "对话",
+   "quota_type": 0,
+   "model_ratio": 0.625,
+   "model_price": 0,
+   "completion_ratio": 8,
+   "cache_ratio": 0.1,
+   "enable_groups": [
+    "Azure-Gpt-1",
+    "Azure-Gpt-2",
+    "Azure-Gpt-3",
+    "Azure-Gpt-4"
+   ]
+  },
+  {
+   "model_name": "synthetic-chat-per-call",
+   "tags": "对话",
+   "model_type": "对话",
+   "quota_type": 1,
+   "model_ratio": 0,
+   "model_price": 0.02,
+   "enable_groups": [
+    "Anthropic-Claude-1"
+   ]
+  }
+ ],
+ "group_ratio": {
+  "AWS-Bedrock-2": 0.58824,
+  "AWS-Claude-2": 0.88236,
+  "AWS-Claude-3": 1.1,
+  "Aistudio-Gemini-1": 0.17647,
+  "Aistudio-Gemini-2": 0.26471,
+  "Aistudio-Gemini-3": 0.44118,
+  "Aistudio-Gemini-4": 0.95589,
+  "Anthropic-Claude-1": 1.1,
+  "Anti-Gemini-1": 0.07353,
+  "Azure-Gpt-1": 0.044,
+  "Azure-Gpt-2": 0.1,
+  "Azure-Gpt-3": 0.22,
+  "Azure-Gpt-4": 0.44,
+  "Azure-Gpt-5": 0.6,
+  "Gpt-Image-1": 0.07353,
+  "Gpt-Image-2": 0.09192,
+  "Gpt-Image-3": 0.13787,
+  "Xai-Grok-1": 0.44118
+ },
+ "usable_group": {
+  "AWS-Bedrock-2": "AWS-Bedrock-2",
+  "AWS-Claude-2": "AWS-Claude-2",
+  "AWS-Claude-3": "AWS-Claude-3",
+  "Aistudio-Gemini-1": "Aistudio-Gemini-1",
+  "Aistudio-Gemini-2": "Aistudio-Gemini-2",
+  "Aistudio-Gemini-3": "Aistudio-Gemini-3",
+  "Aistudio-Gemini-4": "Aistudio-Gemini-4",
+  "Anthropic-Claude-1": "Anthropic-Claude-1",
+  "Anti-Gemini-1": "Anti-Gemini-1",
+  "Azure-Gpt-1": "Azure-Gpt-1",
+  "Azure-Gpt-2": "Azure-Gpt-2",
+  "Azure-Gpt-3": "Azure-Gpt-3",
+  "Azure-Gpt-4": "Azure-Gpt-4",
+  "Azure-Gpt-5": "Azure-Gpt-5",
+  "Gpt-Image-1": "Gpt-Image-1",
+  "Gpt-Image-2": "Gpt-Image-2",
+  "Gpt-Image-3": "Gpt-Image-3",
+  "Xai-Grok-1": "Xai-Grok-1"
+ }
+}

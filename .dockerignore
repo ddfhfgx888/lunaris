@@ -1,0 +1,14 @@
+*
+!package.json
+!package-lock.json
+!packages
+!web
+!server
+**/node_modules
+**/dist
+server/bin
+server/data
+**/.env
+**/.env.*
+**/*.pem
+**/*.ppk

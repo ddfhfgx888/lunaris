@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 相机拍照的临时文件放 images/，导出的 zip 与朗读音频放 exports/，都在应用缓存目录下 -->
+<paths>
+    <cache-path name="images" path="images/" />
+    <cache-path name="exports" path="exports/" />
+    <cache-path name="updates" path="updates/" />
+</paths>

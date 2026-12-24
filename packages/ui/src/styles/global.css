@@ -1,0 +1,368 @@
+@import 'tailwindcss';
+/* 随包自带的开源字体（Inter 近似 Claude 的无衬线，Newsreader 近似衬线标题），离线可用 */
+@import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/newsreader/index.css';
+@import './tokens.css';
+/* 数学公式（KaTeX，字体随包离线可用） */
+@import 'katex/dist/katex.min.css';
+
+/* 标题里的中文：多数设备的默认中文衬线体太细，改用系统里较粗的无衬线（本地字体，不下载） */
+@font-face {
+  font-family: 'LxCJKHead';
+  font-weight: 100 900;
+  src: local('PingFang SC Semibold'), local('PingFang SC Medium'), local('HarmonyOS Sans SC Medium'), local('Noto Sans SC Medium'), local('Noto Sans CJK SC Medium'), local('Source Han Sans SC Medium'), local('Microsoft YaHei UI Bold'), local('Microsoft YaHei UI'), local('Microsoft YaHei');
+  unicode-range: U+2E80-2FFF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+/* 首页欢迎词中文：不回退细宋体，也不过重，取均衡耐看的 Medium 档 */
+@font-face {
+  font-family: 'LxGreetingCJK';
+  font-weight: 100 900;
+  src: local('PingFang SC Medium'), local('PingFangSC-Medium'), local('HarmonyOS Sans SC Medium'), local('Noto Sans SC Medium'), local('Source Han Sans SC Medium'), local('Microsoft YaHei UI'), local('Microsoft YaHei');
+  unicode-range: U+2E80-2FFF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@theme {
+  --font-weight-medium: 520;
+  --font-weight-semibold: 620;
+}
+/* 让 Tailwind 扫描本包的组件（宿主应用的构建根目录不在这里） */
+@source '../';
+
+/* 团队空间用自己的强调色；写在 body 上，弹窗（Portal）与自定义品牌色都会跟着变 */
+body[data-space="team"] { --lx-accent: var(--lx-team); }
+/* 图表分类色：顺序固定，按色觉差异与底色对比校验过；浅色、深色各一组 */
+:root { --lx-chart-1: #D97757; --lx-chart-2: #2F6FB3; --lx-chart-3: #5B8C3A; --lx-chart-4: #8A5FB0; --lx-chart-5: #B8860B; }
+:root[data-theme='dark'] { --lx-chart-1: #D9734F; --lx-chart-2: #4A8BD0; --lx-chart-3: #6A9E48; --lx-chart-4: #A07BC6; --lx-chart-5: #B98A1E; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) { --lx-chart-1: #D9734F; --lx-chart-2: #4A8BD0; --lx-chart-3: #6A9E48; --lx-chart-4: #A07BC6; --lx-chart-5: #B98A1E; }
+}
+
+@layer base {
+html {
+  height: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+body, #root {
+  height: 100%;
+  height: 100dvh;
+}
+body {
+  margin: 0;
+  font-family: var(--lx-font-sans);
+  font-size: 14px;
+  font-weight: var(--lx-weight-body);
+  line-height: 1.5;
+  color: var(--lx-text);
+  background: var(--lx-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button, a, [role='button'], [role='tab'], [role='menuitem'], [role='menuitemcheckbox'], [role='option'], [role='switch'] {
+  touch-action: manipulation;
+}
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--lx-accent) 72%, transparent); outline-offset: 2px; }
+::placeholder { color: var(--lx-text-3); }
+::selection { background: color-mix(in srgb, var(--lx-accent) 22%, transparent); }
+
+/* 防止 iOS Safari 聚焦小于 16px 输入框时自动放大页面 */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* 细滚动条 */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--lx-text) 20%, transparent) transparent; }
+}
+
+@layer components {
+/* 设置里的“对话宽度 / 文字大小” */
+html[data-width='wide'] { --lx-chat-max: 880px; }
+html[data-text-size='small'] .lx-md { font-size: 15px; }
+html[data-text-size='large'] .lx-md { font-size: 17.5px; }
+
+/* 页面大标题与首页问候：西文用 Newsreader 衬线，中文用均衡耐看的 Medium 无衬线，不细也不显笨重 */
+.lx-serif {
+  font-family: "Newsreader Variable", "Newsreader", "LxGreetingCJK", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-weight: 540;
+  letter-spacing: -0.012em;
+}
+.lx-greeting {
+  font-family: "Newsreader Variable", "Newsreader", "LxGreetingCJK", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-weight: 520;
+  letter-spacing: 0.015em;
+  font-feature-settings: "kern" 1;
+}
+.lx-num { font-variant-numeric: tabular-nums; }
+
+/* 安全区辅助类（PWA / iOS 刘海与底部指示条） */
+.lx-safe-top { padding-top: env(safe-area-inset-top, 0px); }
+.lx-safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* 贴着窗口顶边的抽屉标题：让开刘海；桌面壳里还要让开标题栏（那一条是拖动区，点不到按钮） */
+.lx-overlay-top { padding-top: calc(var(--lx-titlebar-h, 0px) + max(env(safe-area-inset-top, 0px), 12px)); }
+
+/* 基础表面：暖纸质感底色 + 细腻层次边框 */
+.lx-backdrop { background: var(--lx-bg); }
+.lx-glass { border: 1px solid var(--lx-border); }
+.lx-glass-thick { background: var(--lx-sidebar); }
+.lx-glass-mid, .lx-glass-thin { background: var(--lx-surface); }
+.lx-pop {
+  background: var(--lx-surface);
+  border: 1px solid var(--lx-border);
+  box-shadow: 0 10px 30px -6px rgba(0, 0, 0, .12), 0 2px 6px rgba(0, 0, 0, .05);
+}
+.lx-perm-pop {
+  border-color: color-mix(in srgb, var(--lx-text) 11%, transparent);
+  box-shadow: 0 12px 30px -6px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .05), inset 0 1px 0 rgba(255, 255, 255, .45);
+}
+:root[data-theme="dark"] .lx-perm-pop {
+  background: color-mix(in srgb, var(--lx-surface) 92%, #141413);
+  border-color: rgba(255, 255, 255, .13);
+  box-shadow: 0 14px 36px -4px rgba(0, 0, 0, .48), 0 2px 8px rgba(0, 0, 0, .26), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lx-perm-pop {
+    background: color-mix(in srgb, var(--lx-surface) 92%, #141413);
+    border-color: rgba(255, 255, 255, .13);
+    box-shadow: 0 14px 36px -4px rgba(0, 0, 0, .48), 0 2px 8px rgba(0, 0, 0, .26), inset 0 1px 0 rgba(255, 255, 255, .06);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .lx-hover:hover { background: var(--lx-hover); }
+}
+.lx-selected { background: var(--lx-selected); }
+
+/* 触屏设备下显示原本靠悬停浮现的操作区，避免手机端找不到编辑/删除/更多按钮 */
+.lx-hover-reveal {
+  opacity: 0;
+  transition: opacity var(--lx-dur-fast) var(--lx-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .group:hover .lx-hover-reveal { opacity: 1; }
+}
+.group:focus-within .lx-hover-reveal,
+.lx-hover-reveal:focus-within,
+.lx-hover-reveal:has([aria-expanded='true']) {
+  opacity: 1;
+}
+@media (hover: none), (pointer: coarse) {
+  .lx-hover-reveal { opacity: 1; }
+}
+
+/* 输入框外壳：圆角大、细边框、轻阴影，聚焦时边框与微光柔和响应 */
+.lx-composer {
+  background: var(--lx-surface);
+  border: 1px solid var(--lx-border-strong);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .035), 0 1px 2px rgba(0, 0, 0, .025);
+  transition: border-color var(--lx-dur-fast) var(--lx-ease-out), box-shadow var(--lx-dur-fast) var(--lx-ease-out);
+}
+.lx-composer:focus-within {
+  border-color: color-mix(in srgb, var(--lx-text) 28%, transparent);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .065), 0 1px 3px rgba(0, 0, 0, .03);
+}
+/* 临时对话（无痕模式）输入框：参考 Android 端 1.5dp 虚线外框，空状态与对话中全程可见 */
+.lx-composer-temp {
+  border: 1.5px dashed color-mix(in srgb, var(--lx-text-3) 78%, transparent);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .025);
+}
+.lx-composer-temp:focus-within {
+  border-color: color-mix(in srgb, var(--lx-text-2) 82%, transparent);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .055), 0 1px 3px rgba(0, 0, 0, .025);
+}
+
+/* Markdown 正文 */
+.lx-md { font-size: 16px; line-height: 1.65; }
+.lx-md > * + * { margin-top: .85em; }
+.lx-md pre { overflow-x: auto; padding: 14px 16px; border-radius: var(--lx-radius-card); background: var(--lx-card); border: 1px solid var(--lx-border); font-family: var(--lx-font-mono); font-size: .86rem; line-height: 1.55; }
+.lx-md code:not(pre code) { padding: .12em .38em; border-radius: 6px; background: var(--lx-hover); font-family: var(--lx-font-mono); font-size: .88em; }
+.lx-md ul { list-style: disc; padding-left: 1.5em; } .lx-md ol { list-style: decimal; padding-left: 1.5em; }
+.lx-md li + li { margin-top: .3em; }
+.lx-md a { color: var(--lx-accent); text-decoration: underline; text-underline-offset: 2px; }
+.lx-md table { border-collapse: collapse; display: block; overflow-x: auto; }
+.lx-md th, .lx-md td { border: 1px solid var(--lx-border); padding: 6px 12px; }
+.lx-md th { background: var(--lx-hover); font-weight: 600; }
+.lx-md h1, .lx-md h2, .lx-md h3 { font-weight: var(--lx-weight-semibold); line-height: 1.3; }
+.lx-md strong { font-weight: var(--lx-weight-semibold); }
+.lx-md h1 { font-size: 1.4em; } .lx-md h2 { font-size: 1.22em; } .lx-md h3 { font-size: 1.08em; }
+.lx-md blockquote { border-left: 3px solid var(--lx-border-strong); padding-left: 14px; color: var(--lx-text-2); }
+.lx-md hr { border: 0; border-top: 1px solid var(--lx-border); }
+.lx-md img { max-width: 100%; height: auto; border-radius: var(--lx-radius-card); display: block; }
+
+/* 搜索引用角标 */
+.lx-md a.lx-cite {
+  display: inline-block; min-width: 1.35em; padding: 0 .35em; margin: 0 .12em; border-radius: 999px;
+  font-size: .72em; line-height: 1.7; text-align: center; vertical-align: super; text-decoration: none;
+  color: var(--lx-text-2); background: var(--lx-hover); border: 1px solid var(--lx-border);
+  transition: background-color var(--lx-dur-fast) var(--lx-ease-out), color var(--lx-dur-fast) var(--lx-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lx-md a.lx-cite:hover { color: var(--lx-text); background: color-mix(in srgb, var(--lx-text) 12%, transparent); }
+}
+
+/* 通用轻量入场与减少动效（保留温和透明度过渡，去掉位移缩放与脉冲） */
+@keyframes lx-fade { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+.lx-fade { animation: lx-fade var(--lx-dur-normal) var(--lx-ease-out) both; }
+@keyframes lx-pop { from { opacity: 0; transform: scale(.96) } to { opacity: 1; transform: none } }
+.lx-popin { animation: lx-pop var(--lx-dur-fast) var(--lx-ease-out) both; }
+@keyframes lx-fade-only { from { opacity: 0 } to { opacity: 1 } }
+
+/* Lunaris 月相双星轨思考动效（仅 GPU 合成 transform / opacity，主线程繁忙依然满帧） */
+@keyframes lx-orbit-sat {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes lx-orbit-ring {
+  0%, 100% { transform: rotate(0deg) scale(0.95); opacity: 0.72; }
+  50% { transform: rotate(-180deg) scale(1.03); opacity: 1; }
+}
+@keyframes lx-orbit-core {
+  0%, 100% { transform: rotate(-7deg) scale(0.93); opacity: 0.86; }
+  50% { transform: rotate(7deg) scale(1.04); opacity: 1; }
+}
+@keyframes lx-orbit-calm {
+  0%, 100% { opacity: 0.52; }
+  50% { opacity: 1; }
+}
+@keyframes lx-think-sweep {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+/* 生图等待画布：双层柔光慢漂 + 底部微光进度 + 成图清晰显影（仅 GPU transform/opacity/filter） */
+@keyframes lx-veil-a {
+  0%, 100% { transform: translate3d(-14%, -10%, 0) scale(1); opacity: 0.52; }
+  50% { transform: translate3d(16%, 12%, 0) scale(1.16); opacity: 0.78; }
+}
+@keyframes lx-veil-b {
+  0%, 100% { transform: translate3d(16%, 14%, 0) scale(1.08); opacity: 0.36; }
+  50% { transform: translate3d(-14%, -12%, 0) scale(0.94); opacity: 0.58; }
+}
+@keyframes lx-gen-sweep {
+  0% { transform: translateX(-100%) scaleX(0.45); }
+  50% { transform: translateX(45%) scaleX(0.75); }
+  100% { transform: translateX(220%) scaleX(0.45); }
+}
+@keyframes lx-img-reveal {
+  from { opacity: 0; transform: scale(1.025); filter: blur(8px); }
+  to { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+.lx-gen-canvas {
+  background: color-mix(in srgb, var(--lx-card) 86%, var(--lx-bg));
+}
+.lx-gen-veil-a {
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--lx-accent) 26%, transparent) 0%, transparent 68%);
+  animation: lx-veil-a 6.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.lx-gen-veil-b {
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--lx-text) 12%, transparent) 0%, transparent 66%);
+  animation: lx-veil-b 7.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.lx-gen-indet {
+  transform-origin: left center;
+  animation: lx-gen-sweep 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.lx-img-reveal {
+  animation: lx-img-reveal 360ms var(--lx-ease-out) both;
+}
+.lx-orbit-ring {
+  transform-origin: 12px 12px;
+  animation: lx-orbit-ring 5.4s linear infinite;
+}
+.lx-orbit-core {
+  transform-origin: 12px 12px;
+  animation: lx-orbit-core 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.lx-orbit-sat {
+  transform-origin: 12px 12px;
+  animation: lx-orbit-sat 1.85s cubic-bezier(0.62, 0.04, 0.38, 0.96) infinite;
+}
+.lx-think-shimmer {
+  background: linear-gradient(
+    105deg,
+    var(--lx-text-2) 0%,
+    var(--lx-text-2) 36%,
+    var(--lx-text) 50%,
+    var(--lx-text-2) 64%,
+    var(--lx-text-2) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lx-think-sweep 2.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lx-fade, .lx-popin { animation: lx-fade-only 120ms ease both; }
+  .animate-pulse { animation: none !important; opacity: 0.72; }
+  .lx-orbit-ring, .lx-orbit-sat, .lx-gen-veil-a, .lx-gen-veil-b, .lx-gen-indet { animation: none !important; }
+  .lx-orbit-core { animation: lx-orbit-calm 2.4s ease-in-out infinite !important; }
+  .lx-img-reveal { animation: lx-fade-only 160ms ease both !important; }
+  .lx-think-shimmer { animation: none !important; background: none; color: var(--lx-text-2); -webkit-background-clip: border-box; background-clip: border-box; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+@media (prefers-contrast: more) { :root { --lx-border: color-mix(in srgb, var(--lx-text) 40%, transparent); } }
+}
+
+/* 外观偏好：界面字体 / 回复字体 / 动效（设置 → 常规） */
+html[data-ui-font='system'] { --lx-font-sans: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif; }
+html[data-ui-font='serif'] { --lx-font-sans: var(--lx-font-serif); }
+html[data-reply-font='sans'] .lx-md { font-family: var(--lx-font-sans); }
+html[data-reply-font='serif'] .lx-md { font-family: var(--lx-font-serif); }
+html[data-reply-font='system'] .lx-md { font-family: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif; }
+html[data-motion='reduce'] .lx-fade,
+html[data-motion='reduce'] .lx-popin { animation: lx-fade-only 120ms ease both; }
+html[data-motion='reduce'] .animate-pulse { animation: none !important; opacity: 0.72; }
+html[data-motion='reduce'] .lx-orbit-ring,
+html[data-motion='reduce'] .lx-orbit-sat,
+html[data-motion='reduce'] .lx-gen-veil-a,
+html[data-motion='reduce'] .lx-gen-veil-b,
+html[data-motion='reduce'] .lx-gen-indet { animation: none !important; }
+html[data-motion='reduce'] .lx-orbit-core { animation: lx-orbit-calm 2.4s ease-in-out infinite !important; }
+html[data-motion='reduce'] .lx-img-reveal { animation: lx-fade-only 160ms ease both !important; }
+html[data-motion='reduce'] .lx-think-shimmer { animation: none !important; background: none; color: var(--lx-text-2); -webkit-background-clip: border-box; background-clip: border-box; }
+html[data-motion='reduce'] *,
+html[data-motion='reduce'] *::before,
+html[data-motion='reduce'] *::after { scroll-behavior: auto !important; }
+
+/* 代码块与表格：顶部一条工具栏（语言 / 复制） */
+.lx-md .lx-codeblock, .lx-md .lx-tablewrap { margin: 1em 0; border: 1px solid var(--lx-border); border-radius: var(--lx-radius-card); background: var(--lx-card); overflow: hidden; }
+.lx-md .lx-codehead { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 4px 14px; font-size: 12px; color: var(--lx-text-2); border-bottom: 1px solid var(--lx-border); gap: 8px; min-height: 32px; }
+.lx-md .lx-codeblock pre { margin: 0; border: 0; border-radius: 0; background: transparent; }
+.lx-md .lx-tablewrap table { display: table; margin: 0; width: 100%; }
+
+/* 思考档位滑块 */
+.lx-slider { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 999px; background: var(--lx-border-strong); outline: none; cursor: pointer; }
+.lx-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; height: 16px; width: 16px; border-radius: 50%;
+  background: var(--lx-text); border: 2px solid var(--lx-surface); box-shadow: 0 0 0 1px var(--lx-border-strong);
+  cursor: grab; transition: transform var(--lx-dur-press) var(--lx-ease-out);
+}
+.lx-slider::-webkit-slider-thumb:active { cursor: grabbing; transform: scale(1.12); }
+.lx-slider::-moz-range-thumb { height: 14px; width: 14px; border-radius: 50%; background: var(--lx-text); border: 2px solid var(--lx-surface); cursor: grab; }
+.lx-slider:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lx-accent) 35%, transparent); }
+
+/* 正文一律可选中、可复制（含移动端长按选择）；只有按钮 / 头像 / 时间戳等纯界面元素不可选 */
+.lx-md, .lx-md *, .lx-usertext { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.lx-nosel, .lx-nosel * { -webkit-user-select: none; user-select: none; }
+button, [role='button'], [role='tab'], [role='menuitem'], [role='menuitemcheckbox'], [role='option'], [role='switch'] {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+/* 消息列表：iOS 惯性滚动；滚动到头不带动外层页面；流式增高时不让浏览器自作主张锚定 */
+.lx-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; overflow-anchor: none; }
+/* 代码块 / 表格头部栏：复制按钮在自己的一栏里，不压正文；窄屏也保持不换行 */
+.lx-md .lx-codehead > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-user-select: none; user-select: none; }
+.lx-md .lx-tablewrap > .overflow-x-auto { max-width: 100%; }
+
+/* 数学公式：块级公式过长时横向滚动（不撑破消息宽度）；颜色跟随正文（暗色主题可读）；渲染失败时显示原文 */
+.lx-md .katex { font-size: 1.08em; color: inherit; }
+.lx-md .katex-display { margin: .9em 0; padding: 4px 0; overflow-x: auto; overflow-y: hidden; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.lx-md .katex-display > .katex { white-space: nowrap; }
+.lx-md .katex-error { color: var(--lx-text-2) !important; font-family: var(--lx-font-mono); font-size: .9em; }

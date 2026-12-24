@@ -1,0 +1,29 @@
+{
+  "vendor": "qwen",
+  "label": "通义千问 Qwen",
+  "cherryOwners": ["alibaba"],
+  "defaults": { "vis": "full", "toggleParam": "enable_thinking", "budget": "toggle" },
+  "adjust": [
+    { "re": "^qwen3-235b-a22b$", "set": { "ctx": 131072, "out": 32768, "dropCaps": ["vision"] } }
+  ],
+  "rules": [
+    { "id": "qwen-image", "family": "Qwen 图像生成", "re": ["^(qwen-image|z-image|wanx)"], "kind": "image_gen", "prio": 300 },
+    { "id": "qwq-qvq-vl", "family": "QVQ", "re": ["^qvq"], "ctx": 131072, "out": 8192, "caps": "vr", "mods": "ti", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "qwq", "family": "QwQ", "re": ["^qwq"], "ctx": 131072, "out": 32768, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "qwen3-vl-thinking", "family": "Qwen3-VL Thinking", "re": ["^qwen3-vl.*thinking"], "ctx": 262144, "out": 32768, "caps": "vtr", "mods": "tiv", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "qwen3-vl-instruct", "family": "Qwen3-VL Instruct", "re": ["^qwen3-vl.*instruct"], "ctx": 262144, "out": 32768, "caps": "vt", "mods": "tiv", "prio": 110 },
+    { "id": "qwen3-thinking", "family": "Qwen3 Thinking", "re": ["^qwen3.*thinking"], "ctx": 262144, "out": 32768, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "qwen3-instruct", "family": "Qwen3 Instruct", "re": ["^qwen3.*instruct", "^qwen3-coder-(480b|30b)"], "ctx": 262144, "out": 32768, "caps": "t", "mods": "t", "prio": 105 },
+    { "id": "qwen2-5-vl", "family": "Qwen2.5-VL", "re": ["^qwen-?2[.-]5-vl"], "ctx": 131072, "out": 8192, "caps": "vt", "mods": "ti" },
+    { "id": "qwen2-vl", "family": "Qwen2-VL", "re": ["^qwen-?2-vl"], "ctx": 32768, "out": 2048, "caps": "v", "mods": "ti" },
+    { "id": "qwen-coder-fallback", "family": "Qwen Coder", "re": ["^qwen.*coder"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t", "fb": true },
+    { "id": "qwen-math-fallback", "family": "Qwen Math", "re": ["^qwen.*math"], "ctx": 4096, "out": 3072, "caps": "t", "mods": "t", "fb": true },
+    { "id": "qwen-omni-fallback", "family": "Qwen Omni", "re": ["^qwen.*omni"], "ctx": 32768, "out": 2048, "caps": "vt", "mods": "tiav", "fb": true },
+    { "id": "qwen-vl-fallback", "family": "Qwen VL", "re": ["^qwen.*-vl"], "ctx": 131072, "out": 8192, "caps": "vt", "mods": "ti", "fb": true },
+    { "id": "qwen3-fallback", "family": "Qwen3", "re": ["^qwen3"], "ctx": 131072, "out": 32768, "caps": "tr", "mods": "t", "rs": "toggle", "vis": "full", "fb": true },
+    { "id": "qwen2-5-fallback", "family": "Qwen2.5", "re": ["^qwen-?2[.-]5"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t", "fb": true },
+    { "id": "qwen2-fallback", "family": "Qwen2", "re": ["^qwen-?2"], "ctx": 32768, "out": 8192, "caps": "t", "mods": "t", "fb": true },
+    { "id": "qwen1-5-fallback", "family": "Qwen1.5", "re": ["^qwen-?1[.-]5"], "ctx": 32768, "out": 8192, "caps": "", "mods": "t", "fb": true },
+    { "id": "qwen-fallback", "family": "Qwen", "re": ["^qwen"], "ctx": 32768, "out": 8192, "caps": "t", "mods": "t", "fb": true }
+  ]
+}

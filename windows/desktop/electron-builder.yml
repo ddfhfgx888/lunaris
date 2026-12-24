@@ -1,0 +1,64 @@
+# 打包配置：npm run dist  →  release/Lunaris-Setup-<版本>.exe、latest.yml、.blockmap
+appId: app.lunaris.desktop
+productName: Lunaris
+copyright: Lunaris
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - public/icon.png
+  - public/icon.icns
+  - package.json
+# 高级编码（Pi，MIT）：固定版本的运行时（agent/ 里 npm ci 装好，锁文件锁定全部传递依赖）+ 启动器 + 许可证，放在 resources/agent；
+# 权限扩展 lunaris-guard.ts 与云端沙箱共用同一份源文件。Pi 的示例和 source map 不需要，去掉以减小体积。
+extraResources:
+  - from: agent
+    to: agent
+    filter:
+      - "**/*"
+      - "!**/examples/**"
+      - "!**/*.map"
+  - from: agent/node_modules
+    to: agent/node_modules
+    filter:
+      - "**/*"
+      - "!**/examples/**"
+      - "!**/*.map"
+  - from: ../../infra/sandbox/pi/lunaris-guard.ts
+    to: agent/lunaris-guard.ts
+  - from: ../../infra/sandbox/pi/command-safety.ts
+    to: agent/command-safety.ts
+# 用已装好的 Electron，不再另外下载一份
+electronDist: node_modules/electron/dist
+asar: true
+compression: normal
+win:
+  icon: public/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+  # 没有代码签名证书时先不签名（安装时 SmartScreen 会提示“未知发布者”）。有证书后在 CI 里设 CSC_LINK / CSC_KEY_PASSWORD 即可。
+  signAndEditExecutable: true
+mac:
+  icon: public/icon.icns
+  category: public.app-category.productivity
+  identity: null
+  target:
+    - target: zip
+      arch: [arm64, x64]
+  artifactName: Lunaris-${version}-mac-${arch}.${ext}
+protocols:
+  - name: Lunaris
+    schemes: [lunaris]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  shortcutName: Lunaris
+  artifactName: Lunaris-Setup-${version}.exe
+# 更新地址在运行时按“服务器地址/downloads/windows”（或设置里的 updateUrl）决定；这里的值只是让打包时生成 latest.yml。
+publish:
+  - provider: generic
+    url: https://chat.example.com/api/v1/updates/windows

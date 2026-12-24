@@ -1,0 +1,53 @@
+name: lunaris
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lunaris
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/docker/.env, or run install.sh}
+      POSTGRES_DB: lunaris
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lunaris -d lunaris"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: ../..
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      LUNARIS_DATABASE_URL: postgres://lunaris:${POSTGRES_PASSWORD}@postgres:5432/lunaris?sslmode=disable
+      LUNARIS_PUBLIC_URL: ${LUNARIS_PUBLIC_URL:-}
+      LUNARIS_ALLOW_PRIVATE_NET: ${LUNARIS_ALLOW_PRIVATE_NET:-}
+      LUNARIS_SOURCE_URL: ${LUNARIS_SOURCE_URL:-}
+    ports:
+      # 默认只在本机可访问。直接用 IP 访问时设 LUNARIS_BIND=0.0.0.0（明文 HTTP，只建议内网）。
+      - "${LUNARIS_BIND:-127.0.0.1}:${LUNARIS_PORT:-8080}:8080"
+    # JWT 密钥与渠道 Key 的加密主密钥首次启动时生成在这里：请和数据库一起备份
+    volumes: [appdata:/data]
+
+  # 可选的 HTTPS 入口：在 .env 里设置 LUNARIS_DOMAIN 后 docker compose --profile https up -d
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      LUNARIS_DOMAIN: ${LUNARIS_DOMAIN:-localhost}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+
+volumes:
+  pgdata:
+  appdata:
+  caddydata:

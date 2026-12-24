@@ -1,0 +1,13 @@
+{"type":"permission-mode","permissionMode":"default","sessionId":"sess-aaaa"}
+{"parentUuid":null,"isSidechain":false,"userType":"external","cwd":"/home/test/otter-app","sessionId":"sess-aaaa","version":"2.1.0","gitBranch":"main","type":"user","message":{"role":"user","content":"<command-name>/init</command-name>"},"isMeta":true,"uuid":"u0","timestamp":"2025-05-01T10:00:00.000Z"}
+{"parentUuid":"u0","isSidechain":false,"userType":"external","cwd":"/home/test/otter-app","sessionId":"sess-aaaa","version":"2.1.0","type":"user","message":{"role":"user","content":"请用 Go 写一个健康检查接口<system-reminder>内部提醒不应导入</system-reminder>"},"uuid":"u1","timestamp":"2025-05-01T10:00:01.000Z"}
+this is a broken line {{{
+{"parentUuid":"u1","isSidechain":false,"cwd":"/home/test/otter-app","sessionId":"sess-aaaa","type":"assistant","message":{"id":"msg_1","role":"assistant","model":"m","content":[{"type":"thinking","thinking":"想一想","signature":"sig"}]},"uuid":"a1","timestamp":"2025-05-01T10:00:02.000Z"}
+{"parentUuid":"a1","isSidechain":false,"cwd":"/home/test/otter-app","sessionId":"sess-aaaa","type":"assistant","message":{"id":"msg_1","role":"assistant","content":[{"type":"text","text":"好的，我先看一下目录。"}]},"uuid":"a2","timestamp":"2025-05-01T10:00:03.000Z"}
+{"parentUuid":"a2","isSidechain":false,"cwd":"/home/test/otter-app","sessionId":"sess-aaaa","type":"assistant","message":{"id":"msg_1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls -la"},"caller":{"type":"direct"}}]},"uuid":"a3","timestamp":"2025-05-01T10:00:04.000Z"}
+{"parentUuid":"a3","isSidechain":false,"cwd":"/home/test/otter-app","sessionId":"sess-aaaa","type":"user","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":"RAW-TOOL-OUTPUT-SHOULD-NOT-APPEAR total 0"}]},"toolUseResult":{"stdout":"RAW-TOOL-OUTPUT-SHOULD-NOT-APPEAR"},"uuid":"u2","timestamp":"2025-05-01T10:00:05.000Z"}
+{"parentUuid":"u2","isSidechain":false,"cwd":"/home/test/otter-app","sessionId":"sess-aaaa","type":"assistant","message":{"id":"msg_2","role":"assistant","content":[{"type":"text","text":"已添加 /healthz。"}]},"uuid":"a4","timestamp":"2025-05-01T10:00:06.000Z"}
+{"parentUuid":"a4","isSidechain":true,"cwd":"/home/test/otter-app","sessionId":"sess-aaaa","type":"user","message":{"role":"user","content":"子代理的提示不应导入"},"uuid":"s1","timestamp":"2025-05-01T10:00:07.000Z"}
+{"type":"file-history-snapshot","messageId":"x","snapshot":{},"isSnapshotUpdate":false}
+{"parentUuid":"a4","isSidechain":false,"cwd":"/home/test/otter-app","sessionId":"sess-aaaa","type":"user","message":{"role":"user","content":"以后提交信息都用中文"},"uuid":"u3","timestamp":"2025-05-01T10:01:00.000Z","futureField":123}
+{"type":"summary","summary":"健康检查接口","leafUuid":"u3"}

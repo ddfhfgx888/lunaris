@@ -1,0 +1,747 @@
+[
+  {
+    "id": "github-remote",
+    "kind": "mcp",
+    "name": "GitHub（官方远程）",
+    "description": "GitHub 官方托管的 MCP 服务：读写仓库、议题、拉取请求、代码搜索与 Actions。需要提供个人访问令牌（PAT）。",
+    "category": "dev",
+    "tags": [
+      "GitHub",
+      "代码",
+      "仓库"
+    ],
+    "author": "GitHub",
+    "homepage": "https://github.com/github/github-mcp-server",
+    "license": "MIT",
+    "source": {
+      "repo": "github/github-mcp-server",
+      "url": "https://github.com/github/github-mcp-server"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "auth": "token",
+      "headers": [
+        {
+          "name": "Authorization",
+          "label": "GitHub 个人访问令牌（PAT）",
+          "description": "在 GitHub 设置中创建，按最小权限勾选；只保存在服务端并加密",
+          "template": "Bearer {value}",
+          "required": true,
+          "secret": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "context7",
+    "kind": "mcp",
+    "name": "Context7 文档检索",
+    "description": "按库名与版本检索最新的官方文档和代码示例，减少模型凭旧记忆写出过时用法。API Key 可选，填写后速率限制更宽松。",
+    "category": "dev",
+    "tags": [
+      "文档",
+      "库",
+      "示例"
+    ],
+    "author": "Upstash",
+    "homepage": "https://context7.com",
+    "license": "MIT",
+    "source": {
+      "repo": "upstash/context7",
+      "url": "https://github.com/upstash/context7"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.context7.com/mcp",
+      "auth": "optional-token",
+      "headers": [
+        {
+          "name": "Authorization",
+          "label": "Context7 API Key（可选）",
+          "description": "在 context7.com 控制台获取；不填则使用匿名额度",
+          "template": "Bearer {value}",
+          "required": false,
+          "secret": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "deepwiki",
+    "kind": "mcp",
+    "name": "DeepWiki 仓库问答",
+    "description": "为公开 GitHub 仓库提供结构化的文档与问答，可查看仓库的 Wiki 目录、内容并就代码库提问。无需密钥。",
+    "category": "dev",
+    "tags": [
+      "GitHub",
+      "文档",
+      "问答"
+    ],
+    "author": "Cognition",
+    "homepage": "https://docs.devin.ai/work-with-devin/deepwiki-mcp",
+    "license": "LicenseRef-hosted-service",
+    "source": {
+      "url": "https://docs.devin.ai/work-with-devin/deepwiki-mcp"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.deepwiki.com/mcp",
+      "auth": "none"
+    },
+    "licenseNote": "托管服务，仅保存连接地址；使用须遵守服务方条款"
+  },
+  {
+    "id": "microsoft-learn",
+    "kind": "mcp",
+    "name": "Microsoft Learn 文档",
+    "description": "检索并读取 Microsoft Learn 上 Azure、.NET、Microsoft 365 等官方技术文档与代码示例。无需密钥。",
+    "category": "dev",
+    "tags": [
+      "微软",
+      "Azure",
+      ".NET",
+      "文档"
+    ],
+    "author": "Microsoft",
+    "homepage": "https://github.com/MicrosoftDocs/mcp",
+    "license": "LicenseRef-hosted-service",
+    "source": {
+      "repo": "MicrosoftDocs/mcp",
+      "url": "https://github.com/MicrosoftDocs/mcp"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://learn.microsoft.com/api/mcp",
+      "auth": "none"
+    },
+    "licenseNote": "托管服务，仅保存连接地址；该仓库的文档内容为 CC-BY-4.0"
+  },
+  {
+    "id": "cloudflare-docs",
+    "kind": "mcp",
+    "name": "Cloudflare 文档检索",
+    "description": "搜索 Cloudflare 官方文档（Workers、R2、D1 等），查询产品用法与配置。无需密钥。",
+    "category": "dev",
+    "tags": [
+      "Cloudflare",
+      "文档",
+      "Workers"
+    ],
+    "author": "Cloudflare",
+    "homepage": "https://github.com/cloudflare/mcp-server-cloudflare",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "cloudflare/mcp-server-cloudflare",
+      "url": "https://github.com/cloudflare/mcp-server-cloudflare"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://docs.mcp.cloudflare.com/mcp",
+      "auth": "none"
+    }
+  },
+  {
+    "id": "huggingface",
+    "kind": "mcp",
+    "name": "Hugging Face Hub",
+    "description": "搜索 Hugging Face 上的模型、数据集、论文与 Spaces，并查看详情。令牌可选，填写后可访问账号内的私有内容。",
+    "category": "research",
+    "tags": [
+      "模型",
+      "数据集",
+      "论文"
+    ],
+    "author": "Hugging Face",
+    "homepage": "https://huggingface.co/docs/hub/en/hf-mcp-server",
+    "license": "MIT",
+    "source": {
+      "repo": "huggingface/hf-mcp-server",
+      "url": "https://github.com/huggingface/hf-mcp-server"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://huggingface.co/mcp",
+      "auth": "optional-token",
+      "headers": [
+        {
+          "name": "Authorization",
+          "label": "Hugging Face 访问令牌（可选）",
+          "description": "在 Hugging Face 设置 → Access Tokens 创建，只读权限即可",
+          "template": "Bearer {value}",
+          "required": false,
+          "secret": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "exa-search",
+    "kind": "mcp",
+    "name": "Exa 网络搜索",
+    "description": "使用 Exa 的语义搜索引擎检索网页、代码与公司信息，适合调研类任务。API Key 可选，填写后额度更高。",
+    "category": "search",
+    "tags": [
+      "搜索",
+      "调研",
+      "网页"
+    ],
+    "author": "Exa Labs",
+    "homepage": "https://docs.exa.ai/reference/exa-mcp",
+    "license": "MIT",
+    "source": {
+      "repo": "exa-labs/exa-mcp-server",
+      "url": "https://github.com/exa-labs/exa-mcp-server"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.exa.ai/mcp",
+      "auth": "optional-token",
+      "headers": [
+        {
+          "name": "x-api-key",
+          "label": "Exa API Key（可选）",
+          "description": "在 dashboard.exa.ai 获取",
+          "template": "{value}",
+          "required": false,
+          "secret": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "linear",
+    "kind": "mcp",
+    "name": "Linear 项目管理",
+    "description": "查询、创建和更新 Linear 的议题、项目与评论，适合研发团队的任务流转。使用 API Key 作为令牌。",
+    "category": "productivity",
+    "tags": [
+      "议题",
+      "项目管理",
+      "研发"
+    ],
+    "author": "Linear",
+    "homepage": "https://linear.app/docs/mcp",
+    "license": "LicenseRef-hosted-service",
+    "source": {
+      "url": "https://linear.app/docs/mcp"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.linear.app/mcp",
+      "auth": "token",
+      "headers": [
+        {
+          "name": "Authorization",
+          "label": "Linear API Key",
+          "description": "在 Linear 设置 → API 创建个人 API Key（可用只读受限密钥）",
+          "template": "Bearer {value}",
+          "required": true,
+          "secret": true
+        }
+      ]
+    },
+    "licenseNote": "托管服务，仅保存连接地址；使用须遵守服务方条款"
+  },
+  {
+    "id": "stripe",
+    "kind": "mcp",
+    "name": "Stripe 支付",
+    "description": "用 Stripe 官方托管服务管理客户、产品、价格、发票与余额，并检索官方文档。请使用受限密钥并只授予必要权限。",
+    "category": "data",
+    "tags": [
+      "支付",
+      "订阅",
+      "账单"
+    ],
+    "author": "Stripe",
+    "homepage": "https://docs.stripe.com/mcp",
+    "license": "MIT",
+    "source": {
+      "repo": "stripe/ai",
+      "url": "https://github.com/stripe/ai/tree/main/tools/modelcontextprotocol",
+      "path": "tools/modelcontextprotocol"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.stripe.com",
+      "auth": "token",
+      "headers": [
+        {
+          "name": "Authorization",
+          "label": "Stripe 受限密钥（rk_…）",
+          "description": "在 Stripe 控制台创建受限密钥，按需勾选权限，建议先用测试模式密钥",
+          "template": "Bearer {value}",
+          "required": true,
+          "secret": true
+        }
+      ]
+    },
+    "licenseNote": "本条目指向 Stripe 托管端点；其开源 npm 包与仓库为 MIT"
+  },
+  {
+    "id": "sentry",
+    "kind": "mcp",
+    "name": "Sentry 错误监控",
+    "description": "查看并分析 Sentry 中的错误、问题与发布信息，辅助定位线上故障。官方托管端点需 OAuth 登录授权。",
+    "category": "dev",
+    "tags": [
+      "错误监控",
+      "排障",
+      "可观测"
+    ],
+    "author": "Sentry",
+    "homepage": "https://docs.sentry.io/product/sentry-mcp/",
+    "license": "LicenseRef-hosted-service",
+    "source": {
+      "url": "https://docs.sentry.io/product/sentry-mcp/"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.sentry.dev/mcp",
+      "auth": "oauth"
+    },
+    "licenseNote": "托管服务，仅保存连接地址（其开源代码使用 FSL 许可，本目录不分发）"
+  },
+  {
+    "id": "notion-hosted",
+    "kind": "mcp",
+    "name": "Notion（官方托管）",
+    "description": "读取和编辑 Notion 页面与数据库，搜索工作区内容。官方托管端点需 OAuth 登录授权。",
+    "category": "productivity",
+    "tags": [
+      "笔记",
+      "知识库",
+      "文档"
+    ],
+    "author": "Notion",
+    "homepage": "https://developers.notion.com/docs/mcp",
+    "license": "LicenseRef-hosted-service",
+    "source": {
+      "url": "https://developers.notion.com/docs/mcp"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.notion.com/mcp",
+      "auth": "oauth"
+    },
+    "licenseNote": "托管服务，仅保存连接地址；使用须遵守服务方条款"
+  },
+  {
+    "id": "atlassian-rovo",
+    "kind": "mcp",
+    "name": "Atlassian（Jira / Confluence）",
+    "description": "通过 Atlassian Rovo 访问 Jira 工单和 Confluence 页面，搜索、创建与更新内容。官方托管端点需 OAuth 登录授权。",
+    "category": "productivity",
+    "tags": [
+      "Jira",
+      "Confluence",
+      "协作"
+    ],
+    "author": "Atlassian",
+    "homepage": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/",
+    "license": "LicenseRef-hosted-service",
+    "source": {
+      "url": "https://support.atlassian.com/atlassian-rovo-mcp-server/docs/getting-started-with-the-atlassian-remote-mcp-server/"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.atlassian.com/v1/mcp",
+      "auth": "oauth"
+    },
+    "licenseNote": "托管服务，仅保存连接地址；使用须遵守服务方条款"
+  },
+  {
+    "id": "figma",
+    "kind": "mcp",
+    "name": "Figma 设计稿",
+    "description": "读取 Figma 设计文件的结构、样式与组件，辅助把设计稿还原成代码。官方托管端点需 OAuth 登录授权。",
+    "category": "design",
+    "tags": [
+      "设计稿",
+      "Figma",
+      "前端"
+    ],
+    "author": "Figma",
+    "homepage": "https://developers.figma.com/docs/figma-mcp-server/",
+    "license": "LicenseRef-hosted-service",
+    "source": {
+      "url": "https://developers.figma.com/docs/figma-mcp-server/"
+    },
+    "install": {
+      "type": "remote",
+      "transport": "http",
+      "url": "https://mcp.figma.com/mcp",
+      "auth": "oauth"
+    },
+    "licenseNote": "托管服务，仅保存连接地址；使用须遵守服务方条款"
+  },
+  {
+    "id": "mcp-filesystem",
+    "kind": "mcp",
+    "name": "文件系统（参考实现）",
+    "description": "带访问范围限制的本地文件读写、目录浏览与搜索。需要在本机运行，并指定允许访问的目录。",
+    "category": "productivity",
+    "tags": [
+      "文件",
+      "本地"
+    ],
+    "author": "Model Context Protocol",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "modelcontextprotocol/servers",
+      "url": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+      "path": "src/filesystem"
+    },
+    "install": {
+      "type": "command",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "<允许访问的目录>"
+      ],
+      "requires": [
+        "node"
+      ]
+    },
+    "licenseNote": "仓库正由 MIT 过渡到 Apache-2.0，部分历史贡献仍为 MIT"
+  },
+  {
+    "id": "mcp-memory",
+    "kind": "mcp",
+    "name": "知识图谱记忆（参考实现）",
+    "description": "基于知识图谱的持久记忆：保存实体、关系与观察，在多次对话间复用。需要在本机运行。",
+    "category": "productivity",
+    "tags": [
+      "记忆",
+      "知识图谱"
+    ],
+    "author": "Model Context Protocol",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "modelcontextprotocol/servers",
+      "url": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+      "path": "src/memory"
+    },
+    "install": {
+      "type": "command",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory"
+      ],
+      "requires": [
+        "node"
+      ]
+    },
+    "licenseNote": "仓库正由 MIT 过渡到 Apache-2.0，部分历史贡献仍为 MIT"
+  },
+  {
+    "id": "mcp-sequential-thinking",
+    "kind": "mcp",
+    "name": "循序渐进思考（参考实现）",
+    "description": "提供分步骤、可回溯修正的思考工具，帮助模型拆解复杂问题。需要在本机运行。",
+    "category": "productivity",
+    "tags": [
+      "推理",
+      "拆解"
+    ],
+    "author": "Model Context Protocol",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "modelcontextprotocol/servers",
+      "url": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+      "path": "src/sequentialthinking"
+    },
+    "install": {
+      "type": "command",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking"
+      ],
+      "requires": [
+        "node"
+      ]
+    },
+    "licenseNote": "仓库正由 MIT 过渡到 Apache-2.0，部分历史贡献仍为 MIT"
+  },
+  {
+    "id": "mcp-fetch",
+    "kind": "mcp",
+    "name": "网页抓取（参考实现）",
+    "description": "抓取网页并转换为适合模型阅读的 Markdown。需要在本机安装 uv 后运行。",
+    "category": "research",
+    "tags": [
+      "网页",
+      "抓取"
+    ],
+    "author": "Model Context Protocol",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "modelcontextprotocol/servers",
+      "url": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+      "path": "src/fetch"
+    },
+    "install": {
+      "type": "command",
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch"
+      ],
+      "requires": [
+        "uv"
+      ]
+    },
+    "licenseNote": "仓库正由 MIT 过渡到 Apache-2.0，部分历史贡献仍为 MIT"
+  },
+  {
+    "id": "mcp-git",
+    "kind": "mcp",
+    "name": "Git 仓库操作（参考实现）",
+    "description": "读取、搜索和操作本地 Git 仓库：查看提交、差异、分支，暂存与提交。需要在本机安装 uv 后运行。",
+    "category": "dev",
+    "tags": [
+      "Git",
+      "版本控制"
+    ],
+    "author": "Model Context Protocol",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "modelcontextprotocol/servers",
+      "url": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+      "path": "src/git"
+    },
+    "install": {
+      "type": "command",
+      "command": "uvx",
+      "args": [
+        "mcp-server-git",
+        "--repository",
+        "<仓库路径>"
+      ],
+      "requires": [
+        "uv"
+      ]
+    },
+    "licenseNote": "仓库正由 MIT 过渡到 Apache-2.0，部分历史贡献仍为 MIT"
+  },
+  {
+    "id": "mcp-time",
+    "kind": "mcp",
+    "name": "时间与时区（参考实现）",
+    "description": "获取当前时间并在不同时区之间换算。需要在本机安装 uv 后运行。",
+    "category": "productivity",
+    "tags": [
+      "时间",
+      "时区"
+    ],
+    "author": "Model Context Protocol",
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "modelcontextprotocol/servers",
+      "url": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+      "path": "src/time"
+    },
+    "install": {
+      "type": "command",
+      "command": "uvx",
+      "args": [
+        "mcp-server-time"
+      ],
+      "requires": [
+        "uv"
+      ]
+    },
+    "licenseNote": "仓库正由 MIT 过渡到 Apache-2.0，部分历史贡献仍为 MIT"
+  },
+  {
+    "id": "playwright",
+    "kind": "mcp",
+    "name": "Playwright 浏览器自动化",
+    "description": "让模型通过无障碍树操作真实浏览器：打开页面、点击、填写表单、截图。需要在本机运行 Node.js。",
+    "category": "browser",
+    "tags": [
+      "浏览器",
+      "自动化",
+      "测试"
+    ],
+    "author": "Microsoft",
+    "homepage": "https://github.com/microsoft/playwright-mcp",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "microsoft/playwright-mcp",
+      "url": "https://github.com/microsoft/playwright-mcp"
+    },
+    "install": {
+      "type": "command",
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest"
+      ],
+      "requires": [
+        "node"
+      ]
+    }
+  },
+  {
+    "id": "chrome-devtools",
+    "kind": "mcp",
+    "name": "Chrome DevTools 调试",
+    "description": "让模型接管 Chrome DevTools：查看控制台、网络请求、性能追踪并操作页面，用于前端调试。需要在本机运行 Node.js。",
+    "category": "browser",
+    "tags": [
+      "Chrome",
+      "调试",
+      "性能"
+    ],
+    "author": "Chrome DevTools 团队",
+    "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+    "license": "Apache-2.0",
+    "source": {
+      "repo": "ChromeDevTools/chrome-devtools-mcp",
+      "url": "https://github.com/ChromeDevTools/chrome-devtools-mcp"
+    },
+    "install": {
+      "type": "command",
+      "command": "npx",
+      "args": [
+        "chrome-devtools-mcp@latest"
+      ],
+      "requires": [
+        "node"
+      ]
+    }
+  },
+  {
+    "id": "notion-local",
+    "kind": "mcp",
+    "name": "Notion（本地运行）",
+    "description": "在本机通过集成令牌访问 Notion 页面和数据库。需要在本机运行 Node.js 并提供 Notion 集成令牌。",
+    "category": "productivity",
+    "tags": [
+      "笔记",
+      "知识库"
+    ],
+    "author": "Notion",
+    "homepage": "https://github.com/makenotion/notion-mcp-server",
+    "license": "MIT",
+    "source": {
+      "repo": "makenotion/notion-mcp-server",
+      "url": "https://github.com/makenotion/notion-mcp-server"
+    },
+    "install": {
+      "type": "command",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@notionhq/notion-mcp-server"
+      ],
+      "requires": [
+        "node"
+      ],
+      "env": [
+        {
+          "key": "NOTION_TOKEN",
+          "label": "Notion 集成令牌",
+          "required": true,
+          "secret": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "firecrawl",
+    "kind": "mcp",
+    "name": "Firecrawl 网页抓取",
+    "description": "整站抓取、网页转 Markdown、结构化提取与搜索。需要在本机运行 Node.js 并提供 Firecrawl API Key。",
+    "category": "research",
+    "tags": [
+      "抓取",
+      "爬虫",
+      "提取"
+    ],
+    "author": "Firecrawl",
+    "homepage": "https://github.com/firecrawl/firecrawl-mcp-server",
+    "license": "MIT",
+    "source": {
+      "repo": "firecrawl/firecrawl-mcp-server",
+      "url": "https://github.com/firecrawl/firecrawl-mcp-server"
+    },
+    "install": {
+      "type": "command",
+      "command": "npx",
+      "args": [
+        "-y",
+        "firecrawl-mcp"
+      ],
+      "requires": [
+        "node"
+      ],
+      "env": [
+        {
+          "key": "FIRECRAWL_API_KEY",
+          "label": "Firecrawl API Key",
+          "required": true,
+          "secret": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "brave-search",
+    "kind": "mcp",
+    "name": "Brave 搜索",
+    "description": "使用 Brave Search API 搜索网页、新闻、图片与本地商家。需要在本机运行 Node.js 并提供 Brave API Key。",
+    "category": "search",
+    "tags": [
+      "搜索",
+      "网页"
+    ],
+    "author": "Brave",
+    "homepage": "https://github.com/brave/brave-search-mcp-server",
+    "license": "MIT",
+    "source": {
+      "repo": "brave/brave-search-mcp-server",
+      "url": "https://github.com/brave/brave-search-mcp-server"
+    },
+    "install": {
+      "type": "command",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@brave/brave-search-mcp-server"
+      ],
+      "requires": [
+        "node"
+      ],
+      "env": [
+        {
+          "key": "BRAVE_API_KEY",
+          "label": "Brave Search API Key",
+          "required": true,
+          "secret": true
+        }
+      ]
+    }
+  }
+]

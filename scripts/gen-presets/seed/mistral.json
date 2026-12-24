@@ -1,0 +1,27 @@
+{
+  "vendor": "mistral",
+  "label": "Mistral",
+  "cherryOwners": ["mistral"],
+  "defaults": { "vis": "full", "toggleParam": "thinking_type", "budget": "toggle", "temp": [0, 1.5] },
+  "adjust": [
+    { "re": "^magistral", "set": { "rs": "none", "vis": "full" } }
+  ],
+  "rules": [
+    { "id": "magistral-fallback", "family": "Magistral", "re": ["magistral"], "ctx": 131072, "out": 40000, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "prio": 105 },
+    { "id": "mixtral-8x22b", "family": "Mixtral 8x22B", "re": ["mixtral-8x22b"], "ctx": 65536, "out": 4096, "caps": "t", "mods": "t", "prio": 105 },
+    { "id": "mixtral", "family": "Mixtral 8x7B", "re": ["mixtral"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "prio": 104 },
+    { "id": "mistral-7b", "family": "Mistral 7B", "re": ["^(open-)?mistral-7b"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "prio": 104 },
+    { "id": "mistral-nemo", "family": "Mistral Nemo", "re": ["^(open-)?mistral-nemo"], "ctx": 131072, "out": 4096, "caps": "t", "mods": "t", "prio": 104 },
+    { "id": "mistral-large-2402", "family": "Mistral Large (2402)", "re": ["^mistral-large-2402"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "prio": 104 },
+    { "id": "mistral-large-2407", "family": "Mistral Large 2", "re": ["^mistral-large-(2407|2411)"], "ctx": 131072, "out": 4096, "caps": "t", "mods": "t", "prio": 104 },
+    { "id": "mistral-small-legacy", "family": "Mistral Small（旧版）", "re": ["^mistral-small-(2402|2409|2501)"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "prio": 104 },
+    { "id": "mistral-small-3", "family": "Mistral Small 3.x", "re": ["^mistral-small-(2503|2506)"], "ctx": 131072, "out": 4096, "caps": "vt", "mods": "ti", "prio": 104 },
+    { "id": "mistral-tiny-medium-legacy", "family": "Mistral Tiny / Medium（旧版）", "re": ["^mistral-(tiny|medium-2312)"], "ctx": 32768, "out": 4096, "caps": "", "mods": "t", "prio": 104 },
+    { "id": "codestral-mamba", "family": "Codestral Mamba", "re": ["codestral-mamba"], "ctx": 262144, "out": 4096, "caps": "", "mods": "t", "prio": 104 },
+    { "id": "pixtral-fallback", "family": "Pixtral", "re": ["pixtral"], "ctx": 131072, "out": 4096, "caps": "vt", "mods": "ti", "fb": true },
+    { "id": "codestral-fallback", "family": "Codestral", "re": ["codestral"], "ctx": 262144, "out": 4096, "caps": "t", "mods": "t", "fb": true },
+    { "id": "mistral-large-medium-fallback", "family": "Mistral Large / Medium", "re": ["mistral-(large|medium)"], "ctx": 131072, "out": 4096, "caps": "vt", "mods": "ti", "fb": true },
+    { "id": "mistral-small-fallback", "family": "Mistral Small / Ministral", "re": ["(mistral-small|ministral)"], "ctx": 131072, "out": 4096, "caps": "vt", "mods": "ti", "fb": true },
+    { "id": "mistral-fallback", "family": "Mistral", "re": ["^(open-)?mistral"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "fb": true }
+  ]
+}

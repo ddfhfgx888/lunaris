@@ -1,0 +1,34 @@
+{
+  "vendor": "openai",
+  "label": "OpenAI",
+  "cherryOwners": ["openai"],
+  "defaults": { "vis": "none", "toggleParam": "thinking_type", "budget": "effort" },
+  "adjust": [
+    { "re": "^(o\\d|codex-mini|gpt-5)", "not": "chat", "set": { "temp": [1, 1], "vis": "none" } },
+    { "re": "^gpt-oss", "set": { "vis": "full", "temp": [0, 2] } }
+  ],
+  "rules": [
+    { "id": "gpt-5-chat", "family": "GPT-5 Chat", "re": ["^gpt-5([.-]\\d)?-chat"], "ref": "gpt-5-chat", "ctx": 128000, "out": 16384, "caps": "vt", "mods": "ti", "prio": 110 },
+    { "id": "gpt-5-search", "family": "GPT-5 Search", "re": ["^gpt-5.*search"], "ctx": 128000, "out": 16384, "caps": "w", "mods": "t", "prio": 110 },
+    { "id": "gpt-4o-search", "family": "GPT-4o Search", "re": ["^gpt-4o(-mini)?-search"], "ctx": 128000, "out": 16384, "caps": "w", "mods": "t", "prio": 110 },
+    { "id": "gpt-4o-audio", "family": "GPT-4o Audio", "re": ["^gpt-4o(-mini)?-audio", "^gpt-audio"], "ctx": 128000, "out": 16384, "caps": "t", "mods": "ta", "prio": 110 },
+    { "id": "chatgpt-4o", "family": "ChatGPT-4o", "re": ["^chatgpt-4o"], "ctx": 128000, "out": 16384, "caps": "v", "mods": "ti", "prio": 110 },
+    { "id": "gpt-4-5", "family": "GPT-4.5", "re": ["^gpt-4[.-]5"], "ctx": 128000, "out": 16384, "caps": "vt", "mods": "ti" },
+    { "id": "gpt-4-vision", "family": "GPT-4 Vision", "re": ["^gpt-4(-\\d{4})?-vision"], "ctx": 128000, "out": 4096, "caps": "vt", "mods": "ti" },
+    { "id": "gpt-4-turbo-preview", "family": "GPT-4 Turbo Preview", "re": ["^gpt-4(-turbo-preview|-\\d{4}-preview)"], "ctx": 128000, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "gpt-4-32k", "family": "GPT-4 32k", "re": ["^gpt-4-32k"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "gpt-3-5-instruct", "family": "GPT-3.5 Turbo Instruct", "re": ["^gpt-3[.-]5-turbo-instruct"], "ctx": 4096, "out": 4096, "caps": "", "mods": "t" },
+    { "id": "gpt-3-5-turbo-legacy", "family": "GPT-3.5 Turbo (4k)", "re": ["^gpt-3[.-]5-turbo-(0301|0613)$"], "ctx": 4096, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "o1-mini", "family": "o1-mini", "re": ["^o1-mini"], "ctx": 128000, "out": 65536, "caps": "r", "mods": "t", "rs": "none", "prio": 110 },
+    { "id": "o1-preview", "family": "o1-preview", "re": ["^o1-preview"], "ctx": 128000, "out": 32768, "caps": "r", "mods": "t", "rs": "none", "prio": 110 },
+    { "id": "o-deep-research", "family": "Deep Research", "re": ["^o[34](-mini)?-deep-research"], "ctx": 200000, "out": 100000, "caps": "vtr", "mods": "ti", "rs": "effort:low,medium,high:medium", "prio": 110 },
+    { "id": "codex-mini", "family": "Codex mini", "re": ["^codex-mini"], "ctx": 200000, "out": 100000, "caps": "vtr", "mods": "ti", "rs": "effort:low,medium,high:medium" },
+    { "id": "o1", "family": "o1", "re": ["^o1($|[-_@])"], "ref": "o1", "fb": true },
+    { "id": "o3", "family": "o3", "re": ["^o3($|[-_@])"], "ref": "o3", "fb": true },
+    { "id": "o4", "family": "o4", "re": ["^o4($|[-_@])"], "ref": "o4-mini", "fb": true },
+    { "id": "gpt-5-x-fallback", "family": "GPT-5.x", "re": ["^gpt-5[.-]\\d"], "ctx": 400000, "out": 128000, "caps": "vtr", "mods": "ti", "rs": "effort:low,medium,high:medium", "fb": true },
+    { "id": "gpt-5-fallback", "family": "GPT-5", "re": ["^gpt-5"], "ctx": 400000, "out": 128000, "caps": "vtr", "mods": "ti", "rs": "effort:minimal,low,medium,high:medium", "fb": true },
+    { "id": "gpt-6-fallback", "family": "GPT-6", "re": ["^gpt-[6-9]"], "ctx": 1050000, "out": 128000, "caps": "vtr", "mods": "ti", "rs": "effort:low,medium,high,xhigh:medium", "fb": true },
+    { "id": "gpt-fallback", "family": "GPT", "re": ["^gpt-"], "ctx": 128000, "out": 16384, "caps": "t", "mods": "t", "fb": true }
+  ]
+}

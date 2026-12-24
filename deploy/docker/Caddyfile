@@ -1,0 +1,15 @@
+{$LUNARIS_DOMAIN} {
+	encode zstd gzip
+
+	# 媒体处理节点的内部接口不对公网开放
+	handle /api/v1/internal/* {
+		respond 404
+	}
+
+	handle {
+		# SSE 不缓冲，回复逐字到达
+		reverse_proxy backend:8080 {
+			flush_interval -1
+		}
+	}
+}

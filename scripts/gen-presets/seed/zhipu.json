@@ -1,0 +1,18 @@
+{
+  "vendor": "zhipu",
+  "label": "智谱 GLM",
+  "cherryOwners": ["zhipu"],
+  "defaults": { "vis": "full", "toggleParam": "thinking_type", "budget": "toggle", "temp": [0, 1] },
+  "adjust": [],
+  "rules": [
+    { "id": "glm-thinking", "family": "GLM Thinking", "re": ["^glm-.*thinking"], "ctx": 65536, "out": 16384, "caps": "vr", "mods": "ti", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "glm-charglm", "family": "CharGLM / Emohaa", "re": ["^(charglm|emohaa)"], "ctx": 8192, "out": 4096, "caps": "", "mods": "t" },
+    { "id": "glm-voice", "family": "GLM Voice", "re": ["^glm-4-voice"], "ctx": 8192, "out": 4096, "caps": "", "mods": "ta" },
+    { "id": "glm-5-fallback", "family": "GLM-5+", "re": ["^glm-[5-9]"], "ctx": 200000, "out": 131072, "caps": "tr", "mods": "t", "rs": "toggle", "vis": "full", "fb": true },
+    { "id": "glm-4-5-fallback", "family": "GLM-4.5+", "re": ["^glm-4[.-][5-9]v"], "ctx": 65536, "out": 16384, "caps": "vtr", "mods": "ti", "rs": "toggle", "vis": "full", "fb": true },
+    { "id": "glm-4-5-text-fallback", "family": "GLM-4.5+", "re": ["^glm-4[.-][5-9]"], "ctx": 200000, "out": 98304, "caps": "tr", "mods": "t", "rs": "toggle", "vis": "full", "fb": true },
+    { "id": "glm-4v-fallback", "family": "GLM-4V", "re": ["^glm-4v"], "ctx": 8192, "out": 1024, "caps": "v", "mods": "ti", "fb": true },
+    { "id": "glm-4-fallback", "family": "GLM-4", "re": ["^glm-[34]"], "ctx": 128000, "out": 4096, "caps": "t", "mods": "t", "fb": true },
+    { "id": "glm-fallback", "family": "GLM / ChatGLM", "re": ["^(chat)?glm"], "ctx": 8192, "out": 2048, "caps": "", "mods": "t", "fb": true }
+  ]
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 安装后显示的应用名；产品内的品牌名来自后台配置 -->
+    <string name="app_name">Lunaris</string>
+</resources>

@@ -1,0 +1,26 @@
+{
+  "vendor": "anthropic",
+  "label": "Anthropic Claude",
+  "cherryOwners": ["anthropic"],
+  "defaults": { "vis": "summary", "budget": "anthropic", "temp": [0, 1] },
+  "adjust": [
+    { "re": "^claude-(opus|sonnet|haiku)-4(-[0-5])?$", "set": { "ctx": 200000 } },
+    { "re": "^claude-(opus-4-([7-9]|1\\d)|(opus|sonnet|haiku|fable|mythos)-[5-9]|fable|mythos)", "set": { "temp": [1, 1], "notes": "该模型不接受自定义 temperature / top_p / top_k，温度已固定为 1。" } }
+  ],
+  "rules": [
+    { "id": "claude-3-7-sonnet", "family": "Claude 3.7 Sonnet", "re": ["^claude-3[.-]7"], "ctx": 200000, "out": 64000, "caps": "vtr", "mods": "tip", "rs": "budget", "vis": "full", "prio": 110 },
+    { "id": "claude-4-opus", "family": "Claude Opus 4", "re": ["^claude-4([.-]\\d)?-opus"], "ref": "claude-opus-4", "ctx": 200000, "out": 32000, "caps": "vtr", "mods": "tip", "rs": "budget" },
+    { "id": "claude-4-sonnet", "family": "Claude Sonnet 4", "re": ["^claude-4([.-]\\d)?-sonnet"], "ref": "claude-sonnet-4", "ctx": 200000, "out": 64000, "caps": "vtr", "mods": "tip", "rs": "budget" },
+    { "id": "claude-4-haiku", "family": "Claude Haiku 4", "re": ["^claude-4([.-]\\d)?-haiku"], "ref": "claude-haiku-4-5", "ctx": 200000, "out": 64000, "caps": "vtr", "mods": "tip", "rs": "budget" },
+    { "id": "claude-3-5-sonnet", "family": "Claude 3.5 Sonnet", "re": ["^claude-3[.-]5-sonnet"], "ctx": 200000, "out": 8192, "caps": "vt", "mods": "tip" },
+    { "id": "claude-3-5-haiku", "family": "Claude 3.5 Haiku", "re": ["^claude-3[.-]5-haiku"], "ctx": 200000, "out": 8192, "caps": "vt", "mods": "ti" },
+    { "id": "claude-3-opus", "family": "Claude 3 Opus", "re": ["^claude-3-opus"], "ctx": 200000, "out": 4096, "caps": "vt", "mods": "ti" },
+    { "id": "claude-3-sonnet", "family": "Claude 3 Sonnet", "re": ["^claude-3-sonnet"], "ctx": 200000, "out": 4096, "caps": "vt", "mods": "ti" },
+    { "id": "claude-3-haiku-legacy", "family": "Claude 3 Haiku", "re": ["^claude-3-haiku"], "ctx": 200000, "out": 4096, "caps": "vt", "mods": "ti" },
+    { "id": "claude-2-1", "family": "Claude 2.1", "re": ["^claude-2[.-]1"], "ctx": 200000, "out": 4096, "caps": "", "mods": "t" },
+    { "id": "claude-2", "family": "Claude 2", "re": ["^claude-2"], "ctx": 100000, "out": 4096, "caps": "", "mods": "t" },
+    { "id": "claude-instant", "family": "Claude Instant", "re": ["^claude-instant"], "ctx": 100000, "out": 4096, "caps": "", "mods": "t" },
+    { "id": "claude-new-fallback", "family": "Claude（新一代）", "re": ["^claude-(opus|sonnet|haiku|fable|mythos)-\\d"], "ctx": 200000, "out": 64000, "caps": "vtr", "mods": "tip", "rs": "budget", "fb": true },
+    { "id": "claude-fallback", "family": "Claude", "re": ["^claude"], "ctx": 200000, "out": 8192, "caps": "vt", "mods": "ti", "fb": true }
+  ]
+}

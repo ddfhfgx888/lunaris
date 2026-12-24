@@ -1,0 +1,12 @@
+# kotlinx.serialization
+-keepattributes *Annotation*, InnerClasses
+-keepclassmembers @kotlinx.serialization.Serializable class ** { *** Companion; }
+-keepclasseswithmembers class ** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class app.lunaris.**$$serializer { *; }
+-dontwarn org.slf4j.**
+
+# JLatexMath uses reflection (MacroInfo / TeXFormulaSettings.xml) to invoke LaTeX macros and symbols
+-keep class org.scilab.forge.jlatexmath.** { *; }
+-keep class ru.noties.jlatexmath.** { *; }
+-dontwarn org.scilab.forge.jlatexmath.**
+-dontwarn ru.noties.jlatexmath.**

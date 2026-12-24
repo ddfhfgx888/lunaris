@@ -1,0 +1,23 @@
+{
+  "vendor": "moonshot",
+  "label": "Moonshot Kimi",
+  "cherryOwners": ["moonshot"],
+  "defaults": { "vis": "full", "toggleParam": "thinking_type", "budget": "toggle", "temp": [0, 1] },
+  "adjust": [],
+  "rules": [
+    { "id": "moonshot-v1-vision", "family": "Moonshot V1 Vision", "re": ["^moonshot-v1-.*vision"], "ctx": 131072, "out": 4096, "caps": "vt", "mods": "ti", "prio": 110 },
+    { "id": "moonshot-v1-8k", "family": "Moonshot V1 8k", "re": ["^moonshot-v1-8k"], "ctx": 8192, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "moonshot-v1-32k", "family": "Moonshot V1 32k", "re": ["^moonshot-v1-32k"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "moonshot-v1-128k", "family": "Moonshot V1 128k", "re": ["^moonshot-v1-(128k|auto)"], "ctx": 131072, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "kimi-thinking-preview", "family": "Kimi Thinking Preview", "re": ["^kimi-thinking"], "ctx": 131072, "out": 16384, "caps": "vr", "mods": "ti", "rs": "none", "vis": "full" },
+    { "id": "kimi-k2-thinking", "family": "Kimi K2 Thinking", "re": ["^kimi-k2-thinking"], "ctx": 262144, "out": 65536, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "kimi-k2-0711", "family": "Kimi K2 (0711)", "re": ["^kimi-k2-(0711|instruct$|instruct-0711)"], "ctx": 131072, "out": 32768, "caps": "t", "mods": "t", "prio": 110 },
+    { "id": "kimi-k2-instruct", "family": "Kimi K2", "re": ["^kimi-k2(-0905|-instruct|-turbo|-preview|$)"], "ctx": 262144, "out": 65536, "caps": "t", "mods": "t" },
+    { "id": "kimi-vl", "family": "Kimi VL", "re": ["^kimi-vl"], "ctx": 131072, "out": 8192, "caps": "v", "mods": "ti" },
+    { "id": "kimi-dev", "family": "Kimi Dev", "re": ["^kimi-dev"], "ctx": 131072, "out": 16384, "caps": "t", "mods": "t" },
+    { "id": "kimi-k3-plus-fallback", "family": "Kimi K3+", "re": ["^kimi-k[3-9]"], "ctx": 1048576, "out": 131072, "caps": "vtr", "mods": "tiv", "rs": "effort:low,high,max:high", "vis": "full", "fb": true },
+    { "id": "kimi-k2-fallback", "family": "Kimi K2.x", "re": ["^kimi-k2"], "ctx": 262144, "out": 65536, "caps": "t", "mods": "t", "fb": true },
+    { "id": "kimi-fallback", "family": "Kimi", "re": ["^kimi"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t", "fb": true },
+    { "id": "moonshot-fallback", "family": "Moonshot", "re": ["^moonshot"], "ctx": 8192, "out": 4096, "caps": "t", "mods": "t", "fb": true }
+  ]
+}

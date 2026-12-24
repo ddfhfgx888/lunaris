@@ -1,0 +1,11 @@
+{
+  "vendor": "embedding",
+  "label": "嵌入与重排",
+  "cherryOwners": ["baai", "jina", "voyage"],
+  "defaults": { "vis": "none" },
+  "adjust": [],
+  "rules": [
+    { "id": "rerank-generic", "family": "重排序模型", "re": ["rerank", "^jina-colbert", "^bge-reranker"], "kind": "rerank", "prio": 300 },
+    { "id": "embedding-generic", "family": "嵌入模型", "re": ["embed", "^(bge|gte|e5|m3e|text2vec|tao-8k|nomic|jina-clip|jina-code|voyage|multilingual-e5|embedding|uae|instructor|sentence-t5|mxbai|snowflake-arctic)", "(^|[-_])e5-", "^doubao-.*embedding", "^hunyuan-embedding"], "kind": "embedding", "prio": 300 }
+  ]
+}

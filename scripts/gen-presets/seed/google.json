@@ -1,0 +1,36 @@
+{
+  "vendor": "google",
+  "label": "Google Gemini / Gemma",
+  "cherryOwners": ["google"],
+  "defaults": { "vis": "none", "budget": "effort", "toggleParam": "enable_thinking" },
+  "adjust": [
+    { "re": "^gemma-4", "set": { "vis": "full" } },
+    { "re": "^gemma-3-", "set": { "ctx": 131072 } }
+  ],
+  "rules": [
+    { "id": "gemini-image-gen", "family": "Gemini 图像生成", "re": ["^gemini-.*(image-generation|-image(-preview)?$|-image-)", "^nano-banana"], "kind": "image_gen", "prio": 300 },
+    { "id": "gemini-tts", "family": "Gemini 语音合成", "re": ["^gemini-.*-tts"], "kind": "tts", "prio": 300 },
+    { "id": "gemini-live", "family": "Gemini Live", "re": ["^gemini-.*(-live|native-audio)", "^gemini-.*live-translate"], "kind": "realtime", "prio": 300 },
+    { "id": "imagen", "family": "Imagen", "re": ["^imagen"], "kind": "image_gen", "prio": 300 },
+    { "id": "veo", "family": "Veo", "re": ["^veo"], "kind": "video_gen", "prio": 300 },
+    { "id": "gemini-pro-vision", "family": "Gemini 1.0 Pro Vision", "re": ["^gemini-(1[.-]0-)?pro-vision"], "ctx": 16384, "out": 2048, "caps": "v", "mods": "ti" },
+    { "id": "gemini-1-0-pro", "family": "Gemini 1.0 Pro", "re": ["^gemini-(1[.-]0-)?pro(-latest|-001)?$"], "ctx": 32760, "out": 8192, "caps": "t", "mods": "t" },
+    { "id": "gemini-1-5-pro", "family": "Gemini 1.5 Pro", "re": ["^gemini-1[.-]5-pro"], "ctx": 2097152, "out": 8192, "caps": "vt", "mods": "tiavp" },
+    { "id": "gemini-1-5-flash", "family": "Gemini 1.5 Flash", "re": ["^gemini-1[.-]5-flash"], "ctx": 1048576, "out": 8192, "caps": "vt", "mods": "tiavp" },
+    { "id": "gemini-2-0-flash-thinking", "family": "Gemini 2.0 Flash Thinking", "re": ["^gemini-2[.-]0-flash-thinking"], "ctx": 1048576, "out": 65536, "caps": "vr", "mods": "ti", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "gemini-2-0-flash-lite", "family": "Gemini 2.0 Flash-Lite", "re": ["^gemini-2[.-]0-flash-lite"], "ctx": 1048576, "out": 8192, "caps": "vt", "mods": "tiavp" },
+    { "id": "gemini-2-0-pro", "family": "Gemini 2.0 Pro", "re": ["^gemini-2[.-]0-pro"], "ctx": 2097152, "out": 8192, "caps": "vt", "mods": "tiavp" },
+    { "id": "gemini-2-0-flash", "family": "Gemini 2.0 Flash", "re": ["^gemini-2[.-]0-flash"], "ctx": 1048576, "out": 8192, "caps": "vt", "mods": "tiavp" },
+    { "id": "gemini-exp", "family": "Gemini 实验版", "re": ["^gemini-exp"], "ctx": 2097152, "out": 8192, "caps": "vt", "mods": "tiavp" },
+    { "id": "learnlm", "family": "LearnLM", "re": ["^learnlm"], "ctx": 1048576, "out": 8192, "caps": "vt", "mods": "ti" },
+    { "id": "gemma-3n", "family": "Gemma 3n", "re": ["^gemma-?3n"], "ctx": 32768, "out": 4096, "caps": "v", "mods": "tia" },
+    { "id": "medgemma", "family": "MedGemma", "re": ["^medgemma"], "ctx": 131072, "out": 8192, "caps": "v", "mods": "ti" },
+    { "id": "gemma-aux", "family": "CodeGemma / PaliGemma / ShieldGemma", "re": ["^(codegemma|paligemma|shieldgemma)"], "ctx": 8192, "out": 2048, "caps": "", "mods": "t", "prio": 110 },
+    { "id": "gemma-3", "family": "Gemma 3", "re": ["^gemma-?3"], "ctx": 131072, "out": 8192, "caps": "v", "mods": "ti", "fb": true },
+    { "id": "gemma-2", "family": "Gemma 2", "re": ["^gemma-?2"], "ctx": 8192, "out": 4096, "caps": "", "mods": "t", "fb": true },
+    { "id": "gemma-fallback", "family": "Gemma", "re": ["^gemma"], "ctx": 8192, "out": 4096, "caps": "", "mods": "t", "fb": true },
+    { "id": "gemini-3-plus-fallback", "family": "Gemini 3+", "re": ["^gemini-[3-9]"], "ctx": 1048576, "out": 65536, "caps": "vtr", "mods": "tiavp", "rs": "effort:low,high:high", "fb": true },
+    { "id": "gemini-2-5-fallback", "family": "Gemini 2.5", "re": ["^gemini-2[.-]5"], "ctx": 1048576, "out": 65536, "caps": "vtr", "mods": "tiavp", "rs": "effort:low,medium,high:medium", "fb": true },
+    { "id": "gemini-fallback", "family": "Gemini", "re": ["^gemini"], "ctx": 32768, "out": 8192, "caps": "t", "mods": "ti", "fb": true }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+ "version": 1,
+ "generatedAt": "2026-10-25",
+ "description": "模型预设库：按模型名匹配上下文、最大输出、能力、思考档位等建议值。由 scripts/gen-presets/gen.mjs 生成。",
+ "sources": [
+  {
+   "name": "curated",
+   "note": "我们自己整理的规则、正则与思考档位写法",
+   "license": "本项目"
+  },
+  {
+   "name": "cherry-studio facts",
+   "note": "仅取事实性数据：模型名、上下文长度、最大输出、能力、思考控制方式；未拷贝其代码与文件结构",
+   "license": "AGPL-3.0（仅事实数据，不拷贝代码）"
+  },
+  {
+   "name": "lobe-chat facts",
+   "note": "仅取事实性数据：上下文长度、最大输出、能力",
+   "license": "LobeHub Community License（仅事实数据，不拷贝代码）"
+  },
+  {
+   "name": "models.dev",
+   "note": "上下文长度、最大输出、能力、模态",
+   "license": "MIT"
+  },
+  {
+   "name": "litellm",
+   "note": "上下文长度、最大输出、能力、模式",
+   "license": "MIT"
+  },
+  {
+   "name": "openrouter",
+   "note": "上下文长度、最大输出、输入模态、支持的参数",
+   "license": "公开 API"
+  }
+ ]
+}

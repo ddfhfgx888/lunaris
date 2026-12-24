@@ -1,0 +1,15 @@
+{
+  "vendor": "media",
+  "label": "图像 / 视频 / 语音等非聊天模型",
+  "cherryOwners": ["black-forest-labs", "bria", "ideogram", "kling", "luma", "recraft", "runway", "sourceful", "stability", "suno", "vidu", "elevenlabs"],
+  "defaults": { "vis": "none" },
+  "adjust": [],
+  "rules": [
+    { "id": "moderation-generic", "family": "内容审核模型", "re": ["moderation", "(^|[-_])guard([-_]|$)", "shieldgemma", "granite-guardian"], "kind": "moderation", "prio": 300 },
+    { "id": "image-generic-t2i", "family": "图像生成模型", "re": ["(^|[-_])(t2i|i2i)([-_]|$)", "^(dall-e|gpt-image|chatgpt-image|sdxl|sd3|sd-|stable-diffusion|stable-image|flux|midjourney|mj-|mj_|ideogram|recraft|playground-v|kolors|cogview|hidream|janus|qwen-image|z-image|seedream|seededit|imagen|nano-banana|mai-image|pixart|lumina|omnigen|firefly|titan-image|nova-canvas|step-1x|jimeng|dreamina|bria|imagine)", "[-_]image([-_](preview|edit|generation|mini|lite|pro|flash|latest|hd|\\d.*))*$"], "kind": "image_gen", "prio": 300 },
+    { "id": "video-generic", "family": "视频生成模型", "re": ["(^|[-_])(t2v|i2v|r2v|v2v)([-_]|$)", "^(sora|veo|kling|seedance|hailuo|minimax-hailuo|vidu|runway|gen-?[34]|luma|ray-?\\d|pika|cogvideo|hunyuan-?video|mochi|ltx|wan[-_]?v?\\d|wanx|pixverse|video-)"], "kind": "video_gen", "prio": 300 },
+    { "id": "transcription-generic", "family": "语音识别模型", "re": ["^whisper", "(^|[-_])(transcribe|asr|stt)([-_]|$)", "paraformer|sensevoice|fun-asr|gummy", "speech-to-text"], "kind": "transcription", "prio": 300 },
+    { "id": "tts-generic", "family": "语音合成 / 音乐生成模型", "re": ["^tts", "(^|[-_])tts([-_]|$)", "^(eleven|bark|fish-speech|cosyvoice|sambert|speech-0|suno|chirp|music-|lyria|udio|musicgen|stable-audio|voxtral-mini-tts)"], "kind": "tts", "prio": 300 },
+    { "id": "realtime-generic", "family": "实时语音模型", "re": ["realtime", "(^|[-_])live([-_]|$)", "native-audio"], "kind": "realtime", "prio": 300 }
+  ]
+}

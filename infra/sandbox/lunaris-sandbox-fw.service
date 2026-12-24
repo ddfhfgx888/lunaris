@@ -1,0 +1,14 @@
+[Unit]
+Description=Lunaris sandbox egress firewall
+After=docker.service network-online.target
+Requires=docker.service
+PartOf=docker.service
+Before=lunaris-sandbox-agent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/lunaris/bin/lunaris-sandbox-fw.sh
+
+[Install]
+WantedBy=multi-user.target

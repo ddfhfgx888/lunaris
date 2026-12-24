@@ -1,0 +1,23 @@
+{
+  "vendor": "doubao",
+  "label": "字节豆包 Doubao / Seed",
+  "cherryOwners": ["bytedance"],
+  "defaults": { "vis": "full", "toggleParam": "thinking_type", "budget": "toggle" },
+  "adjust": [
+    { "re": "^(doubao-seed-(1-|code)|seed-1-6|doubao-1-5-thinking-pro-m|doubao-1-5-thinking-vision)", "set": { "rs": "toggle", "vis": "full" } }
+  ],
+  "rules": [
+    { "id": "doubao-image-video", "family": "豆包 图像 / 视频生成", "re": ["^(doubao-)?(seedream|seededit)", "^doubao-.*(t2i|i2i)"], "kind": "image_gen", "prio": 300 },
+    { "id": "doubao-pro-4k", "family": "豆包 Pro 4k", "re": ["^doubao-(pro|lite)-4k"], "ctx": 4096, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "doubao-pro-32k", "family": "豆包 Pro/Lite 32k", "re": ["^doubao-(pro|lite)-32k"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "doubao-pro-128k", "family": "豆包 Pro/Lite 128k", "re": ["^doubao-(pro|lite)-128k"], "ctx": 131072, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "doubao-pro-256k", "family": "豆包 Pro 256k", "re": ["^doubao-(pro|lite)-256k"], "ctx": 262144, "out": 4096, "caps": "t", "mods": "t" },
+    { "id": "doubao-vision-legacy", "family": "豆包 Vision（旧版）", "re": ["^doubao-vision-(pro|lite)"], "ctx": 32768, "out": 4096, "caps": "v", "mods": "ti" },
+    { "id": "doubao-seed-2-fallback", "family": "豆包 Seed 2.x", "re": ["^doubao-seed-[2-9]"], "ctx": 262144, "out": 131072, "caps": "vtr", "mods": "tiv", "rs": "effort:minimal,low,medium,high:medium", "vis": "full", "fb": true },
+    { "id": "doubao-seed-fallback", "family": "豆包 Seed", "re": ["^doubao-seed"], "ctx": 262144, "out": 32768, "caps": "vtr", "mods": "tiv", "rs": "toggle", "vis": "full", "fb": true },
+    { "id": "seed-fallback", "family": "Seed", "re": ["^seed-(1|2)"], "ctx": 262144, "out": 32768, "caps": "vtr", "mods": "tiv", "rs": "toggle", "vis": "full", "fb": true },
+    { "id": "doubao-1-5-fallback", "family": "豆包 1.5", "re": ["^doubao-1[.-]5"], "ctx": 131072, "out": 16384, "caps": "t", "mods": "t", "fb": true },
+    { "id": "doubao-fallback", "family": "豆包", "re": ["^doubao"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "fb": true },
+    { "id": "skylark-fallback", "family": "云雀 Skylark", "re": ["^skylark"], "ctx": 32768, "out": 4096, "caps": "t", "mods": "t", "fb": true }
+  ]
+}

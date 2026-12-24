@@ -1,0 +1,26 @@
+version: '3'
+
+tasks:
+  tokens:
+    desc: 由 design-tokens/tokens.json 生成 Web / Compose / XAML 主题
+    cmds: [node scripts/build-tokens.mjs]
+
+  server:test:
+    desc: Go 测试
+    dir: server
+    cmds: [go vet ./..., go test ./...]
+
+  server:build:
+    desc: 为 Debian（linux/amd64）构建静态二进制
+    dir: server
+    env: { CGO_ENABLED: '0', GOOS: linux, GOARCH: amd64 }
+    cmds:
+      - go build -trimpath -ldflags "-s -w" -o bin/lunaris-backend ./cmd/backend
+
+  web:build:
+    desc: 构建 Web 静态文件（npm workspaces，在仓库根目录安装）
+    cmds: [npm ci, npm run build:web]
+
+  check:
+    desc: 本地全部检查
+    cmds: [task: tokens, task: server:test, task: web:build]

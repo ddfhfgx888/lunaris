@@ -1,0 +1,11 @@
+{
+  "name": "lunaris",
+  "private": true,
+  "workspaces": ["packages/*", "web"],
+  "scripts": {
+    "web": "npm --workspace web run dev",
+    "build:web": "npm --workspace web run build -- --base=/app/",
+    "i18n:check": "node scripts/i18n-check.mjs",
+    "typecheck": "npm --workspace @lunaris/ui run typecheck && npm --workspace web run typecheck"
+  }
+}

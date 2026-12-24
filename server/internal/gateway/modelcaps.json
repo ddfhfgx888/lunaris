@@ -1,0 +1,82 @@
+[
+  {
+    "match": "gemini-helium",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：thinkingLevel minimal..xhigh，默认 high；采样参数按 Gemini 4 处理（缓存/采样细节未核实）。",
+    "caps": {"thinking": "level", "levels": {"minimal": "MINIMAL", "low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "XHIGH", "max": "XHIGH"}, "off": "level:MINIMAL", "temperature": false, "topP": false, "thoughtSignature": true}
+  },
+  {
+    "match": "gemini-4-(neon|hydrogen)",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：thinkingLevel low..xhigh，不支持 minimal；采样参数被忽略（超范围 400）。",
+    "caps": {"thinking": "level", "levels": {"minimal": "LOW", "low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "XHIGH", "max": "XHIGH"}, "off": "level:LOW", "temperature": false, "topP": false, "thoughtSignature": true}
+  },
+  {
+    "match": "gemini-4",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：4-carbon 为 low/medium/high，默认 medium；其余 Gemini 4 变体按 low..high 处理。",
+    "caps": {"thinking": "level", "levels": {"minimal": "LOW", "low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "HIGH", "max": "HIGH"}, "off": "level:LOW", "temperature": false, "topP": false, "thoughtSignature": true}
+  },
+  {
+    "match": "gemini-3\\.\\d+-pro",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：3.1 Pro 为 low/medium/high，默认 high，不能关闭思考。",
+    "caps": {"thinking": "level", "levels": {"minimal": "LOW", "low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "HIGH", "max": "HIGH"}, "off": "level:LOW", "thoughtSignature": true}
+  },
+  {
+    "match": "gemini-3\\.[5-9]-flash-lite",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：3.5 Flash-Lite 为 minimal..high，默认 minimal；采样参数被忽略，并已预告将来会 400。",
+    "caps": {"thinking": "level", "levels": {"minimal": "MINIMAL", "low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "HIGH", "max": "HIGH"}, "off": "level:MINIMAL", "temperature": false, "topP": false, "thoughtSignature": true}
+  },
+  {
+    "match": "gemini-3\\.[6-9]-flash",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：3.6 Flash 默认 medium，3.8 Flash 没有 minimal；采样参数被忽略，并已预告将来会 400。",
+    "caps": {"thinking": "level", "levels": {"minimal": "LOW", "low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "HIGH", "max": "HIGH"}, "off": "level:LOW", "temperature": false, "topP": false, "thoughtSignature": true}
+  },
+  {
+    "match": "gemini-3",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：3-flash-preview / 3.1-flash-lite 为 minimal..high。",
+    "caps": {"thinking": "level", "levels": {"minimal": "MINIMAL", "low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "HIGH", "max": "HIGH"}, "off": "level:MINIMAL", "thoughtSignature": true}
+  },
+  {
+    "match": "gemini-2\\.5-pro",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：只有 2.5 用 thinkingBudget：Pro 128-32768，不能关闭；level 与 budget 同时给会 400。",
+    "caps": {"thinking": "budget", "budgets": {"minimal": 1024, "low": 1024, "medium": 8192, "high": 24576, "xhigh": 32768, "max": 32768}, "minBudget": 128, "maxBudget": 32768, "off": "min"}
+  },
+  {
+    "match": "gemini-2\\.5-flash-lite",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：2.5 Flash-Lite 预算 512-24576，默认关闭，可设 0。",
+    "caps": {"thinking": "budget", "budgets": {"minimal": 512, "low": 1024, "medium": 8192, "high": 24576, "xhigh": 24576, "max": 24576}, "minBudget": 512, "maxBudget": 24576, "off": "budget0"}
+  },
+  {
+    "match": "gemini-2\\.5",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：2.5 Flash 预算 0-24576，可关闭。",
+    "caps": {"thinking": "budget", "budgets": {"minimal": 1024, "low": 1024, "medium": 8192, "high": 24576, "xhigh": 24576, "max": 24576}, "maxBudget": 24576, "off": "budget0"}
+  },
+  {
+    "match": "claude-(opus|sonnet|haiku|fable)-(4-5|4-6)",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：opus/haiku 4-5 必须用 enabled+budget_tokens（adaptive 会 400）；opus/sonnet 4-6 的 enabled 已弃用但可用。新版 anthropic-version 下任何 temperature/top_p/top_k 都 400。",
+    "caps": {"thinking": "budget", "budgets": {"minimal": 2048, "low": 2048, "medium": 8192, "high": 16000, "xhigh": 32000, "max": 32000}, "minBudget": 1024, "off": "omit", "thinkingDropsSampling": true}
+  },
+  {
+    "match": "claude-(opus|sonnet|haiku|fable|mythos)-([4-9]-[0-9]|[5-9])",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：4.7 及以后只接受 adaptive + output_config.effort（low|medium|high|xhigh|max）；enabled 会 400；省略时 5.x 默认开启思考；5-5/5-6/fable-5 不能 disabled（所以“关闭”= 用 low）。temperature/top_p/top_k 在新 anthropic-version 下一律 400，一律不发。",
+    "caps": {"thinking": "adaptive", "levels": {"minimal": "low", "low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"}, "off": "level:low", "temperature": false, "topP": false}
+  },
+  {
+    "match": "claude",
+    "note": "未知的 Claude 型号：只发明确给出的预算，不发采样参数。",
+    "caps": {"thinking": "", "temperature": false, "topP": false}
+  },
+  {
+    "match": "gpt-6(\\.[1-9])?-astra|gpt-6\\.[12]-sol",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：这些 GPT-6 模型的函数工具只能走 /v1/responses；推理模型用 max_output_tokens / max_completion_tokens，不发 temperature / top_p。",
+    "caps": {"api": "responses", "temperature": false, "topP": false, "maxTokensParam": "max_completion_tokens"}
+  },
+  {
+    "match": "gpt-6",
+    "note": "厂商文档（2026-12-22 联网查阅，未实测）：gpt-6-sol / gpt-6-luna / gpt-6.1-terra 在 chat/completions 上用工具需要显式 reasoning_effort=none；推理模型不发 temperature / top_p。",
+    "caps": {"temperature": false, "topP": false, "maxTokensParam": "max_completion_tokens", "toolsEffort": "none"}
+  },
+  {
+    "match": "(^|[^a-z0-9])(o[1-9]|gpt-5)",
+    "note": "Azure 文档（2026-12-22 查阅）：推理模型用 max_completion_tokens，不接受 max_tokens / temperature / top_p。",
+    "caps": {"temperature": false, "topP": false, "maxTokensParam": "max_completion_tokens"}
+  }
+]

@@ -1,0 +1,21 @@
+{
+  "vendor": "meta",
+  "label": "Meta Llama",
+  "cherryOwners": ["meta"],
+  "defaults": { "vis": "none", "toggleParam": "enable_thinking", "budget": "toggle" },
+  "adjust": [
+    { "re": "nemotron", "set": { "rs": "none", "vis": "full" } }
+  ],
+  "rules": [
+    { "id": "llama-guard", "family": "Llama Guard", "re": ["(^|[-_])llama-?guard"], "kind": "moderation", "prio": 300 },
+    { "id": "llama-4-fallback", "family": "Llama 4", "re": ["llama-?4"], "ctx": 1048576, "out": 16384, "caps": "vt", "mods": "ti", "fb": true },
+    { "id": "llama-3-2-vision-fallback", "family": "Llama 3.2 Vision", "re": ["llama-?3[.-]2.*vision"], "ctx": 131072, "out": 4096, "caps": "v", "mods": "ti", "fb": true },
+    { "id": "llama-3-2-fallback", "family": "Llama 3.2", "re": ["llama-?3[.-]2"], "ctx": 131072, "out": 4096, "caps": "t", "mods": "t", "fb": true },
+    { "id": "llama-3-3-fallback", "family": "Llama 3.3", "re": ["llama-?3[.-]3"], "ctx": 131072, "out": 4096, "caps": "t", "mods": "t", "fb": true },
+    { "id": "llama-3-1-fallback", "family": "Llama 3.1", "re": ["llama-?3[.-]1"], "ctx": 131072, "out": 4096, "caps": "t", "mods": "t", "fb": true },
+    { "id": "llama-3-fallback", "family": "Llama 3", "re": ["llama-?3($|[-_@])"], "ctx": 8192, "out": 2048, "caps": "", "mods": "t", "fb": true },
+    { "id": "llama-2-fallback", "family": "Llama 2", "re": ["llama-?2"], "ctx": 4096, "out": 2048, "caps": "", "mods": "t", "fb": true },
+    { "id": "codellama-fallback", "family": "Code Llama", "re": ["code-?llama"], "ctx": 16384, "out": 4096, "caps": "", "mods": "t", "fb": true },
+    { "id": "llama-fallback", "family": "Llama", "re": ["^(meta-)?llama"], "ctx": 8192, "out": 2048, "caps": "", "mods": "t", "fb": true }
+  ]
+}

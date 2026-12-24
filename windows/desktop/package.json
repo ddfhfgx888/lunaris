@@ -1,0 +1,37 @@
+{
+  "name": "lunaris-desktop",
+  "private": true,
+  "version": "0.2.32",
+  "description": "Lunaris 桌面端（Windows / macOS Electron 壳 + 共用界面包 @lunaris/ui）",
+  "main": "dist-electron/main.cjs",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "electron .",
+    "dist": "node scripts/build.mjs && electron-builder --config electron-builder.yml --publish never",
+    "dist:mac": "node scripts/build.mjs && electron-builder --config electron-builder.yml --mac zip --arm64 --x64 --publish never",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test --test-force-exit electron/agent/agent.test.ts electron/agent/command-safety.test.ts electron/skills.test.ts electron/serverMigrate.test.ts electron/agent/remote.test.ts electron/pi/pi.test.ts electron/pi/engine.test.ts electron/oauth.test.ts electron/deeplink.test.ts electron/updaterMac.test.ts electron/api.test.ts",
+    "test:isolation": "node scripts/build.mjs && node scripts/isolation-e2e.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "electron-updater": "^6.8.12",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.0",
+    "electron": "^45.0.0",
+    "electron-builder": "^26.18.1",
+    "esbuild": "^0.28.2"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "electron-updater": {
+      "semver": "^7.8.6"
+    },
+    "hono": "^4.13.28",
+    "@hono/node-server": "^2.1.13"
+  }
+}

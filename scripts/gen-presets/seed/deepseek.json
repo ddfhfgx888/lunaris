@@ -1,0 +1,21 @@
+{
+  "vendor": "deepseek",
+  "label": "DeepSeek",
+  "cherryOwners": ["deepseek"],
+  "defaults": { "vis": "full", "toggleParam": "thinking_type", "budget": "toggle" },
+  "adjust": [
+    { "re": "^deepseek-v3$", "set": { "ctx": 131072, "out": 8192 } }
+  ],
+  "rules": [
+    { "id": "deepseek-r1-distill", "family": "DeepSeek R1 蒸馏", "re": ["^deepseek-r1-distill", "^deepseek-r1-.*(distill|qwen|llama)"], "ctx": 131072, "out": 32768, "caps": "r", "mods": "t", "rs": "none", "vis": "full", "prio": 120 },
+    { "id": "deepseek-reasoner", "family": "DeepSeek Reasoner", "re": ["^deepseek-reasoner"], "ctx": 131072, "out": 65536, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "deepseek-r1", "family": "DeepSeek R1", "re": ["^deepseek-r1", "^r1($|-)"], "ctx": 163840, "out": 32768, "caps": "tr", "mods": "t", "rs": "none", "vis": "full" },
+    { "id": "deepseek-v3-2-speciale", "family": "DeepSeek V3.2 Speciale", "re": ["^deepseek-v3[.-]2-speciale"], "ctx": 163840, "out": 65536, "caps": "r", "mods": "t", "rs": "none", "vis": "full", "prio": 110 },
+    { "id": "deepseek-chat", "family": "DeepSeek Chat", "re": ["^deepseek-chat$"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t" },
+    { "id": "deepseek-coder", "family": "DeepSeek Coder", "re": ["^deepseek-coder"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t" },
+    { "id": "deepseek-v2", "family": "DeepSeek V2", "re": ["^deepseek-v2"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t" },
+    { "id": "deepseek-vl", "family": "DeepSeek VL / OCR", "re": ["^deepseek-(vl|ocr)"], "ctx": 8192, "out": 2048, "caps": "v", "mods": "ti" },
+    { "id": "deepseek-math-prover", "family": "DeepSeek Math / Prover", "re": ["^deepseek-(math|prover)"], "ctx": 4096, "out": 2048, "caps": "", "mods": "t" },
+    { "id": "deepseek-fallback", "family": "DeepSeek", "re": ["^deepseek"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t", "fb": true }
+  ]
+}

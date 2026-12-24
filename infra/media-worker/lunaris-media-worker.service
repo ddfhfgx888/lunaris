@@ -1,0 +1,33 @@
+[Unit]
+Description=Lunaris media worker（视频理解：ffmpeg 抽音轨与关键帧，经 WireGuard 向后端领任务）
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/lunaris/media-worker.env
+ExecStart=/opt/lunaris/bin/lunaris-media-worker
+Restart=on-failure
+RestartSec=5
+User=lunaris-media
+Group=lunaris-media
+# 资源限制：ffmpeg 是重活，限制在固定的 CPU / 内存内，不影响同机的 storage / sandbox
+CPUQuota=400%
+MemoryMax=4G
+TasksMax=256
+Nice=10
+# 隔离：只读系统、独立临时目录、不需要任何特权
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

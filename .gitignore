@@ -1,0 +1,39 @@
+references/
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+/server/bin/
+.DS_Store
+
+# 预设库生成脚本的下载缓存
+/scripts/gen-presets/.cache/
+
+/.deploy/
+Connect/US VPS/
+*.pem
+*.ppk
+
+# local config written by the setup wizard (contains secrets)
+/data/
+/server/data/
+
+dist-electron/
+release/
+build/
+.gradle/
+*.apk
+*.aab
+*.idsig
+*.jks
+*.keystore
+local.properties
+*.tgz
+.tmp-*
+Thumbs.db
+.idea/
+.vscode/
+.claude/
+!server/internal/httpapi/testdata/**/.claude/

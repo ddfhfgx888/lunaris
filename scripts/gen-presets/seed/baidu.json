@@ -1,0 +1,20 @@
+{
+  "vendor": "baidu",
+  "label": "百度文心 ERNIE",
+  "cherryOwners": ["baidu"],
+  "defaults": { "vis": "full", "toggleParam": "enable_thinking", "budget": "toggle" },
+  "adjust": [
+    { "re": "^ernie-x1-1-preview$", "set": { "ctx": 131072, "out": 65536 } }
+  ],
+  "rules": [
+    { "id": "ernie-image", "family": "文心 图像生成", "re": ["^(ernie-irag|irag|ernie-vilg)"], "kind": "image_gen", "prio": 300 },
+    { "id": "ernie-x1-fallback", "family": "ERNIE X1", "re": ["^ernie-x1"], "ctx": 32768, "out": 16384, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "fb": true },
+    { "id": "ernie-5-fallback", "family": "ERNIE 5", "re": ["^ernie-5"], "ctx": 131072, "out": 65536, "caps": "tr", "mods": "t", "rs": "none", "vis": "full", "fb": true },
+    { "id": "ernie-4-5-vl-fallback", "family": "ERNIE 4.5 VL", "re": ["^ernie-4[.-]5.*vl"], "ctx": 32768, "out": 8192, "caps": "vt", "mods": "ti", "fb": true },
+    { "id": "ernie-4-5-fallback", "family": "ERNIE 4.5", "re": ["^ernie-4[.-]5"], "ctx": 131072, "out": 8192, "caps": "t", "mods": "t", "fb": true },
+    { "id": "ernie-4-0-fallback", "family": "ERNIE 4.0", "re": ["^ernie-4[.-]0"], "ctx": 8192, "out": 2048, "caps": "t", "mods": "t", "fb": true },
+    { "id": "ernie-3-5-fallback", "family": "ERNIE 3.5", "re": ["^ernie-3[.-]5"], "ctx": 8192, "out": 2048, "caps": "t", "mods": "t", "fb": true },
+    { "id": "ernie-light-fallback", "family": "ERNIE Speed / Lite / Tiny", "re": ["^ernie-(speed|lite|tiny|char|novel|func)"], "ctx": 8192, "out": 2048, "caps": "", "mods": "t", "fb": true },
+    { "id": "ernie-fallback", "family": "ERNIE", "re": ["^ernie"], "ctx": 8192, "out": 2048, "caps": "t", "mods": "t", "fb": true }
+  ]
+}

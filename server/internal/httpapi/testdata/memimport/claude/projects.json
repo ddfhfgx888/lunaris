@@ -1,0 +1,17 @@
+[
+  {
+    "uuid": "p-1",
+    "name": "写作助手",
+    "description": "帮我润色周报",
+    "is_private": true,
+    "is_starter_project": false,
+    "prompt_template": "用平实的中文润色，不要加表情。",
+    "created_at": "2025-02-01T00:00:00Z",
+    "creator": {"uuid": "acc-test", "full_name": "Test"},
+    "docs": [
+      {"uuid": "d1", "filename": "风格指南.md", "content": "# 风格\n- 短句\n", "created_at": "2025-02-01T00:00:00Z"},
+      {"uuid": "d2", "filename": "../../etc/passwd", "content": "路径应被清洗"}
+    ]
+  },
+  {"uuid": "p-2", "name": "How to use Claude", "description": "示例", "is_starter_project": true, "prompt_template": "", "docs": []}
+]

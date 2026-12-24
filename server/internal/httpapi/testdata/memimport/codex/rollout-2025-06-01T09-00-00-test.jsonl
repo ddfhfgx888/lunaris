@@ -1,0 +1,14 @@
+{"timestamp":"2025-06-01T09:00:00.000Z","type":"session_meta","payload":{"id":"codex-sess-1","timestamp":"2025-06-01T09:00:00.000Z","cwd":"C:\\Users\\test\\beaver-cli","originator":"codex_cli_rs","cli_version":"0.50.0"}}
+{"timestamp":"2025-06-01T09:00:01.000Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<permissions instructions>开发者消息不导入</permissions instructions>"}]}}
+{"timestamp":"2025-06-01T09:00:01.100Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for C:\\Users\\test\\beaver-cli\n\n<INSTRUCTIONS>\n用 pnpm，不要用 npm。\n</INSTRUCTIONS>"}]}}
+{"timestamp":"2025-06-01T09:00:01.200Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>\n  <cwd>C:\\Users\\test\\beaver-cli</cwd>\n</environment_context>"}]}}
+{"timestamp":"2025-06-01T09:00:02.000Z","type":"turn_context","payload":{"cwd":"C:\\Users\\test\\beaver-cli","model":"gpt-x","approval_policy":"on-request"}}
+{"timestamp":"2025-06-01T09:00:03.000Z","type":"event_msg","payload":{"type":"user_message","message":"给 CLI 加一个 --version 参数"}}
+{"timestamp":"2025-06-01T09:00:03.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"给 CLI 加一个 --version 参数"}]}}
+{"timestamp":"2025-06-01T09:00:04.000Z","type":"response_item","payload":{"type":"reasoning","summary":[],"encrypted_content":"zzz"}}
+{"timestamp":"2025-06-01T09:00:05.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"rg\",\"version\"]}","call_id":"c1"}}
+{"timestamp":"2025-06-01T09:00:06.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"RAW-CODEX-OUTPUT-SHOULD-NOT-APPEAR"}}
+not json at all
+{"timestamp":"2025-06-01T09:00:07.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"已加上 --version。"}]}}
+{"timestamp":"2025-06-01T09:00:08.000Z","type":"event_msg","payload":{"type":"agent_message","message":"已加上 --version。"}}
+{"timestamp":"2025-06-01T09:00:09.000Z","type":"brand_new_type","payload":{"anything":true}}

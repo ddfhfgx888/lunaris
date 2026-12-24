@@ -1,0 +1,15 @@
+{
+  "name": "lunaris-agent-runtime",
+  "private": true,
+  "version": "1.0.0",
+  "description": "随安装包附带的高级编码运行时：固定版本的 Pi（MIT）。升级走灰度并重跑 electron/pi 的契约测试。",
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.5.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "minimatch": "^11.0.22",
+    "semver": "^7.8.6",
+    "ws": "^8.23.4"
+  }
+}
