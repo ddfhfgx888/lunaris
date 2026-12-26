@@ -1,4 +1,4 @@
-# Lunaris 桌面端（Windows，Electron）
+# Lunaris 桌面端（Windows / macOS，Electron）
 
 界面和网页端是同一份：仓库里的共用界面包 [`@lunaris/ui`](../../packages/ui)（聊天、Markdown、Artifacts、设置、账户、控制台）。这个目录只放 **桌面壳**：
 
@@ -73,7 +73,8 @@ npm run typecheck
 
 ## 安装包与自动更新
 
-- 打包：`npm run dist` → `release/Lunaris-Setup-<版本>.exe`（NSIS，未签名，安装时会提示“未知发布者”；有证书后设 `CSC_LINK` / `CSC_KEY_PASSWORD`）。
+- Windows 打包：`npm run dist` → `release/Lunaris-Setup-<版本>.exe`（NSIS，未签名，安装时会提示“未知发布者”；有证书后设 `CSC_LINK` / `CSC_KEY_PASSWORD`）。
+- macOS 打包：`npm run dist:mac` → `release/Lunaris-<版本>-mac-arm64.zip` 与 `release/Lunaris-<版本>-mac-x64.zip`（自动更新见 `electron/updaterMac.ts`）。
 - 发布：在平台控制台“版本发布”页新建 windows 版本并上传安装包（服务端算 sha512 并生成 latest.yml）。客户端默认从 `服务器地址/api/v1/updates/windows` 检查。
 - 流程：启动 30 秒后及每 6 小时检查，自动下载并校验 sha512，弹窗“重启并安装 / 稍后”（稍后则退出时自动安装）。接口返回 `force=true`（低于 minSupported 或标记强制）时弹窗只有“重启并安装”。无 blockmap，整包更新。
 - 菜单“帮助 → 检查更新…”可手动检查；开发运行不检查。设置里可覆盖更新地址（自定义目录时，强制更新读同目录 `policy.json` 的 `minVersion`）。
