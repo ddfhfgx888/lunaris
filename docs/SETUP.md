@@ -125,7 +125,7 @@ With billing on, a seat-based Team plan is created for you. **It has no price. S
 | `LUNARIS_ALLOW_PRIVATE_NET=1` | 允许渠道、MCP 等连接内网、本机或 Docker 地址（如局域网里的 Ollama）；默认拒绝，对话和 `/v1` 调用也会被拒绝，防止服务被用来探测内网 |
 | `LUNARIS_TRUSTED_PROXIES` | 除本机回环外，还相信哪些反向代理给出的 `X-Forwarded-For`（IP / CIDR，逗号分隔；`subnet` = 本机网卡所在网段，Docker 镜像默认）。反代在另一台机器上时必须填它的地址，否则所有访客会被当成同一个 IP |
 | `LUNARIS_DB_MAX_CONNS` | 数据库连接池上限，默认 10（1–1000）。同时在线人数多时可以调大，但所有服务加起来不要超过 PostgreSQL 的 `max_connections` / max pool size, default 10 |
-| `LUNARIS_SOURCE_URL` | 本站所用版本的源代码地址，显示在“下载客户端”页，默认 `https://github.com/ddfhfgx888/lunaris`。改过代码并对外提供服务时，AGPL-3.0 第 13 条要求向用户提供你改过的源代码，请换成自己的地址 / URL of the source code this site runs, shown on the downloads page. Defaults to this project's repository; if you run a modified version, point it at your own source (AGPL-3.0 section 13) |
+| `LUNARIS_SOURCE_URL` | 可选：本站所用版本的源代码地址，显示在“下载客户端”页，默认 `https://github.com/ddfhfgx888/lunaris`，二开部署可换成自己的仓库地址 / Optional: URL of the source code this site runs, shown on the downloads page (defaults to this project's repository) |
 | `LUNARIS_SETUP=off` | 关闭向导，沿用“首个注册者为管理员”的旧行为 |
 | `LUNARIS_AUTO_TITLE=off` | 未配置标题模型时不自动用对话模型生成标题 |
 

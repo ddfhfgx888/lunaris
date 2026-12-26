@@ -7,12 +7,12 @@
 ### 全功能开源 AI 工作台与独一无二的完整商业 SaaS 系统
 **Web · Windows · macOS · Android · CLI — 一套代码，全栈自部署。**
 
-*不止是一个开源聊天框。* 接入任意主流大模型原生协议或 OpenAI 兼容网关，直接拥有属于你自己的白标 AI 商业平台：**多租户团队与知识库、本地/云端编码 Agent、订阅计费与多渠道支付、真实套餐盈亏分析、AI + 人工客服台、次属 AI 运营、风控审核与内置官网**——全部集成在同一套私有部署架构中。
+*不止是一个开源聊天框，更是一套 **100% 开源免费（Apache-2.0）、支持自由商用与品牌白标自部署、无任何商业授权套路** 的完整商业 AI 平台。* 接入任意主流大模型原生协议或 OpenAI 兼容网关，直接拥有属于你自己的白标 AI 商业平台：**多租户团队与知识库、本地/云端编码 Agent、订阅计费与多渠道支付、真实套餐盈亏分析、AI + 人工客服台、次属 AI 运营、风控审核与内置官网**——全部集成在同一套私有部署架构中。
 
 [在线实机演示](https://ai.884864.xyz/) · [进入 Web 工作台](https://ai.884864.xyz/app/) · [下载三端客户端](https://ai.884864.xyz/download/) · [English](README.md) · [快速部署](#快速开始) · [模型协议](docs/PROVIDERS.md) · [API 契约](api/openapi.yaml)
 
 [![在线演示](https://img.shields.io/badge/%E5%AE%9E%E6%9C%BA%E6%BC%94%E7%A4%BA-ai.884864.xyz-C95E38?style=flat-square)](https://ai.884864.xyz/)
-[![License](https://img.shields.io/badge/License-AGPL--3.0-2563EB?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache--2.0-2563EB?style=flat-square)](LICENSE)
 [![后端](https://img.shields.io/badge/%E5%90%8E%E7%AB%AF-Go%20%2B%20PostgreSQL-00ADD8?style=flat-square)](server/)
 [![网页端](https://img.shields.io/badge/%E7%BD%91%E9%A1%B5%E7%AB%AF-React%20%2B%20TypeScript-61DAFB?style=flat-square)](packages/ui/)
 [![桌面端](https://img.shields.io/badge/%E6%A1%8C%E9%9D%A2%E7%AB%AF-Windows%20%26%20macOS-1C1917?style=flat-square)](windows/desktop/)
@@ -283,7 +283,7 @@ Lunaris 已在实际环境中完整部署运行（在线实机演示：[ai.88486
 
 欢迎提交 Issue、建议与 PR！贡献前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)；发现安全漏洞请按 [SECURITY.md](SECURITY.md) 私下反馈。
 
-本项目采用 **[GNU AGPL-3.0](LICENSE)** 协议开源。如果你修改了源码并对外提供网络服务，请根据 AGPL-3.0 第 13 条将环境变量 `LUNARIS_SOURCE_URL` 指向你修改后的源代码仓库。第三方许可声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，商标与 Logo 使用规范见 [TRADEMARKS.md](TRADEMARKS.md)。
+本项目基于 **[Apache-2.0](LICENSE)** 协议 **100% 开源免费**，支持自由商用、二次开发与品牌白标自部署，无商业授权门槛、贡献代码无需签署 CLA（请按 [NOTICE](NOTICE) 保留必要的版权与归属声明）。第三方许可声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，商标与 Logo 使用规范见 [TRADEMARKS.md](TRADEMARKS.md)。
 
 <div align="center">
   <br />

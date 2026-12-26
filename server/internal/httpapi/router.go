@@ -33,7 +33,7 @@ type Deps struct {
 	SetupToken   string
 	// TrustedProxies：除回环外，还相信哪些对端给出的 X-Forwarded-For（见 client_ip.go）
 	TrustedProxies []netip.Prefix
-	// SourceURL：本站所用版本的源代码地址（AGPL-3.0 第 13 条要求向网络用户提供），界面“下载客户端”页显示
+	// SourceURL：本站所用版本的源代码地址，界面“下载客户端”页显示
 	SourceURL string
 }
 

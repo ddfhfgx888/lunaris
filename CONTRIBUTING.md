@@ -23,8 +23,8 @@ End-to-end HTTP tests need a **throw-away** database: `LUNARIS_TEST_DATABASE_URL
 - Add or update tests for behaviour changes.
 - Describe what changed and how you verified it in the PR.
 
-## Licensing / CLA
-Lunaris is AGPL-3.0. To keep the option of dual licensing, contributors will be asked to sign a Contributor License Agreement before a PR is merged (draft: [CLA.md](CLA.md)).
+## Licensing
+Lunaris is licensed under [Apache-2.0](LICENSE). No CLA is required — by submitting a pull request, you agree that your contribution is licensed under the same Apache-2.0 license (per Section 5 of the Apache License 2.0).
 
 ## Code of Conduct
 Participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

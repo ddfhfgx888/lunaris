@@ -7,12 +7,12 @@
 ### The Complete Open-Source AI Workspace & Commercial SaaS Platform
 **Web · Windows · macOS · Android · CLI — One Self-Hosted Stack.**
 
-*Not another single-user chat wrapper.* Bring any LLM via native protocols or OpenAI-compatible gateways, and ship a full white-label AI product with **multi-tenant teams, local & cloud coding agents, subscriptions, payments, unit-economics profitability analytics, AI + human customer support, and autonomous operations**.
+*Not another single-user chat wrapper — and 100% free & open-source under **Apache-2.0** (free for commercial use, modification, and white-label self-hosting).* Bring any LLM via native protocols or OpenAI-compatible gateways, and ship a full white-label AI product with **multi-tenant teams, local & cloud coding agents, subscriptions, payments, unit-economics profitability analytics, AI + human customer support, and autonomous operations**.
 
 [Live Demo](https://ai.884864.xyz/en/) · [Open Web App](https://ai.884864.xyz/app/) · [Download Clients](https://ai.884864.xyz/en/download/) · [简体中文](README.zh-CN.md) · [Quick Deploy](#quick-start) · [Providers](docs/PROVIDERS.md) · [API](api/openapi.yaml)
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ai.884864.xyz-C95E38?style=flat-square)](https://ai.884864.xyz/en/)
-[![License](https://img.shields.io/badge/License-AGPL--3.0-2563EB?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache--2.0-2563EB?style=flat-square)](LICENSE)
 [![Backend](https://img.shields.io/badge/Backend-Go%20%2B%20PostgreSQL-00ADD8?style=flat-square)](server/)
 [![Web](https://img.shields.io/badge/Web-React%20%2B%20TypeScript-61DAFB?style=flat-square)](packages/ui/)
 [![Desktop](https://img.shields.io/badge/Desktop-Windows%20%26%20macOS-1C1917?style=flat-square)](windows/desktop/)
@@ -279,7 +279,7 @@ Lunaris is actively deployed and tested in production-like setups (including the
 
 Issues, discussions, and pull requests are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report security issues privately per [SECURITY.md](SECURITY.md).
 
-Lunaris is licensed under **[GNU AGPL-3.0](LICENSE)**. If you run a modified version for others over a network, set `LUNARIS_SOURCE_URL` to your modified source repository (AGPL-3.0 §13). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Brand name & logo: [TRADEMARKS.md](TRADEMARKS.md).
+Lunaris is **100% open-source** under the **[Apache License 2.0](LICENSE)** — free for personal use, commercial deployment, modification, and white-label self-hosting, with no commercial license fees or CLA required. Please retain attribution per [NOTICE](NOTICE). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Brand name & logo: [TRADEMARKS.md](TRADEMARKS.md).
 
 <div align="center">
   <br />

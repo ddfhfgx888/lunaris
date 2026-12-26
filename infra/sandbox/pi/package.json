@@ -2,7 +2,7 @@
   "name": "lunaris-sandbox-pi",
   "private": true,
   "description": "沙箱镜像里固定版本的 Pi 编码代理（MIT）。改版本时同步修改 Dockerfile 的 PI_VERSION 并重新生成 package-lock.json。",
-  "license": "AGPL-3.0-only",
+  "license": "Apache-2.0",
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.5.0"
   }

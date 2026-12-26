@@ -138,7 +138,7 @@ export function DownloadsPanel() {
         )}
       </div>
       <div className="flex items-center justify-between pt-1 text-[12.5px] text-[var(--lx-text-3)]">
-        <span>{tr('Windows / macOS 桌面端支持应用内检查更新')}{source && <>{' · '}<button type="button" onClick={() => open(source)} className="underline underline-offset-4 hover:text-[var(--lx-text)]">{tr('源代码（AGPL-3.0）')}</button></>}</span>
+        <span>{tr('Windows / macOS 桌面端支持应用内检查更新')}{source && <>{' · '}<button type="button" onClick={() => open(source)} className="underline underline-offset-4 hover:text-[var(--lx-text)]">{tr('源代码（Apache-2.0）')}</button></>}</span>
         <button type="button" onClick={() => open(`${siteUrl()}/download/`)} className="inline-flex items-center gap-1 text-[var(--lx-text-2)] hover:text-[var(--lx-text)] underline underline-offset-4">{tr('完整下载页')}<ExternalLink size={12} />
         </button>
       </div>
