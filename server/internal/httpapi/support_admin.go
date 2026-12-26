@@ -83,6 +83,10 @@ func (s *Server) adminPutSupportSettings(w http.ResponseWriter, r *http.Request)
 	}
 	// 旧版页面不带这几项：保留现值
 	cur := s.supportCfg(r.Context())
+	if in.AIRepliesBeforeHuman < 0 || in.AIRepliesBeforeHuman > 10 {
+		writeErr(w, 400, "setting.invalid", "转人工轮数应在 0 到 10 之间")
+		return
+	}
 	if in.GuestAIEnabled == nil {
 		in.GuestAIEnabled = cur.GuestAIEnabled
 	}

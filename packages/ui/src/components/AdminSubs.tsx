@@ -99,6 +99,7 @@ export type ActionUser = UserRef & { status: string; platformRole: string; planN
 
 export function useUserActions(onChanged: () => void): { items: (u: ActionUser) => RowMenuItem[]; assign: (u: UserRef, current?: string) => void; dialogs: ReactNode } {
   const [assigning, setAssigning] = useState<{ user: UserRef; current?: string } | null>(null);
+  const [boost, setBoost] = useState<UserRef | null>(null);
   const [credits, setCredits] = useState<ActionUser | null>(null);
   const [resetPw, setResetPw] = useState<UserRef | null>(null);
   const patch = async (u: UserRef, body: object, ok: string) => { if (await runAction(() => api(`/platform/users/${u.id}`, 'PATCH', body), ok)) onChanged(); };
@@ -109,6 +110,7 @@ export function useUserActions(onChanged: () => void): { items: (u: ActionUser) 
       u.status === 'pending' && { label: tr('通过审核'), onClick: () => patch(u, { status: 'active' }, tr('已通过，用户现在可以使用')) },
       u.status === 'disabled' && { label: tr('恢复账号'), onClick: () => patch(u, { status: 'active' }, tr('账号已恢复')) },
       { label: tr('更换套餐'), onClick: () => setAssigning({ user: u, current: u.planName }) },
+      { label: tr('临时增加额度'), onClick: () => setBoost(u) },
       { label: tr('调整积分'), onClick: () => setCredits(u) },
       { label: tr('清零已用额度'), onClick: async () => {
         if (await confirmAction({ action: tr('清零已用额度'), target: u.email, danger: false, effects: [tr('5 小时与 7 天的已用额度从现在重新计算。'), tr('用量记录和账单不变，图片额度不重置。')] })) await post(u, 'reset-limits', tr('已清零'));
@@ -133,6 +135,7 @@ export function useUserActions(onChanged: () => void): { items: (u: ActionUser) 
     items, assign: (user, current) => setAssigning({ user, current }),
     dialogs: <>
       {assigning && <AssignPlanDialog user={assigning.user} current={assigning.current} onClose={() => setAssigning(null)} onDone={onChanged} />}
+      {boost && <BoostSheet user={boost} onClose={()=>setBoost(null)} onDone={onChanged} />}
       {credits && <CreditsSheet user={credits} balance={credits.credits} onClose={() => setCredits(null)} onDone={onChanged} />}
       {resetPw && <ResetPasswordDialog user={resetPw} onClose={() => setResetPw(null)} />}
     </>,
@@ -293,4 +296,31 @@ export function SubscriptionsAdmin({ onOpenUser }: { onOpenUser?: (id: string) =
       {actions.dialogs}
     </>
   );
+}
+
+type Boost = {five:number;seven:number;until:string};
+function BoostSheet({user,onClose,onDone}:{user:UserRef;onClose:()=>void;onDone:()=>void}){
+  const {data,err:error,reload}=useData<{boost:Boost|null}>('/platform/users/'+user.id);
+  const [draft,setDraft]=useState<Boost>();
+  const [busy,setBusy]=useState(false);
+  const [defaultUntil]=useState(()=>new Date(Date.now()+7*86400000).toISOString());
+  const value=draft ?? data?.boost ?? {five:0,seven:0,until:defaultUntil};
+  const date=new Date(value.until);
+  const local=value.until ? new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16) : '';
+  const revoke=!value.five && !value.seven;
+  async function save(){
+    if(!data || busy || !draft) return;
+    if(!await confirmAction({action:revoke?tr('撤销临时额度'):tr('临时增加额度'),target:user.email,effects:[revoke?tr('立即恢复个人套餐原额度。'):tr('5 小时增加 {0}%，7 天增加 {1}%，到期时间为 {2}。',value.five,value.seven,date.toLocaleString(locale))]}))return;
+    setBusy(true);
+    if(await runAction(()=>api('/platform/users/'+user.id+'/quota-boost','PUT',{...value,until:revoke?null:value.until}),tr('已保存'))){onDone();onClose()}
+    else setBusy(false);
+  }
+  return <Sheet title={tr('临时增加额度')} subtitle={user.email} onClose={onClose} onSubmit={save}
+    footer={<><Button variant="ghost" onClick={onClose}>{tr('取消')}</Button><Button type="submit" variant="primary" disabled={!draft || busy || (!data?.boost && revoke)}>{revoke && data?.boost ? tr('撤销临时额度'):tr('保存')}</Button></>}>
+    {data ? <>
+      <p className="text-sm text-[var(--lx-text-2)]">{tr('按当前个人套餐限额计算，保存后覆盖上次设置。填 0 取消加赠。不限额窗口和团队不受影响。')}</p>
+      {(['five','seven'] as const).map(key=><Field key={key} label={key==='five'?tr('5 小时增幅'):tr('7 天增幅')}><NumberInput unit="%" min={0} max={500} step={1} required value={value[key]} onChange={e=>setDraft({...value,[key]:Number(e.target.value)})}/></Field>)}
+      <Field label={tr('到期时间（本地时间）')}><TextInput type="datetime-local" required={!revoke} value={local} onChange={e=>setDraft({...value,until:e.target.value?new Date(e.target.value).toISOString():''})}/></Field>
+    </> : <Button onClick={reload}>{error?tr('重试'):tr('加载中…')}</Button>}
+  </Sheet>;
 }

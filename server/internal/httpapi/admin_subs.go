@@ -95,15 +95,14 @@ func (s *Server) userWindowUsed(ctx context.Context, ids []string) map[string][2
 }
 
 // windowsJSON 生成 windows.fiveHour / sevenDay（与 /me/plan 同形；列表里不算 resetAt）。
-func windowsJSON(plan *userPlanBrief, used [2]int64, cur string) map[string]any {
+func windowsJSON(plan *userPlanBrief, used [2]int64, cur string, boost quotaIncrease) map[string]any {
 	var l5, l7 int64
 	if plan != nil {
 		l5, l7 = plan.Limit5h, plan.Limit7d
 	}
-	return map[string]any{
-		"fiveHour": windowStat{Name: "5h", Window: window5h, LimitMicro: l5, UsedMicro: used[0]}.json(cur),
-		"sevenDay": windowStat{Name: "7d", Window: window7d, LimitMicro: l7, UsedMicro: used[1]}.json(cur),
-	}
+	q := quotaState{W5: windowStat{Name: "5h", Window: window5h, LimitMicro: l5, UsedMicro: used[0]}, W7: windowStat{Name: "7d", Window: window7d, LimitMicro: l7, UsedMicro: used[1]}}
+	q.applyIncrease(boost)
+	return map[string]any{"fiveHour": q.W5.json(cur), "sevenDay": q.W7.json(cur)}
 }
 
 // ---------- 订阅 ----------
@@ -391,6 +390,7 @@ func (s *Server) userDetail(w http.ResponseWriter, r *http.Request) {
 		"login":              map[string]any{"lastSeenAt": seen, "lastLoginAt": lastLogin, "activeSessions": sessions},
 		"plan":               plan,
 		"subscriptions":      subs,
+		"boost":              s.quotaBoost(ctx, id),
 		"windows":            map[string]any{"fiveHour": q.W5.json(cur), "sevenDay": q.W7.json(cur)},
 		"limited":            q.Limited,
 		"limitsResetAt":      resetAt,

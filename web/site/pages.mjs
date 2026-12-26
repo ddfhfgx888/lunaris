@@ -33,7 +33,7 @@ const closing = c => `
 <section class="closing">
   <div class="moon" aria-hidden="true"></div>
   <div class="wrap">
-    <h2>${c.t('下一件事，从这里开始。', 'Start the next thing here.')}</h2>
+    <h2>${c.t('准备好开始了吗？', 'Start the next thing here.')}</h2>
     <div class="row">${openApp(c)}<a class="btn quiet" href="${c.to('download/')}">${c.t('下载客户端', 'Download')}</a></div>
   </div>
 </section>`;
@@ -50,9 +50,9 @@ const SHOWCASE = [
 const home = c => `
 <section class="hero">
   <div class="wrap">
-    <h1>${c.t('一张桌面，<br>从提问做到成品。', 'One desk, from<br>question to finished work.')}</h1>
+    <h1>${c.t('从一个问题，<br>写到最后一稿。', 'From a question<br>to the final draft.')}</h1>
     <div class="hero-side">
-      <p class="lead">${c.t('在 Lunaris 里提问、查资料、写文档、做网页、改代码。内容留在同一个地方，换台设备也能接着做。', 'Ask, research, write, build pages and fix code in Lunaris. It all stays in one place, and you can carry on from another device.')}</p>
+      <p class="lead">${c.t('在同一段对话里查证资料、起草文档、制作网页。把文件和讨论放进项目，换台设备也能接着做。', 'Research, draft and build in one conversation. Keep files and discussions together in a project, ready on any device.')}</p>
       <div class="row">${openApp(c)}<a class="btn quiet" href="${c.to('plans/')}">${c.t('看套餐', 'See plans')}</a></div>
       <p class="note" data-registration></p>
     </div>
@@ -62,7 +62,7 @@ const home = c => `
 </section>
 
 <section class="wrap show" aria-labelledby="show-h">
-  <h2 id="show-h">${c.t('四种常见的用法', 'Four everyday uses')}</h2>
+  <h2 id="show-h">${c.t('看看你能做什么', 'Four everyday uses')}</h2>
   <div class="show-grid" data-tabs>
     <div class="show-tabs" role="tablist" aria-labelledby="show-h">
       ${SHOWCASE.map(([id, zh, en, dz, de], i) => `<button type="button" role="tab" id="tab-${id}" aria-controls="panel-${id}" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ''}><b>${c.t(zh, en)}</b><span>${c.t(dz, de)}</span></button>`).join('')}
@@ -75,7 +75,7 @@ const home = c => `
 
 <section class="wrap devices">
   <div class="devices-text">
-    <h2>${c.t('电脑上开头，<br>手机上收尾。', 'Start on the computer, finish on the phone.')}</h2>
+    <h2>${c.t('随时接着上次的工作', 'Start on the computer, finish on the phone.')}</h2>
     <p class="lead">${c.t('对话、项目和文件跟着账号走。', 'Chats, projects and files follow your account.')}</p>
     <ul class="lines">
       <li><b>${c.t('网页版', 'Web')}</b><span>${c.t('打开浏览器就能用', 'Opens in any modern browser')}</span></li>
@@ -93,8 +93,12 @@ const home = c => `
   <noscript><p>${c.t('套餐和价格需要启用 JavaScript 才能显示。', 'Turn on JavaScript to see plans and prices.')}</p></noscript>
 </section>
 
+<section class="wrap service-links">
+  <div><h2>${c.t('需要帮助？','Need a hand?')}</h2><p class="lead">${c.t('查找使用指南，或与客服讨论账号与账单问题。','Find guides or talk to support about your account and billing.')}</p></div>
+  <div class="row"><a class="btn" href="${c.to('help/')}">${c.t('帮助中心','Help center')}</a><a class="more" href="/app/?support=1">${c.t('联系客服','Contact support')}${arrow}</a></div>
+</section>
 <section class="wrap own">
-  <h2>${c.t('你的内容，由你处置。', 'Your content is yours to manage.')}</h2>
+  <h2>${c.t('管理你的数据', 'Your content is yours to manage.')}</h2>
   <dl>
     <div><dt>${c.t('带得走', 'Take it with you')}</dt><dd>${c.t('在设置里一键导出资料、对话、记忆、项目和助手。', 'Export your profile, chats, memory, projects and assistants from settings.')}</dd></div>
     <div><dt>${c.t('不留痕', 'Leave no trace')}</dt><dd>${c.t('临时对话不存历史，也不读写记忆。', 'Temporary chats keep no history and never touch memory.')}</dd></div>
@@ -299,7 +303,21 @@ ${closing(c)}`;
 
 // ---------- 外壳 ----------
 
+const help = ({t}) => `<section class="wrap guide"><small data-brand>Lunaris</small>
+<h1>${t('有什么可以帮你？','How can we help?')}</h1>
+<input type="search" data-help-search aria-label="${t('搜索帮助','Search help')}" placeholder="${t('搜索账号、付款、模型或团队…','Search accounts, payments, models or teams…')}">
+${[
+[t('收不到登录验证码','Missing verification code'),t('检查垃圾邮件和邮箱拼写。若尚未验证邮箱，请先使用密码登录，在账户设置中完成验证。','Check spam and the spelling of your address. Sign in with your password to verify your email in account settings.')],
+[t('如何使用微信或 QQ 登录？','Sign in with WeChat or QQ'),t('先在网页版的账户设置里绑定。可用的登录方式由管理员配置。','Link your account in web settings first. Your administrator controls which providers are available.')],
+[t('付款后没有到账','Payment is pending'),t('先在账单中核对订单状态。请勿重复付款，联系客服时提供订单号和付款时间，切勿发送密码或验证码。','Check billing before paying again. Give support the order number and time. Never send passwords or codes.')],
+[t('模型为什么不能选择？','Why is a model unavailable?'),t('检查当前空间、套餐额度和管理员开放的模型。团队和个人空间的可用模型可能不同。','Check your workspace, plan limits and enabled models. Availability can vary by workspace.')],
+[t('如何加入团队？','Join a team'),t('使用受邀邮箱登录并打开邀请链接，接受邀请后在头像菜单切换空间。','Sign in with the invited email, accept the invitation and switch workspaces in the profile menu.')]
+].map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}
+<p hidden data-no-help>${t('没有匹配的文章，请换个关键词或联系支持。','No results. Try another phrase or contact support.')}</p>
+<a class="btn" href="/app/?support=1">${t('联系客服','Contact support')}</a> <a data-link="supportUrl" hidden>${t('其他联系方式','Other contact options')}</a></section>`;
 export const PAGES = [
+  {id:'help',path:'help/',title:['帮助中心','Help center'],desc:['查找答案或联系客服','Find answers or contact support'],body:help},
+  ...[['terms','用户协议','Terms of use'],['privacy','隐私政策','Privacy policy']].map(([id,zh,en])=>({id,path:id+'/',title:[zh,en],desc:[zh,en],body:({t})=>`<article class="wrap guide"><h1>${t(zh,en)}</h1><p data-policy>${t('正在读取，若无法显示请联系运营方。','Loading. Contact the operator if unavailable.')}</p></article>`})),
   { id: 'home', path: '', body: home, title: ['Lunaris · 从提问做到成品的 AI 工作台', 'Lunaris · One desk, from question to finished work'], desc: ['在 Lunaris 里提问、查资料、写文档、做网页、改代码。网页、Windows、Android 用同一个账号。', 'Ask, research, write, build pages and fix code in Lunaris. One account for web, Windows and Android.'] },
   { id: 'features', path: 'features/', body: features, title: ['功能 · Lunaris', 'Features · Lunaris'], desc: ['联网搜索、产物、项目、记忆、定时任务、Code 会话和连接器。', 'Web search, artifacts, projects, memory, scheduled tasks, code sessions and connectors.'] },
   { id: 'plans', path: 'plans/', body: plans, title: ['套餐与价格 · Lunaris', 'Plans and prices · Lunaris'], desc: ['查看 Lunaris 的套餐、价格和逐项对比。', 'Plans, prices and a detailed comparison for Lunaris.'] },
@@ -316,7 +334,7 @@ export function renderPage(page, lang, asset) {
   const c = { t, lang, asset, to: p => root + p };
   const i = lang === 'zh' ? 0 : 1;
   const esc = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  const nav = [['features', '功能', 'Features'], ['plans', '套餐', 'Plans'], ['team', '团队', 'Team'], ['download', '下载', 'Download']]
+  const nav = [['features', '功能', 'Features'], ['plans', '套餐', 'Plans'], ['team', '团队', 'Team'], ['download', '下载', 'Download'], ['help','帮助','Help']]
     .map(([id, zh, en]) => `<a href="${c.to(id + '/')}"${page.id === id ? ' aria-current="page"' : ''}${id === 'team' ? ' data-team-link hidden' : ''}>${t(zh, en)}</a>`).join('');
   return `<!doctype html>
 <html lang="${lang === 'zh' ? 'zh-CN' : 'en'}" data-page="${page.id}">
@@ -358,7 +376,7 @@ export function renderPage(page, lang, asset) {
   <div class="wrap">
     <div><b data-brand>Lunaris</b><p data-tagline>${t('从提问做到成品。', 'From question to finished work.')}</p></div>
     <nav aria-label="${t('页脚', 'Footer')}">${nav}<a href="/app/">${t('登录', 'Sign in')}</a><a data-link="docsUrl" hidden>${t('文档', 'Docs')}</a><a data-link="communityUrl" hidden>${t('社区', 'Community')}</a><a data-link="supportUrl" hidden>${t('联系我们', 'Contact')}</a><button class="foot-theme" type="button" data-theme-toggle>${t('切换深浅色', 'Light or dark')}</button></nav>
-    <p class="legal"><span data-copyright></span><span data-icp></span></p>
+    <p class="legal"><span data-copyright></span><span data-icp></span> <span data-police></span> <a href="${c.to('terms/')}">${t('用户协议','Terms')}</a> · <a href="${c.to('privacy/')}">${t('隐私政策','Privacy')}</a></p>
   </div>
 </footer>
 </body>

@@ -8,8 +8,9 @@ import { Button } from './Button';
 
 type AuthSettings = {
   email: { enabled: boolean; host: string; port: number; encryption: string; username: string; passwordSet: boolean; fromName: string; fromAddress: string; replyTo: string; requireEmailVerification: boolean; webUrl: string; ready: boolean };
+  social?: Record<string, AuthSettings['google']>;
   google: { enabled: boolean; clientId: string; clientSecretSet: boolean; allowedDomains: string[]; redirectUri: string; defaultRedirectUri: string };
-  turnstile: { enabled: boolean; siteKey: string; secretKeySet: boolean; failOpen: boolean };
+  turnstile: { provider?: string; enabled: boolean; siteKey: string; secretKeySet: boolean; failOpen: boolean };
 };
 type P<K extends keyof AuthSettings> = { init: AuthSettings[K]; onSaved: () => void };
 
@@ -21,7 +22,7 @@ export function AuthSettingsCards({ which }: { which?: 'signin' | 'email' }) {
   return (
     <>
       {which !== 'signin' && <EmailCard init={d.email} onSaved={state.reload} />}
-      {which !== 'email' && <><GoogleCard init={d.google} onSaved={state.reload} /><TurnstileCard init={d.turnstile} onSaved={state.reload} /></>}
+      {which !== 'email' && <><GoogleCard init={d.google} onSaved={state.reload} />{Object.entries(d.social ?? {}).map(([name,init]) => <GoogleCard key={name} name={name} init={init} onSaved={state.reload} />)}<TurnstileCard init={d.turnstile} onSaved={state.reload} /></>}
     </>
   );
 }
@@ -90,21 +91,21 @@ function EmailCard({ init, onSaved }: P<'email'>) {
   );
 }
 
-function GoogleCard({ init, onSaved }: P<'google'>) {
+function GoogleCard({ init, onSaved, name = 'google' }: P<'google'> & { name?: string }) {
   const d = useDraft({ enabled: init.enabled, clientId: init.clientId, domains: init.allowedDomains.join(', '), redirectUri: init.redirectUri, secret: '' });
-  const { saving, err, save } = useSave('/platform/auth-settings/google', onSaved);
+  const { saving, err, save } = useSave('/platform/auth-settings/' + name, onSaved);
   const f = d.v!;
   return (
-    <Section title={tr('Google 登录')} description={tr('在 Google Cloud 控制台创建“OAuth 客户端 ID（Web 应用）”，并登记下面的回调地址。')} actions={<State on={init.enabled && init.clientSecretSet && !!init.clientId} />}>
+    <Section title={({google:'Google',github:'GitHub',wechat:tr('微信'),qq:'QQ'} as Record<string,string>)[name]} description={name === 'google' ? tr('在 Google Cloud 控制台创建“OAuth 客户端 ID（Web 应用）”，并登记下面的回调地址。') : name === 'github' ? tr('OAuth App · 使用已验证的主邮箱') : tr('请先在网页账户设置绑定，再用此方式登录')} actions={<State on={init.enabled && init.clientSecretSet && !!init.clientId} />}>
       <form className="flex flex-col gap-4 max-w-3xl" onSubmit={e => { e.preventDefault(); void save({ enabled: f.enabled, clientId: f.clientId, redirectUri: f.redirectUri, allowedDomains: f.domains.split(/[,\s，]+/).filter(Boolean), ...(f.secret ? { clientSecret: f.secret } : {}) }, () => d.set({ secret: '' })); }}>
-        <CheckRow label={tr('允许使用 Google 登录')} checked={f.enabled} onChange={enabled => d.set({ enabled })} />
+        <CheckRow label={tr('允许使用此方式登录')} checked={f.enabled} onChange={enabled => d.set({ enabled })} />
         <FieldGrid>
-          <Field label={tr('客户端 ID')}><TextInput value={f.clientId} onChange={e => d.set({ clientId: e.target.value })} placeholder="xxxx.apps.googleusercontent.com" autoComplete="off" /></Field>
+          <Field label={tr('客户端 ID')}><TextInput value={f.clientId} onChange={e => d.set({ clientId: e.target.value })} placeholder="Client ID / App ID" autoComplete="off" /></Field>
           <Field label={tr('客户端密钥')}><TextInput type="password" value={f.secret} onChange={e => d.set({ secret: e.target.value })} autoComplete="new-password" placeholder={secretHint(init.clientSecretSet)} /></Field>
-          <Field label={tr('允许的邮箱域名')} optional help={tr('多个用逗号分隔，留空表示不限。')}><TextInput value={f.domains} onChange={e => d.set({ domains: e.target.value })} placeholder="example.com" /></Field>
+          {(name === 'google' || name === 'github') && <Field label={tr('允许的邮箱域名')} optional help={tr('多个用逗号分隔，留空表示不限。')}><TextInput value={f.domains} onChange={e => d.set({ domains: e.target.value })} placeholder="example.com" /></Field>}
           <Field label={tr('自定义回调地址')} optional help={tr('留空自动生成。')}><TextInput value={f.redirectUri} onChange={e => d.set({ redirectUri: e.target.value })} placeholder={init.defaultRedirectUri} /></Field>
         </FieldGrid>
-        <div className="text-[13px]"><span className="text-[var(--lx-text-2)]">{tr('登记到 Google 的回调地址')}</span><div><Copyable text={f.redirectUri || init.defaultRedirectUri} /></div></div>
+        <div className="text-[13px]"><span className="text-[var(--lx-text-2)]">{tr('登记到提供商的回调地址')}</span><div><Copyable text={f.redirectUri || init.defaultRedirectUri} /></div></div>
         {err && <Banner tone="danger">{err}</Banner>}
         <SaveRow dirty={d.dirty} saving={saving} onReset={d.reset} />
       </form>
@@ -113,18 +114,21 @@ function GoogleCard({ init, onSaved }: P<'google'>) {
 }
 
 function TurnstileCard({ init, onSaved }: P<'turnstile'>) {
-  const d = useDraft({ enabled: init.enabled, siteKey: init.siteKey, failOpen: init.failOpen, secret: '' });
+  const d = useDraft({ provider:init.provider || 'turnstile', enabled: init.enabled, siteKey: init.siteKey, failOpen: init.failOpen, secret: '' });
   const { saving, err, save } = useSave('/platform/auth-settings/turnstile', onSaved);
   const f = d.v!;
   return (
-    <Section title={tr('人机验证（Cloudflare Turnstile）')} description={tr('启用后，登录、注册、发送验证码和找回密码都要先通过验证。')} actions={<State on={init.enabled && init.secretKeySet && !!init.siteKey} />}>
-      <form className="flex flex-col gap-4 max-w-3xl" onSubmit={e => { e.preventDefault(); void save({ enabled: f.enabled, siteKey: f.siteKey, failOpen: f.failOpen, ...(f.secret ? { secretKey: f.secret } : {}) }, () => d.set({ secret: '' })); }}>
+    <Section title={tr('人机验证')} description={tr('启用后，登录、注册、发送验证码和找回密码都要先通过验证。')} actions={<State on={init.enabled && init.secretKeySet && !!init.siteKey} />}>
+      <form className="flex flex-col gap-4 max-w-3xl" onSubmit={e => { e.preventDefault(); void save({ provider:f.provider, enabled: f.enabled, siteKey: f.siteKey, failOpen: f.failOpen, ...(f.secret ? { secretKey: f.secret } : {}) }, () => d.set({ secret: '' })); }}>
+        <Field label={tr('验证服务')}><select className="bg-transparent p-2 border rounded" value={f.provider} onChange={e=>d.set({provider:e.target.value,secret:'',siteKey:''})}>
+          <option value="turnstile">Cloudflare Turnstile</option><option value="recaptcha">Google reCAPTCHA v2</option><option value="hcaptcha">hCaptcha</option><option value="smartcaptcha">Yandex SmartCaptcha</option>
+        </select></Field>
         <CheckRow label={tr('启用人机验证')} checked={f.enabled} onChange={enabled => d.set({ enabled })} />
         <FieldGrid>
-          <Field label={tr('站点密钥')} help={tr('公开的 Site Key，在 Cloudflare 的 Turnstile 页面取得。')}><TextInput value={f.siteKey} onChange={e => d.set({ siteKey: e.target.value })} autoComplete="off" /></Field>
-          <Field label={tr('私钥')} help={tr('Secret Key，加密保存。')}><TextInput type="password" value={f.secret} onChange={e => d.set({ secret: e.target.value })} autoComplete="new-password" placeholder={secretHint(init.secretKeySet)} /></Field>
+          <Field label={tr('站点密钥')} help={tr('公开的 Site Key，在对应验证服务控制台取得。')}><TextInput value={f.siteKey} onChange={e => d.set({ siteKey: e.target.value })} autoComplete="off" /></Field>
+          <Field label={tr('私钥')} help={tr('Secret Key，加密保存。')}><TextInput type="password" value={f.secret} onChange={e => d.set({ secret: e.target.value })} autoComplete="new-password" placeholder={secretHint(init.secretKeySet && (init.provider || 'turnstile')===f.provider)} /></Field>
         </FieldGrid>
-        <CheckRow label={tr('Cloudflare 无法访问时仍允许登录')} help={tr('更方便，但那段时间没有防护。不勾选时会拒绝登录和注册。')} checked={f.failOpen} onChange={failOpen => d.set({ failOpen })} />
+        <CheckRow label={tr('验证服务无法访问时仍允许登录')} help={tr('更方便，但那段时间没有防护。不勾选时会拒绝登录和注册。')} checked={f.failOpen} onChange={failOpen => d.set({ failOpen })} />
         {err && <Banner tone="danger">{err}</Banner>}
         <SaveRow dirty={d.dirty} saving={saving} onReset={d.reset} />
       </form>

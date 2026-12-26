@@ -20,7 +20,7 @@ type Agent = {
   permissions: string[]; note: string; activeTickets?: number; lastLoginAt?: string | null; createdAt: string;
 };
 type SupportSettings = {
-  enabled: boolean; guestEnabled: boolean; aiEnabled: boolean; guestAiEnabled: boolean; aiDailyPerVisitor: number; aiDailyTotal: number; aiDailyBudget: number; aiModel: string; welcomeMessage: string; workingHoursNote: string; knowledgeBase: string; aiAllowedTools: Record<string, boolean>;
+  enabled: boolean; guestEnabled: boolean; aiEnabled: boolean; aiRepliesBeforeHuman:number; guestAiEnabled: boolean; aiDailyPerVisitor: number; aiDailyTotal: number; aiDailyBudget: number; aiModel: string; welcomeMessage: string; workingHoursNote: string; knowledgeBase: string; aiAllowedTools: Record<string, boolean>;
   agentMaxCreditAdjust: number; agentMaxPlanDays: number; avatarRequireApproval: boolean; customAvatarGalleryUrl: string;
 };
 type Overview = { waitingHuman: number; openAI: number; openHuman: number; resolved7d: number; total7d: number; aiSelfHandleRate: number; onlineAgents: number; totalAgents: number; pendingAvatars?: number; aiReplies24h: number; aiGuestReplies24h: number; aiCost24h: number; deskUrl: string };
@@ -261,6 +261,7 @@ function Settings({ overview: o }: { overview: Overview | null }) {
           <CheckRow label={tr('先由 AI 回复')} checked={c.aiEnabled} onChange={aiEnabled => d.set({ aiEnabled })} />
           <CheckRow label={tr('没有登录的访客也先由 AI 回复')} help={tr('关闭后，访客直接排队等客服。')} checked={c.guestAiEnabled} disabled={!c.aiEnabled || !c.guestEnabled} onChange={guestAiEnabled => d.set({ guestAiEnabled })} />
           <FieldGrid cols={3}>
+            <Field label={tr('主动转人工前的 AI 回复数')} help={tr('0 允许直接转人工。高风险事项或服务异常仍可自动转接。')}><NumberInput min={0} max={10} step={1} value={c.aiRepliesBeforeHuman??0} onChange={e=>d.set({aiRepliesBeforeHuman:Number(e.target.value)})}/></Field>
             <Field label={tr('每人每天')} help={tr('访客按 IP 计算。')}><NumberInput unit={tr('次')} min={1} step={1} value={c.aiDailyPerVisitor || ''} onChange={e => d.set({ aiDailyPerVisitor: Number(e.target.value) })} /></Field>
             <Field label={tr('全站每天')}><NumberInput unit={tr('次')} min={1} step={1} value={c.aiDailyTotal || ''} onChange={e => d.set({ aiDailyTotal: Number(e.target.value) })} /></Field>
             <Field label={tr('全站每天花费')}><NumberInput prefix={currencySymbol()} min={0.01} step="any" value={c.aiDailyBudget || ''} onChange={e => d.set({ aiDailyBudget: Number(e.target.value) })} /></Field>

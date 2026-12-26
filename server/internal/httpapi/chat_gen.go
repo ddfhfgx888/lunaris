@@ -61,6 +61,9 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if !s.riskGate(w, r, "chat", claimsOf(r).UserID, in.Text) {
+		return
+	}
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		writeErr(w, http.StatusInternalServerError, "internal", "不支持流式输出")
@@ -699,9 +702,9 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 	status, errMsg := "done", ""
 	var upc upCollector
 	msgs := history
-	lastFinish := "" // 最后一轮上游给的 finish_reason：length / max_tokens 表示回答因长度被截断
-	heavyUsed := false                  // 本次回复里已经实际调用过沙箱 / 本机 / 远程电脑工具
-	recPurpose, recReason := "", ""     // 记入用量的用途：任何一轮按 code 就记 code（原因取第一次升级的那轮）
+	lastFinish := ""                // 最后一轮上游给的 finish_reason：length / max_tokens 表示回答因长度被截断
+	heavyUsed := false              // 本次回复里已经实际调用过沙箱 / 本机 / 远程电脑工具
+	recPurpose, recReason := "", "" // 记入用量的用途：任何一轮按 code 就记 code（原因取第一次升级的那轮）
 	lastFlush := time.Now()
 	flushLive := func(force bool) {
 		if !p.Background && kind != "thread" {
@@ -976,109 +979,109 @@ loop:
 				msgs = append(msgs, gateway.Message{Role: "tool", ToolCallID: c.ID, Content: toolContentFor(result)})
 			}
 		} else {
-		for _, c := range calls {
-			st := step{ID: c.ID, Name: c.Function.Name, Args: json.RawMessage(c.Function.Arguments), Round: iter + 1, Arguments: c.Function.Arguments}
-			badArgs := !json.Valid(st.Args)
-			if badArgs {
-				st.Args = json.RawMessage(`{}`)
-			}
-			ev.send("tool.call", map[string]any{"id": st.ID, "name": st.Name, "args": st.Args})
-			before := len(env.citations)
-			env.fetchMeta, env.linkMeta = nil, nil
-			result := ""
-			tool, known := registry[c.Function.Name]
-			if known && heavyTools[c.Function.Name] {
-				heavyUsed = true
-			}
-			if known {
-				t := tool
-				var res string
-				var err error
-				if badArgs { // 参数不是合法 JSON（流式分片错位等）：明确告诉模型，不拿空参数去执行
-					err = errors.New("工具参数不是合法的 JSON，请重新调用并给出完整参数")
-				} else if t.confirm && !s.awaitApproval(ctx, env, ev, c.ID, c.Function.Name, t.label, st.Args) {
-					err = errors.New("用户拒绝了这次调用")
-					if ctx.Err() != nil {
-						err = errors.New("已停止，没有执行")
+			for _, c := range calls {
+				st := step{ID: c.ID, Name: c.Function.Name, Args: json.RawMessage(c.Function.Arguments), Round: iter + 1, Arguments: c.Function.Arguments}
+				badArgs := !json.Valid(st.Args)
+				if badArgs {
+					st.Args = json.RawMessage(`{}`)
+				}
+				ev.send("tool.call", map[string]any{"id": st.ID, "name": st.Name, "args": st.Args})
+				before := len(env.citations)
+				env.fetchMeta, env.linkMeta = nil, nil
+				result := ""
+				tool, known := registry[c.Function.Name]
+				if known && heavyTools[c.Function.Name] {
+					heavyUsed = true
+				}
+				if known {
+					t := tool
+					var res string
+					var err error
+					if badArgs { // 参数不是合法 JSON（流式分片错位等）：明确告诉模型，不拿空参数去执行
+						err = errors.New("工具参数不是合法的 JSON，请重新调用并给出完整参数")
+					} else if t.confirm && !s.awaitApproval(ctx, env, ev, c.ID, c.Function.Name, t.label, st.Args) {
+						err = errors.New("用户拒绝了这次调用")
+						if ctx.Err() != nil {
+							err = errors.New("已停止，没有执行")
+						}
+					} else {
+						res, err = t.run(ctx, env, st.Args)
+					}
+					if err != nil {
+						st.Error = safeErrText(err)
+						result = "错误：" + modelErrText(err)
+					} else {
+						result = res
 					}
 				} else {
-					res, err = t.run(ctx, env, st.Args)
+					st.Error = "未知工具"
+					result = "错误：未知工具 " + c.Function.Name
 				}
-				if err != nil {
-					st.Error = safeErrText(err)
-					result = "错误：" + modelErrText(err)
-				} else {
-					result = res
+				st.Summary = trunc(firstLine(result), 80)
+				if st.Error != "" {
+					st.Summary = trunc(firstLine("错误："+st.Error), 80)
 				}
-			} else {
-				st.Error = "未知工具"
-				result = "错误：未知工具 " + c.Function.Name
-			}
-			st.Summary = trunc(firstLine(result), 80)
-			if st.Error != "" {
-				st.Summary = trunc(firstLine("错误："+st.Error), 80)
-			}
-			if c.Function.Name == "web_search" && st.Error == "" && !env.searchDenied {
-				st.Summary = fmt.Sprintf("找到 %d 条结果", len(env.citations)-before)
-			}
-			// output：完整的工具输出（超长时头尾截断），与发给模型的 tool 消息内容一致；新增字段，旧客户端忽略即可
-			res := map[string]any{"id": st.ID, "summary": st.Summary, "error": st.Error, "output": toolContentFor(result)}
-			if c.Function.Name == "web_fetch" && env.fetchMeta != nil { // 来源与标题：新增可选字段，旧客户端忽略即可
-				st.SourceURL, st.Title = env.fetchMeta.SourceURL, env.fetchMeta.Title
-				res["sourceUrl"] = st.SourceURL
-				if st.Title != "" {
-					res["title"] = st.Title
+				if c.Function.Name == "web_search" && st.Error == "" && !env.searchDenied {
+					st.Summary = fmt.Sprintf("找到 %d 条结果", len(env.citations)-before)
 				}
-				if st.Error == "" {
-					st.Summary = fmt.Sprintf("[%d] %s", env.fetchMeta.N, trunc(st.Title, 60))
-					res["summary"] = st.Summary
-				}
-			}
-			if c.Function.Name == "media_link" && env.linkMeta != nil { // 链接卡片：新增可选字段，旧客户端忽略即可
-				st.SourceURL, st.Title = env.linkMeta.SourceURL, env.linkMeta.Title
-				res["sourceUrl"] = st.SourceURL
-				if st.Title != "" {
-					res["title"] = st.Title
-				}
-				if env.linkMeta.Card != nil {
-					st.Link = env.linkMeta.Card
-					res["link"] = st.Link
-					res["videoId"] = env.linkMeta.VideoID
+				// output：完整的工具输出（超长时头尾截断），与发给模型的 tool 消息内容一致；新增字段，旧客户端忽略即可
+				res := map[string]any{"id": st.ID, "summary": st.Summary, "error": st.Error, "output": toolContentFor(result)}
+				if c.Function.Name == "web_fetch" && env.fetchMeta != nil { // 来源与标题：新增可选字段，旧客户端忽略即可
+					st.SourceURL, st.Title = env.fetchMeta.SourceURL, env.fetchMeta.Title
+					res["sourceUrl"] = st.SourceURL
+					if st.Title != "" {
+						res["title"] = st.Title
+					}
 					if st.Error == "" {
-						st.Summary = trunc(cmpOr(st.Title, st.SourceURL), 80)
+						st.Summary = fmt.Sprintf("[%d] %s", env.fetchMeta.N, trunc(st.Title, 60))
 						res["summary"] = st.Summary
 					}
 				}
-			}
-			st.Output = clipHeadTail(toolContentFor(result), historyToolOutputMax)
-			if known && tool.remote != "" { // 远程电脑上的结果：落库只存截断版（回放也用它）；用户关闭保存时只存摘要
-				st.Remote = true
-				if remoteSave {
-					st.Output = clipRemote(toolContentFor(result), tool.remote)
-				} else {
-					st.Output = ""
-					st.Summary = fmt.Sprintf("远程 · 返回 %d 字（按设置未保存内容）", len([]rune(result)))
-					if st.Error != "" {
-						st.Summary = "远程 · 失败"
+				if c.Function.Name == "media_link" && env.linkMeta != nil { // 链接卡片：新增可选字段，旧客户端忽略即可
+					st.SourceURL, st.Title = env.linkMeta.SourceURL, env.linkMeta.Title
+					res["sourceUrl"] = st.SourceURL
+					if st.Title != "" {
+						res["title"] = st.Title
+					}
+					if env.linkMeta.Card != nil {
+						st.Link = env.linkMeta.Card
+						res["link"] = st.Link
+						res["videoId"] = env.linkMeta.VideoID
+						if st.Error == "" {
+							st.Summary = trunc(cmpOr(st.Title, st.SourceURL), 80)
+							res["summary"] = st.Summary
+						}
 					}
 				}
-			}
-			steps = append(steps, st)
-			ev.send("tool.result", res)
-			flushLive(true)
-			if len(env.citations) > before {
-				ev.send("citation", map[string]any{"items": env.citations[before:]})
-			}
-			msgs = append(msgs, gateway.Message{Role: "tool", ToolCallID: c.ID, Content: toolContentFor(result)})
-			// sandbox_export_file as=artifact：把产物块追加进正文（客户端按 <artifact> 渲染，产物列表也能汇总到）
-			if add := env.takeInjected(); add != "" {
-				if text.Len() > 0 {
-					add = "\n\n" + add
+				st.Output = clipHeadTail(toolContentFor(result), historyToolOutputMax)
+				if known && tool.remote != "" { // 远程电脑上的结果：落库只存截断版（回放也用它）；用户关闭保存时只存摘要
+					st.Remote = true
+					if remoteSave {
+						st.Output = clipRemote(toolContentFor(result), tool.remote)
+					} else {
+						st.Output = ""
+						st.Summary = fmt.Sprintf("远程 · 返回 %d 字（按设置未保存内容）", len([]rune(result)))
+						if st.Error != "" {
+							st.Summary = "远程 · 失败"
+						}
+					}
 				}
-				text.WriteString(add)
-				ev.send("delta.text", map[string]string{"text": add})
+				steps = append(steps, st)
+				ev.send("tool.result", res)
+				flushLive(true)
+				if len(env.citations) > before {
+					ev.send("citation", map[string]any{"items": env.citations[before:]})
+				}
+				msgs = append(msgs, gateway.Message{Role: "tool", ToolCallID: c.ID, Content: toolContentFor(result)})
+				// sandbox_export_file as=artifact：把产物块追加进正文（客户端按 <artifact> 渲染，产物列表也能汇总到）
+				if add := env.takeInjected(); add != "" {
+					if text.Len() > 0 {
+						add = "\n\n" + add
+					}
+					text.WriteString(add)
+					ev.send("delta.text", map[string]string{"text": add})
+				}
 			}
-		}
 		}
 		// video_inspect 取到的画面：tool 结果只能是文字，图片放在紧随其后的一条 user 消息里（只发给上游，不落库）
 		if im := env.takeInspectImages(); im != nil {

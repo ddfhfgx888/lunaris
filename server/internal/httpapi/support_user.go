@@ -27,19 +27,19 @@ const supportTicketSelect = `
 	LEFT JOIN support_agents a ON a.id=t.assigned_agent_id`
 
 type supportTicketRow struct {
-	ID, UserID, UserEmail, UserDisplayName                 string
-	TicketNo                                               int64
-	GuestEmail, GuestName                                  string
-	Source, Category, Subject                              string
-	Status, HandlerMode                                    string
+	ID, UserID, UserEmail, UserDisplayName                  string
+	TicketNo                                                int64
+	GuestEmail, GuestName                                   string
+	Source, Category, Subject                               string
+	Status, HandlerMode                                     string
 	AssignedAgentID, AssignedAgentName, AssignedAgentAvatar string
-	Priority, HandoffSummary                               string
-	Rating                                                 *int
-	RatingNote, LastMessagePreview                         string
-	LastMessageAt                                          time.Time
-	UnreadForAgent, UnreadForUser                          int
-	CreatedAt, UpdatedAt                                   time.Time
-	ClosedAt                                               *time.Time
+	Priority, HandoffSummary                                string
+	Rating                                                  *int
+	RatingNote, LastMessagePreview                          string
+	LastMessageAt                                           time.Time
+	UnreadForAgent, UnreadForUser                           int
+	CreatedAt, UpdatedAt                                    time.Time
+	ClosedAt                                                *time.Time
 }
 
 func scanSupportTicket(scan func(dest ...any) error) (*supportTicketRow, error) {
@@ -210,7 +210,7 @@ func (s *Server) userCreateSupportTicket(w http.ResponseWriter, r *http.Request)
 	}
 	mode := "ai"
 	status := "open"
-	if !cfg.AIEnabled || in.RequestMode == "human" || wantsHumanTransfer(content) {
+	if !cfg.AIEnabled || (cfg.AIRepliesBeforeHuman == 0 && (in.RequestMode == "human" || wantsHumanTransfer(content))) {
 		mode = "human"
 		status = "waiting_human"
 	}
@@ -337,6 +337,10 @@ func (s *Server) userEscalateSupportTicket(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusNotFound, "support.not_found", "会话不存在")
 		return
 	}
+	if !s.canRequestHuman(ctx, t.ID, t.HandlerMode) && s.supportCfg(ctx).aiFor(false) {
+		writeErr(w, 409, "support.ai_first", "请先与智能客服沟通")
+		return
+	}
 	summary := strings.TrimSpace(in.Reason)
 	if summary == "" {
 		summary = "用户点击了「转人工客服」"
@@ -431,7 +435,7 @@ func (s *Server) guestCreateSupportTicket(w http.ResponseWriter, r *http.Request
 	}
 	mode := "ai"
 	status := "open"
-	if !cfg.aiFor(true) || wantsHumanTransfer(content) {
+	if !cfg.aiFor(true) || (cfg.AIRepliesBeforeHuman == 0 && wantsHumanTransfer(content)) {
 		mode = "human"
 		status = "waiting_human"
 	}
@@ -536,6 +540,10 @@ func (s *Server) guestEscalateSupportTicket(w http.ResponseWriter, r *http.Reque
 	if !decodeOptional(w, r, &in) {
 		return
 	}
+	if !s.canRequestHuman(ctx, t.ID, t.HandlerMode) && s.supportCfg(ctx).aiFor(true) {
+		writeErr(w, 409, "support.ai_first", "请先与智能客服沟通")
+		return
+	}
 	em := trunc(strings.ToLower(strings.TrimSpace(in.Email)), 120)
 	summary := strings.TrimSpace(in.Reason)
 	if summary == "" {
@@ -553,4 +561,13 @@ func (s *Server) guestEscalateSupportTicket(w http.ResponseWriter, r *http.Reque
 	t2, _ := scanSupportTicket(s.DB.QueryRow(ctx, `SELECT `+supportTicketSelect+` WHERE t.id=$1::uuid`, t.ID).Scan)
 	msgs, _ := s.loadSupportMessages(ctx, t.ID, false)
 	writeJSON(w, http.StatusOK, map[string]any{"ticket": t2.json(false), "messages": msgs})
+}
+
+func (s *Server) canRequestHuman(ctx context.Context, id, mode string) bool {
+	cfg := s.supportCfg(ctx)
+	if mode == "human" || !cfg.AIEnabled || cfg.AIRepliesBeforeHuman <= 0 {
+		return true
+	}
+	var n int
+	return s.DB.QueryRow(ctx, "SELECT count(*) FROM support_messages WHERE ticket_id=$1 AND sender_type='ai' AND NOT internal_note", id).Scan(&n) == nil && n >= cfg.AIRepliesBeforeHuman
 }

@@ -401,7 +401,7 @@ func (s *Server) runSupportAI(ctx context.Context, ticketID, userID string, visi
 	}
 
 	// 1. 用户明确要求转人工时，立即无缝转接人工队列，绝不强行拦截
-	if wantsHumanTransfer(latestUserText) {
+	if wantsHumanTransfer(latestUserText) && s.canRequestHuman(ctx, ticketID, "ai") {
 		summary := "用户主动请求转人工客服：" + trunc(strings.TrimSpace(latestUserText), 120)
 		_, _ = s.DB.Exec(ctx, `
 			UPDATE support_tickets

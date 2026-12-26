@@ -34,7 +34,7 @@ export type HostConfig = {
   /** 选择本机文件夹（仅桌面壳提供）；Code 的“本机目录”据此显示“选择文件夹…”按钮 */
   pickFolder?: () => Promise<string | null>;
   /** 原生客户端的第三方登录（系统浏览器 + 回环回调 + PKCE，RFC 8252）；提供后登录页才显示 Google 按钮。返回一次性登录码与 verifier，或错误码 */
-  nativeOAuth?: (provider: 'google') => Promise<{ code?: string; verifier?: string; error?: string }>;
+  nativeOAuth?: (provider: string) => Promise<{ code?: string; verifier?: string; error?: string }>;
   /** 桌面客户端内置更新器（检查更新、下载进度、一键重启安装） */
   updater?: HostUpdater;
   /** 桌面壳提供：把作品内容放到一个独立来源的地址上预览；没有时用 srcDoc */
@@ -148,7 +148,7 @@ const ACCOUNT_PREF_KEYS = new Set(['mcp', 'code']);
 let prefScope = '';
 /** 当前账号（用户 ID）；由 App 在读到 /me 后设置 */
 export function setPrefScope(userId: string) { prefScope = userId; }
-const prefKey = (k: string) => (prefScope && ACCOUNT_PREF_KEYS.has(k) ? `lx.u.${prefScope}.${k}` : 'lx.' + k);
+const prefKey = (k: string) => (prefScope && (ACCOUNT_PREF_KEYS.has(k) || ['voiceGuide','liveRig','rigName','customRig'].includes(k) || k.startsWith('voice/')) ? `lx.u.${prefScope}.${k}` : 'lx.' + k);
 
 /** 界面偏好等小数据的存取，走宿主存储 */
 export const prefs = {

@@ -93,7 +93,7 @@ func newEnv(t *testing.T) (*env, string) {
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = pool.Exec(ctx, `TRUNCATE org_order_grants, generation_shares, generation_outputs, generations, route_group_bindings, route_group_members, route_groups, invitations, audit_logs, usage_records, redemptions, redeem_codes, redeem_batches, credit_ledger, credit_accounts, subscriptions, plans,
+	_, _ = pool.Exec(ctx, `TRUNCATE operator_actions, operator_runs, org_order_grants, generation_shares, generation_outputs, generations, route_group_bindings, route_group_members, route_groups, invitations, audit_logs, usage_records, redemptions, redeem_codes, redeem_batches, credit_ledger, credit_accounts, subscriptions, plans,
 		skill_installs, skills, mcp_installs, sandboxes, sandbox_nodes, api_keys, files, memories, assistants, projects, search_providers, messages, chats, models, channels, settings, user_sessions, org_members, users CASCADE`)
 	_, _ = pool.Exec(ctx, `DELETE FROM organizations`)
 	invalidatePriceTable() // 官方价格表的进程内缓存随 settings 一起清掉

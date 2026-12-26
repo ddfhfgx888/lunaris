@@ -61,7 +61,8 @@ function stepText(s: NonNullable<Msg['content']['steps']>[number]) {
   if (s.name === 'spawn_thread') { const a = (s.args ?? {}) as { title?: string }; return a.title ? tr('派出子线程：{0}', a.title) : tr('派出子线程'); }
   const a = (s.args ?? {}) as { query?: string; content?: string; command?: string; name?: string; path?: string };
   const detail = a.query ?? a.command ?? a.path ?? a.name ?? a.content ?? ''; // 写文件时显示路径，不是内容
-  const name = s.name === 'web_search' && !s.running && !s.error ? tr('已联网搜索') : s.name === 'generate_image' ? (s.running ? tr('正在生成图片…') : s.error ? tr('生成图片') : tr('已生成图片')) : nameOf(s);
+  const memorySaved = s.name === 'memory_save' && !s.running && !s.error && ['已更新记忆。','已保存。'].includes(s.output ?? ''); // i18n-ignore server tool results
+  const name = memorySaved ? tr('已更新记忆') : s.name === 'web_search' && !s.running && !s.error ? tr('已联网搜索') : s.name === 'generate_image' ? (s.running ? tr('正在生成图片…') : s.error ? tr('生成图片') : tr('已生成图片')) : nameOf(s);
   return `${name}${detail ? `${tr('：')}${detail}` : ''}`;
 }
 

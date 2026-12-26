@@ -21,7 +21,7 @@ const bridge: LunarisBridge = {
     clear: () => invoke('auth:clear'),
     onSignedOut: cb => listen<void>('auth:signed-out', () => cb()),
   },
-  oauth: { google: () => invoke('oauth:google') },
+  oauth: { google: (provider?: string) => invoke('oauth:google', provider) },
   openExternal: url => invoke('shell:open-external', url),
   appMenu: (x, y) => ipcRenderer.send('menu:app', x, y),
   onShellOpen: cb => listen('shell:open', cb),

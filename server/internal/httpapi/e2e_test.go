@@ -31,7 +31,7 @@ func TestEndToEndChat(t *testing.T) {
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = pool.Exec(ctx, `TRUNCATE invitations, audit_logs, usage_records, redemptions, redeem_codes, redeem_batches, credit_ledger, credit_accounts, subscriptions, plans, messages, chats, models, channels, settings, user_sessions, org_members, users CASCADE`)
+	_, _ = pool.Exec(ctx, `TRUNCATE operator_actions, operator_runs, invitations, audit_logs, usage_records, redemptions, redeem_codes, redeem_batches, credit_ledger, credit_accounts, subscriptions, plans, messages, chats, models, channels, settings, user_sessions, org_members, users CASCADE`)
 	_, _ = pool.Exec(ctx, `DELETE FROM organizations`) // 不能 TRUNCATE：会级联清空内置角色
 
 	// 假的 OpenAI 兼容上游

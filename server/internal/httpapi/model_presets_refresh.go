@@ -56,14 +56,14 @@ type presetRefreshSource struct {
 }
 
 type presetOverlay struct {
-	Prices    map[string]priceUSD     `json:"prices,omitempty"` // presetKey → 参考单价（美元 / 百万 tokens）
+	Prices map[string]priceUSD `json:"prices,omitempty"` // presetKey → 参考单价（美元 / 百万 tokens）
 	// PriceSources：presetKey → 给出参考单价的聚合库（litellm | models.dev）。旧覆盖层没有这一项：其价格可能来自 OpenRouter 目录，不再采用。
-	PriceSources map[string]string `json:"priceSources,omitempty"`
-	UpdatedAt string                  `json:"updatedAt"`
-	Sources   []presetRefreshSource   `json:"sources"`
-	Total     int                     `json:"total"`
-	Updated   int                     `json:"updated"`
-	Entries   map[string]overlayEntry `json:"entries"`
+	PriceSources map[string]string       `json:"priceSources,omitempty"`
+	UpdatedAt    string                  `json:"updatedAt"`
+	Sources      []presetRefreshSource   `json:"sources"`
+	Total        int                     `json:"total"`
+	Updated      int                     `json:"updated"`
+	Entries      map[string]overlayEntry `json:"entries"`
 }
 
 var (
@@ -517,7 +517,20 @@ func mapModalities(in []string) []string {
 
 // refreshModelPresets：POST /platform/model-presets/refresh
 func (s *Server) refreshModelPresets(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+	ov, infos := s.updatePresetLibrary(r.Context())
+	if ov == nil {
+		if infos == nil {
+			writeErr(w, 500, "internal", "服务器错误")
+			return
+		}
+		writeJSON(w, 502, map[string]any{"code": "presets.refresh_failed", "message": "所有来源都获取失败，预设库未改动", "sources": infos})
+		return
+	}
+	s.audit(r, "model_presets.refresh", "setting", presetOverlayKey, map[string]any{"sources": infos, "updated": ov.Updated, "total": ov.Total})
+	writeJSON(w, 200, map[string]any{"sources": infos, "updated": ov.Updated, "total": ov.Total, "updatedAt": ov.UpdatedAt, "rules": len(builtinPresets().rules)})
+}
+
+func (s *Server) updatePresetLibrary(ctx context.Context) (*presetOverlay, []presetRefreshSource) {
 	type res struct {
 		facts map[string]srcFact
 		info  presetRefreshSource
@@ -561,27 +574,17 @@ func (s *Server) refreshModelPresets(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if okCount == 0 {
-		writeJSON(w, http.StatusBadGateway, map[string]any{"code": "presets.refresh_failed", "message": "所有来源都获取失败，预设库未改动", "sources": infos})
-		return
+		return nil, infos
 	}
 	ov := buildOverlay(parsed, infos, time.Now())
-	b, err := json.Marshal(ov)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "internal", "服务器错误")
-		return
-	}
-	if _, err := s.DB.Exec(ctx, `INSERT INTO settings (key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=now()`, presetOverlayKey, b); err != nil {
-		writeErr(w, http.StatusInternalServerError, "internal", "服务器错误")
-		return
+	if s.saveSetting(ctx, presetOverlayKey, ov) != nil {
+		return nil, nil
 	}
 	overlayMu.Lock()
 	overlayPtr.Store(ov)
 	overlayLoad = false // 下次同步时按数据库的时间戳重新对齐
 	overlayMu.Unlock()
-	s.audit(r, "model_presets.refresh", "setting", presetOverlayKey, map[string]any{"sources": infos, "updated": ov.Updated, "total": ov.Total})
-	writeJSON(w, http.StatusOK, map[string]any{
-		"sources": infos, "updated": ov.Updated, "total": ov.Total, "updatedAt": ov.UpdatedAt, "rules": len(builtinPresets().rules),
-	})
+	return ov, infos
 }
 
 // clearPresetOverlay：DELETE /platform/model-presets/overlay —— 清除联网更新的覆盖层，恢复内置规则。

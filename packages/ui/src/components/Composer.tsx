@@ -2,7 +2,7 @@ import { tr } from '../i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { supportBottom } from '../lib/supportBottom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowUp, Check, ChevronDown, FileText, Globe, Image as ImageIcon, Loader2, Lock, Maximize2, Mic, Minimize2, Paperclip, Plug, Plus, Route, Square, Telescope, Terminal, X } from 'lucide-react';
+import { AudioLines, ArrowUp, Check, ChevronDown, FileText, Globe, Image as ImageIcon, Loader2, Lock, Maximize2, Mic, Minimize2, Paperclip, Plug, Plus, Route, Square, Telescope, Terminal, X } from 'lucide-react';
 import { ApiError, apiUpload, prefs } from '../lib/api';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { TIER_NAME, usePlan, type SearchMode } from '../lib/plan';
@@ -84,7 +84,7 @@ export type ComposerProps = {
   /** 研究模式（需要已配置搜索服务） */
   researchEnabled: boolean; research: boolean; onResearch: (v: boolean) => void;
   /** 语音听写（需要管理员配置带转写能力的模型）；识别出的文字追加到输入框 */
-  transcribeEnabled: boolean; onDictated: (text: string) => void; onError: (msg: string) => void;
+  onVoice?: (text:string)=>void; transcribeEnabled: boolean; onDictated: (text: string) => void; onError: (msg: string) => void;
   /** 临时对话（无痕模式）：启用虚线外框视觉提示（与 Android 端保持一致） */
   temporary?: boolean;
   /** 工具调用确认模式；管理员禁用自动时 approvalAllowed 为 false，不显示选择器 */
@@ -97,15 +97,27 @@ export type ComposerProps = {
 };
 
 /** 麦克风按钮：点一下开始录音，再点一下结束并上传转写 */
-function MicButton({ onText, onError }: { onText: (t: string) => void; onError: (m: string) => void }) {
+function MicButton({ onText, onError, onVoice }: { onVoice?:(text:string)=>void; onText: (t: string) => void; onError: (m: string) => void }) {
   const [state, setState] = useState<'idle' | 'rec' | 'busy'>('idle');
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
 
-  async function start() {
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      const mr = rec.current;
+      if(mr){ mr.onstop = null; mr.stream.getTracks().forEach(t=>t.stop()); }
+    };
+  },[]);
+  async function start(deliver: (text:string)=>void) {
+    setState('busy');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
+      if(!alive.current){stream.getTracks().forEach(t=>t.stop());return}
+      let mr: MediaRecorder;
+      try { mr=new MediaRecorder(stream); } catch(e) {stream.getTracks().forEach(t=>t.stop());throw e}
       chunks.current = [];
       mr.ondataavailable = e => { if (e.data.size) chunks.current.push(e.data); };
       mr.onstop = async () => {
@@ -118,23 +130,25 @@ function MicButton({ onText, onError }: { onText: (t: string) => void; onError: 
           if (lang && lang !== 'auto') fd.append('language', lang);
           fd.append('file', new Blob(chunks.current, { type }), 'speech.' + (type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm'));
           const r = await apiUpload<{ text: string }>('/transcribe', fd);
-          if (r.text?.trim()) onText(r.text.trim());
+          if (alive.current && r.text?.trim()) deliver(r.text.trim());
         } catch (e) { onError(e instanceof ApiError ? e.message : tr('语音识别失败')); } finally { setState('idle'); }
       };
       mr.start();
       rec.current = mr; setState('rec');
-    } catch { onError(tr('无法使用麦克风，请检查浏览器的麦克风权限')); }
+    } catch { setState('idle'); onError(tr('无法使用麦克风，请检查浏览器的麦克风权限')); }
   }
 
   return (
+    <>
+    {onVoice && state==='idle' && <button type="button" className="grid place-items-center h-9 w-9 rounded-full hover:bg-[var(--lx-hover)]" title={tr('语音对话，结束录音后发送并朗读')} aria-label={tr('语音对话')} onClick={()=>start(onVoice)}><AudioLines size={20}/></button>}
     <button type="button" aria-label={state === 'rec' ? tr('结束录音并识别') : tr('语音输入')} title={state === 'rec' ? tr('结束录音并识别') : tr('语音输入')} disabled={state === 'busy'}
-      onClick={() => (state === 'rec' ? rec.current?.stop() : start())}
+      onClick={() => (state === 'rec' ? rec.current?.stop() : start(onText))}
       className={cx(
         'grid place-items-center h-9 w-9 rounded-lg hover:bg-[var(--lx-hover)] transition-[background-color,color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.94]',
         state === 'rec' ? 'text-[var(--lx-danger)] bg-[color-mix(in_srgb,var(--lx-danger)_10%,transparent)] animate-pulse' : 'text-[var(--lx-text-2)] hover:text-[var(--lx-text)]',
       )}>
       {state === 'busy' ? <Loader2 size={18} className="animate-spin" /> : state === 'rec' ? <Square size={14} fill="currentColor" /> : <Mic size={19} strokeWidth={1.6} />}
-    </button>
+    </button></>
   );
 }
 
@@ -442,7 +456,7 @@ export function Composer(p: ComposerProps) {
         </div>
         <div className="flex-1" />
 
-        {p.transcribeEnabled && can('transcribe') && !p.busy && <MicButton onError={p.onError} onText={t => p.onDictated(t)} />}
+        {p.transcribeEnabled && can('transcribe') && !p.busy && <MicButton onVoice={!p.value && !p.files.length && !img && !p.code && can('speech') ? p.onVoice : undefined} onError={p.onError} onText={t => p.onDictated(t)} />}
         <button
           type="button"
           aria-label={p.busy ? tr('停止生成') : img ? tr('生成图片') : tr('发送')}

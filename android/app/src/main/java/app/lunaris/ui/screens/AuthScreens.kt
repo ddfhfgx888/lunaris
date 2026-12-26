@@ -104,7 +104,7 @@ fun AuthScreen(
     onCodeLogin: (String, String) -> Unit,
     onSendCode: (String, String, String?, (String?) -> Unit) -> Unit,
     onReset: (String, String, String, (String?) -> Unit) -> Unit,
-    onGoogle: () -> Unit,
+    onGoogle: (String) -> Unit,
     widgetUrl: String,
     onChangeServer: () -> Unit,
     onClearError: () -> Unit = {},
@@ -199,13 +199,23 @@ fun AuthScreen(
         )
         if (mode == AuthMode.Login || mode == AuthMode.Code) {
             if (boot.emailEnabled) TextAction(if (mode == AuthMode.Login) tr("用邮箱验证码登录") else tr("用密码登录")) { switchTo(if (mode == AuthMode.Login) AuthMode.Code else AuthMode.Login) }
-            if (boot.oauth.google.enabled) SecondaryButton(tr("使用 Google 登录"), onGoogle, Modifier.fillMaxWidth())
+            if (boot.oauth.google.enabled) SecondaryButton(tr("使用 {0} 登录", "Google"), { onGoogle("google") }, Modifier.fillMaxWidth())
+            if (boot.oauth.github.enabled) SecondaryButton(tr("使用 {0} 登录", "GitHub"), { onGoogle("github") }, Modifier.fillMaxWidth())
+            if (boot.oauth.wechat.enabled) SecondaryButton(tr("使用 {0} 登录", "WeChat"), { onGoogle("wechat") }, Modifier.fillMaxWidth())
+            if (boot.oauth.qq.enabled) SecondaryButton(tr("使用 {0} 登录", "QQ"), { onGoogle("qq") }, Modifier.fillMaxWidth())
         }
         if (mode == AuthMode.Register || mode == AuthMode.Forgot) TextAction(tr("已有账号？登录")) { switchTo(AuthMode.Login) }
         else if (canRegister) TextAction(tr("没有账号？注册")) { switchTo(AuthMode.Register) }
         if (mode == AuthMode.Login) {
             if (boot.passwordResetEnabled) TextAction(tr("忘记密码？")) { switchTo(AuthMode.Forgot) }
             else Text(tr("忘记密码？请联系管理员重置"), style = MaterialTheme.typography.bodySmall, color = c.text3, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+        val links = androidx.compose.ui.platform.LocalUriHandler.current
+        val root = widgetUrl.substringBefore("/api/v1/")
+        androidx.compose.foundation.layout.Row {
+            TextAction(tr("用户协议")) { runCatching { links.openUri("$root/terms/") } }
+            TextAction(tr("隐私政策")) { runCatching { links.openUri("$root/privacy/") } }
+            TextAction(tr("帮助")) { runCatching { links.openUri(boot.brand.helpUrl?.takeIf { it.startsWith("https://") } ?: "$root/help/") } }
         }
         if (onCancelAdd != null) TextAction(tr("取消，回到原来的账号"), onCancelAdd) else TextAction(tr("更换服务器"), onChangeServer)
     }

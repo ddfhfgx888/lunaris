@@ -4,6 +4,7 @@ import androidx.compose.ui.focus.focusRequester
 import app.lunaris.i18n.tr
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.material.icons.outlined.GraphicEq
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.ui.unit.em
@@ -90,6 +91,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Interests
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Search
@@ -195,6 +197,8 @@ fun ChatScreen(
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    // Keep the state bound to the measured drawer. Replacing just the state
+    // leaves the new instance without anchors when the width hasn't changed.
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(drawer.targetValue) { if (drawer.targetValue == DrawerValue.Open) focus.clearFocus() } // 收起键盘，别挡住会话列表
@@ -229,8 +233,13 @@ fun ChatScreen(
     // 进入应用、登录、切换组织时都从服务端重新拉一遍（登录时带来的列表只是起点）
     LaunchedEffect(session.me.orgId) { vm.refreshModels() }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_START) vm.refreshModels() }
+    DisposableEffect(lifecycle, drawer) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                scope.launch { drawer.snapTo(DrawerValue.Closed) }
+            }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START) vm.refreshModels()
+        }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
@@ -261,7 +270,29 @@ fun ChatScreen(
     DisposableEffect(Unit) { onDispose { speech.stop() } }
     val recorder = remember { VoiceRecorder(context) }
     var recording by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { recorder.cancel() } }
+    var voiceTurn by remember { mutableStateOf(false) }
+    var spokenPrompt by remember { mutableStateOf<String?>(null) }
+    var voiceSession by remember { mutableStateOf(0) }
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                recorder.cancel(); recording = false; speech.stop(); spokenPrompt = null; voiceSession++
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); recorder.cancel(); voiceSession++ }
+    }
+    LaunchedEffect(state.busy, state.chatId, state.leaf) {
+        val prompt = spokenPrompt ?: return@LaunchedEffect
+        if (!state.busy) {
+            spokenPrompt = null
+            val last = state.path.lastOrNull()
+            val sessionId = voiceSession
+            if (last?.role == "assistant" && state.path.dropLast(1).lastOrNull()?.content?.text == prompt && last.content.text.isNotBlank()) {
+                vm.speak(last.content.text) { if (voiceSession == sessionId) speech.play(it) }
+            }
+        }
+    }
     fun startRecording() {
         runCatching { recorder.start() }
             .onSuccess { recording = true }
@@ -269,6 +300,9 @@ fun ChatScreen(
     }
     fun stopRecording() {
         recording = false
+        val quick = voiceTurn
+        val sessionId = voiceSession
+        val original = state.chatId
         val f = recorder.stop()
         if (f == null) {
             Toast.makeText(context, tr("录音太短"), Toast.LENGTH_SHORT).show()
@@ -276,7 +310,14 @@ fun ChatScreen(
         }
         scope.launch {
             val bytes = withContext(Dispatchers.IO) { f.readBytes().also { f.delete() } }
-            vm.dictate("voice.m4a", "audio/mp4", bytes) { t -> input = listOf(input.trim(), t.trim()).filter { it.isNotEmpty() }.joinToString(" ") }
+            vm.dictate("voice.m4a", "audio/mp4", bytes) { t ->
+                if (voiceSession == sessionId && vm.state.value.chatId == original && t.isNotBlank()) {
+                    if (quick && input.isBlank() && vm.state.value.files.isEmpty() && !vm.state.value.busy) {
+                        spokenPrompt = t.trim()
+                        vm.send(t.trim())
+                    } else input = listOf(input.trim(), t.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+                }
+            }
         }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -657,7 +698,10 @@ fun ChatScreen(
                     onInput = { input = it },
                     micAvailable = session.boot.transcribeConfigured && plan.has("transcribe"),
                     recording = recording,
-                    onMic = ::onMic,
+                    onMic = { if (!recording) voiceTurn = false; onMic() },
+                    onVoice = if (session.boot.speechConfigured && plan.has("speech") && input.isBlank()) ({
+                        speech.stop(); voiceSession++; voiceTurn = true; onMic()
+                    }) else null,
                     onCancelMic = { recorder.cancel(); recording = false },
                     onPlus = { addSheet = true },
                     onModel = { vm.refreshModels(); modelSheet = true },
@@ -973,6 +1017,7 @@ private fun Composer(
     micAvailable: Boolean,
     recording: Boolean,
     onMic: () -> Unit,
+    onVoice: (() -> Unit)?,
     onCancelMic: () -> Unit = {},
     onPlus: () -> Unit,
     onModel: () -> Unit,
@@ -1008,6 +1053,9 @@ private fun Composer(
     @Composable
     fun MicButton() {
         if (!micAvailable || state.busy) return
+        if (onVoice != null && !recording && !state.transcribing && !state.img.on && state.files.isEmpty() && state.model.isNotBlank()) {
+            RoundIcon(Icons.Outlined.GraphicEq, tr("语音对话，结束录音后发送并朗读"), c.subtle, c.text, onClick = onVoice)
+        }
         if (state.transcribing) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = c.text2, strokeWidth = 2.dp)
@@ -1250,6 +1298,11 @@ private fun Sidebar(
     var renaming by remember { mutableStateOf<ChatItem?>(null) }
     var deleting by remember { mutableStateOf<ChatItem?>(null) }
     val shown = if (query.isBlank()) chats else chats.filter { it.title.contains(query.trim(), ignoreCase = true) }
+    val navigation = if (activeOrg?.type == "team") teamNavItems + navItems else navItems
+    val (primary, secondary) = navigation.partition {
+        it.dest == Dest.TeamHome || it.dest == Dest.Projects || it.dest == Dest.Artifacts || it.dest == Dest.Assistants
+    }
+    var more by remember(activeOrg?.type, searching) { mutableStateOf(false) }
     val pinned = shown.filter { it.pinned }
     val recent = shown.filterNot { it.pinned }
 
@@ -1338,7 +1391,7 @@ private fun Sidebar(
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             if (!searching) {
-                items(if (activeOrg?.type == "team") teamNavItems + navItems else navItems, key = { it.label }) { n ->
+                items(primary, key = { it.label }) { n ->
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -1351,6 +1404,26 @@ private fun Sidebar(
                     ) {
                         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { Icon(n.icon, null, Modifier.size(22.dp), tint = c.text2) }
                         Text(n.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = c.text)
+                    }
+                }
+                item(key = "nav-more") {
+                    Box {
+                        Row(
+                            Modifier.fillMaxWidth().pressable { more = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        ) {
+                            Icon(Icons.Outlined.MoreHoriz, null, Modifier.size(24.dp), tint = c.text2)
+                            Text(tr("更多"), color = c.text, fontSize = 16.sp)
+                        }
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = c.surface, shape = RoundedCornerShape(18.dp)) {
+                            secondary.forEach { entry ->
+                                DropdownMenuItem(
+                                    text = { Text(entry.label, color = c.text) },
+                                    leadingIcon = { Icon(entry.icon, null, Modifier.size(20.dp), tint = c.text2) },
+                                    onClick = { more = false; onNavigate(entry.dest) },
+                                )
+                            }
+                        }
                     }
                 }
                 item { HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 14.dp), thickness = 0.5.dp, color = c.line) }

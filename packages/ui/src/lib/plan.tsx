@@ -3,12 +3,13 @@ import { tr } from '../i18n';
 import { createContext, useContext } from 'react';
 import { billingOn } from './money';
 
-export type LimitWindow = { limitAmount: number; usedAmount: number; remainingAmount: number | null; percent: number; unlimited: boolean; exceeded: boolean; resetAt: string | null; currency?: string };
+export type LimitWindow = { bonusAmount?: number; bonusUntil?: string | null; limitAmount: number; usedAmount: number; remainingAmount: number | null; percent: number; unlimited: boolean; exceeded: boolean; resetAt: string | null; currency?: string };
 export type ImageWindow = { limit: number; used: number; remaining: number | null; unlimited: boolean; unavailable: boolean; resetAt: string | null };
 export type ImageState = { perDay: ImageWindow; per7d: ImageWindow };
 export type LockedModel = { id: string; displayName: string; minTier: string; needTier?: string; needPlan?: { id: string; name: string; tier: number } };
 
 export type PlanInfo = {
+  endsAt?: string | null; isDefault?: boolean;
   name?: string;
   /** 档位序号（free0 … max5）与固定 slug（自建套餐可能为空） */
   tier?: number; slug?: string;

@@ -8,25 +8,25 @@ object LightTokens {
     val accent = Color(0xFFD97757)
     val accentFg = Color(0xFFFFFFFF)
     val team = Color(0xFF2F6690)
-    val bg = Color(0xFFFAF9F5)
+    val bg = Color(0xFFFFFFFF)
     val surface = Color(0xFFFFFFFF)
-    val sidebar = Color(0xFFF3F1EA)
-    val border = Color(0x1C1F1E1D)
-    val hover = Color(0x0E1F1E1D)
-    val bubble = Color(0xFFEFECE4)
+    val sidebar = Color(0xFFF8F8F8)
+    val border = Color(0x14000000)
+    val hover = Color(0x0A000000)
+    val bubble = Color(0xFFF4F4F4)
     val text = Color(0xFF1F1E1D)
     val text2 = Color(0xFF5F5D59)
     val text3 = Color(0xFF7A7772)
     val success = Color(0xFF2E7D32)
     val warning = Color(0xFFB45309)
     val danger = Color(0xFFC62828)
-    val glassThick = Color(0xFFF3F1EA)
+    val glassThick = Color(0xFFF8F8F8)
     val glassMid = Color(0xFFFFFFFF)
     val glassThin = Color(0xFFFFFFFF)
-    val glassEdge = Color(0x1C1F1E1D)
-    val borderStrong = Color(0x2E1F1E1D)
-    val selected = Color(0x171F1E1D)
-    val card = Color(0xFFF5F3EC)
+    val glassEdge = Color(0x14000000)
+    val borderStrong = Color(0x26000000)
+    val selected = Color(0x0F000000)
+    val card = Color(0xFFF8F8F8)
     val linkBg = Color(0xFFEBF2FA)
     val link = Color(0xFF1757AC)
     val black = Color(0xFF1F1E1D)
@@ -61,7 +61,7 @@ object DarkTokens {
 }
 
 object Radius {
-    const val button = 8
+    const val button = 999
     const val card = 12
     const val input = 20
     const val panel = 16

@@ -169,7 +169,7 @@ fun LunarisRoot() {
                 is Phase.SignedOut -> AuthScreen(
                     boot = p.boot, notice = p.notice, error = error, busy = busy,
                     onLogin = app::login, onRegister = app::register, onCodeLogin = app::loginWithCode, onSendCode = app::sendCode, onReset = app::resetPassword,
-                    onGoogle = { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(app.googleStartUrl()))) } },
+                    onGoogle = { provider -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(app.googleStartUrl(provider)))) } },
                     widgetUrl = app.turnstileWidgetUrl, onChangeServer = app::changeServer, onClearError = app::clearError, inviteCode = inviteCode,
                     onCancelAdd = if (p.adding) app::cancelAddAccount else null,
                 )
@@ -280,6 +280,7 @@ private fun SignedInContent(session: Phase.SignedIn, app: AppViewModel, prefs: P
         when (d) {
                 Dest.Chat -> Unit
                 Dest.Settings -> SettingsScreen(
+                    onHelp = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(session.boot.brand.helpUrl?.takeIf { it.startsWith("https://") } ?: (client.baseUrl + "/help/")))) } },
                     session = session, vm = account,
                     onBack = { go(Dest.Chat) }, onOpen = { personaFrom = Dest.Settings; storeFrom = Dest.Settings; marketViaPersonalization = false; go(it) },
                     onLogout = { go(Dest.Chat); app.logout() },

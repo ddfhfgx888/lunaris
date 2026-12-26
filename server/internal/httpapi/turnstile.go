@@ -32,9 +32,24 @@ const (
 )
 
 func (s *Server) turnstileVerify(ctx context.Context, secret, token, ip string) turnstileResult {
-	u, err := url.Parse(turnstileVerifyURL)
-	if err != nil || !turnstileHosts[u.Host] {
-		return tsUnavailable
+	return s.verifyCaptcha(ctx, "", secret, token, ip)
+}
+func (s *Server) verifyCaptcha(ctx context.Context, provider, secret, token, ip string) turnstileResult {
+	endpoint := turnstileVerifyURL
+	switch provider {
+	case "recaptcha":
+		endpoint = "https://www.google.com/recaptcha/api/siteverify"
+	case "hcaptcha":
+		endpoint = "https://api.hcaptcha.com/siteverify"
+	case "smartcaptcha":
+		endpoint = "https://smartcaptcha.cloud.yandex.ru/validate"
+	case "":
+		u, err := url.Parse(turnstileVerifyURL)
+		if err != nil || !turnstileHosts[u.Host] {
+			return tsUnavailable
+		}
+	default:
+		return tsFail
 	}
 	ctx, cancel := context.WithTimeout(ctx, turnstileTimeout)
 	defer cancel()
@@ -42,9 +57,14 @@ func (s *Server) turnstileVerify(ctx context.Context, secret, token, ip string) 
 	if ip != "" {
 		form.Set("remoteip", ip)
 	}
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, turnstileVerifyURL, strings.NewReader(form.Encode()))
+	if provider == "smartcaptcha" {
+		form = url.Values{"secret": {secret}, "token": {token}, "ip": {ip}}
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := netguard.Client(turnstileTimeout, s.AllowPrivateNet).Do(req)
+	client := netguard.Client(turnstileTimeout, s.AllowPrivateNet)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
 	if err != nil {
 		log.Printf("Turnstile 校验请求失败：%v", err)
 		return tsUnavailable
@@ -55,13 +75,14 @@ func (s *Server) turnstileVerify(ctx context.Context, secret, token, ip string) 
 		return tsUnavailable
 	}
 	var out struct {
+		Status     string
 		Success    bool     `json:"success"`
 		ErrorCodes []string `json:"error-codes"`
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&out) != nil {
 		return tsUnavailable
 	}
-	if out.Success {
+	if resp.StatusCode == 200 && ((provider == "smartcaptcha" && out.Status == "ok") || (provider != "smartcaptcha" && out.Success)) {
 		return tsPass
 	}
 	for _, c := range out.ErrorCodes {
@@ -76,6 +97,10 @@ func (s *Server) turnstileVerify(ctx context.Context, secret, token, ip string) 
 func (s *Server) turnstileGate(w http.ResponseWriter, r *http.Request, token string) bool {
 	cfg, secret, ok := s.turnstileCfg(r.Context())
 	if !ok {
+		if cfg.Enabled {
+			writeErr(w, 503, "auth.turnstile_failed", "人机验证配置异常")
+			return false
+		}
 		return true
 	}
 	if token == "" {
@@ -86,7 +111,7 @@ func (s *Server) turnstileGate(w http.ResponseWriter, r *http.Request, token str
 		writeErr(w, http.StatusForbidden, "auth.turnstile_failed", "人机验证未通过，请完成验证后重试")
 		return false
 	}
-	switch s.turnstileVerify(r.Context(), secret, token, clientIP(r)) {
+	switch s.verifyCaptcha(r.Context(), cfg.Provider, secret, token, clientIP(r)) {
 	case tsPass:
 		return true
 	case tsUnavailable:
@@ -115,7 +140,19 @@ func (s *Server) turnstileWidget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'unsafe-inline'; connect-src https://challenges.cloudflare.com")
+	script, render := "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTs&render=explicit", "turnstile.render(document.getElementById('w'),"
+	switch cfg.Provider {
+	case "recaptcha":
+		script = "https://www.google.com/recaptcha/api.js?onload=onTs&render=explicit"
+		render = "grecaptcha.render(document.getElementById('w'),"
+	case "hcaptcha":
+		script = "https://js.hcaptcha.com/1/api.js?onload=onTs&render=explicit"
+		render = "hcaptcha.render(document.getElementById('w'),"
+	case "smartcaptcha":
+		script = "https://smartcaptcha.cloud.yandex.ru/captcha.js?render=onload&onload=onTs"
+		render = "smartCaptcha.render(document.getElementById('w'),"
+	}
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline' https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com https://hcaptcha.com https://*.hcaptcha.com https://smartcaptcha.cloud.yandex.ru; frame-src https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com https://hcaptcha.com https://*.hcaptcha.com https://smartcaptcha.cloud.yandex.ru; style-src 'unsafe-inline'; connect-src https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com https://hcaptcha.com https://*.hcaptcha.com https://smartcaptcha.cloud.yandex.ru")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	_, _ = io.WriteString(w, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>人机验证</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#fff;color:#191919}@media(prefers-color-scheme:dark){body{background:#262624;color:#eee}}p{font-size:14px;text-align:center}</style></head>
@@ -124,9 +161,9 @@ func (s *Server) turnstileWidget(w http.ResponseWriter, r *http.Request) {
 function done(t){try{if(window.LunarisBridge&&window.LunarisBridge.onTurnstileToken){window.LunarisBridge.onTurnstileToken(t);return}}catch(e){}
 try{if(window.chrome&&window.chrome.webview){window.chrome.webview.postMessage({turnstileToken:t});return}}catch(e){}
 location.href='lunaris://turnstile#token='+encodeURIComponent(t)}
-window.onTs=function(){turnstile.render('#w',{sitekey:`+jsJSONString(cfg.SiteKey)+`,callback:done,'error-callback':function(){document.querySelector('p').textContent='验证失败，请返回重试'}})};
+window.onTs=function(){`+render+`{sitekey:`+jsJSONString(cfg.SiteKey)+`,callback:done,'error-callback':function(){document.querySelector('p').textContent='验证失败，请返回重试'}})};
 </script>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTs&render=explicit" async defer></script>
+<script src="`+script+`" async defer></script>
 </body></html>`)
 }
 

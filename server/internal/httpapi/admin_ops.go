@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/csv"
 	"fmt"
 	"net/http"
@@ -169,7 +170,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 		`SELECT u.id, u.email, u.status, u.platform_role, u.created_at, COALESCE(a.balance,0), COALESCE(a.balance_micro,0),
 		   (SELECT max(last_seen_at) FROM user_sessions WHERE user_id=u.id),
 		   (SELECT count(*) FROM user_sessions WHERE user_id=u.id AND revoked_at IS NULL AND expires_at>now()), u.limits_reset_at,
-		   (SELECT public_id FROM user_avatars WHERE user_id=u.id)
+		   (SELECT public_id FROM user_avatars WHERE user_id=u.id),u.boost_5h,u.boost_7d,u.boost_until
 		 FROM users u LEFT JOIN credit_accounts a ON a.user_id=u.id WHERE `+where+
 			fmt.Sprintf(` ORDER BY u.created_at DESC, u.id LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
 	if err != nil {
@@ -179,6 +180,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []map[string]any{}
 	var ids []string
+	var boosts []quotaIncrease
 	var csvRows [][]string
 	for rows.Next() {
 		var id, email, status, role string
@@ -188,10 +190,14 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 		var sess int
 		var resetAt *time.Time
 		var avatar *string
-		if rows.Scan(&id, &email, &status, &role, &at, &bal, &balM, &seen, &sess, &resetAt, &avatar) != nil {
+		var boost quotaIncrease
+		if rows.Scan(&id, &email, &status, &role, &at, &bal, &balM, &seen, &sess, &resetAt, &avatar, &boost.five, &boost.seven, &boost.until) != nil {
 			continue
 		}
 		ids = append(ids, id)
+		if !csvOut {
+			boosts = append(boosts, boost)
+		}
 		out = append(out, map[string]any{"id": id, "email": email, "status": status, "platformRole": role, "createdAt": at, "balance": bal, "balanceAmount": amtOf(balM),
 			"extraCreditsAmount": amtOf(balM), "lastSeenAt": seen, "sessions": sess, "limitsResetAt": resetAt, "avatarUrl": avatarURLPtr(avatar)})
 		seenS := ""
@@ -210,7 +216,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) {
 			if p := plans[id]; p != nil && !p.IsDefault {
 				u["planEndsAt"] = p.EndsAt
 			}
-			u["windows"] = windowsJSON(plans[id], used[id], cur)
+			u["windows"] = windowsJSON(plans[id], used[id], cur, boosts[i])
 		}
 	}
 	if csvOut {
@@ -332,4 +338,49 @@ func (s *Server) platformDeleteOrg(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "org.delete", "org", id, map[string]any{"name": name})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) setQuotaBoost(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var b struct {
+		Five  *int       `json:"five"`
+		Seven *int       `json:"seven"`
+		Until *time.Time `json:"until"`
+	}
+	if !decode(w, r, &b) {
+		return
+	}
+	now := time.Now()
+	if b.Five == nil || b.Seven == nil || *b.Five < 0 || *b.Five > 500 || *b.Seven < 0 || *b.Seven > 500 ||
+		((*b.Five+*b.Seven) > 0 && (b.Until == nil || !b.Until.After(now) || b.Until.After(now.Add(366*24*time.Hour)))) {
+		writeErr(w, 400, "quota.invalid_boost", "临时额度增幅或有效期无效")
+		return
+	}
+	if *b.Five+*b.Seven == 0 {
+		b.Until = nil
+	}
+	if !uuidRe.MatchString(id) {
+		writeErr(w, 404, "user.not_found", "用户不存在")
+		return
+	}
+	result, err := s.DB.Exec(r.Context(), `UPDATE users SET boost_5h=$2,boost_7d=$3,boost_until=$4 WHERE id=$1`, id, *b.Five, *b.Seven, b.Until)
+	if err != nil {
+		writeErr(w, 500, "internal", "服务器错误")
+		return
+	}
+	if result.RowsAffected() == 0 {
+		writeErr(w, 404, "user.not_found", "用户不存在")
+		return
+	}
+	s.audit(r, "user.quota_boost", "user", id, b)
+	writeJSON(w, 200, b)
+}
+
+func (s *Server) quotaBoost(ctx context.Context, id string) any {
+	var five, seven int
+	var until time.Time
+	if err := s.DB.QueryRow(ctx, "SELECT boost_5h,boost_7d,boost_until FROM users WHERE id=$1 AND boost_until>now()", id).Scan(&five, &seven, &until); err != nil {
+		return nil
+	}
+	return map[string]any{"five": five, "seven": seven, "until": until}
 }

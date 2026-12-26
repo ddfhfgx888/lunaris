@@ -36,14 +36,14 @@ export const IconButton = ({ label, className = '', children, ...p }: React.Butt
     aria-label={label}
     title={label}
     {...p}
-    className={`inline-grid place-items-center h-9 w-9 shrink-0 rounded-lg text-[var(--lx-text-2)] hover:text-[var(--lx-text)] hover:bg-[var(--lx-hover)] transition-[transform,background-color,color,opacity] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.94] disabled:opacity-40 disabled:pointer-events-none ${className}`}
+    className={`inline-grid place-items-center h-9 w-9 shrink-0 rounded-full text-[var(--lx-text-2)] hover:text-[var(--lx-text)] hover:bg-[var(--lx-hover)] transition-[transform,background-color,color,opacity] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.94] disabled:opacity-40 disabled:pointer-events-none ${className}`}
   >
     {children}
   </button>
 );
 
 /** 表单控件的统一外观（Admin / Console / Settings 都用它） */
-export const fieldCls = 'w-full h-10 px-3 rounded-lg border border-[var(--lx-border)] bg-[var(--lx-surface)] outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--lx-ease-out)] focus:border-[color-mix(in_srgb,var(--lx-text)_38%,transparent)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--lx-accent)_14%,transparent)]';
+export const fieldCls = 'w-full h-10 px-3 rounded-xl border border-[var(--lx-border)] bg-[var(--lx-surface)] outline-none transition-[border-color,box-shadow] duration-150 ease-[var(--lx-ease-out)] focus:border-[color-mix(in_srgb,var(--lx-text)_38%,transparent)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--lx-accent)_14%,transparent)]';
 export const fieldStyle = {} as const;
 
 /** 居中弹窗：Portal 到 body、栈顶 Esc、焦点陷阱与还原、背景锁定、物理感入退场 */

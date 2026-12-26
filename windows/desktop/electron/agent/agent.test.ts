@@ -27,6 +27,16 @@ describe('本地 Agent', () => {
     new LocalAgent(policy, new McpHost(), async (_c, _s, req) => { asked.push(req); return answer; });
   const sig = () => new AbortController().signal;
 
+  it('browser reading always requires local confirmation and disallows credentials', async()=>{
+    const asked:ConfirmRequest[]=[];
+    const a=agentWith('deny',asked);
+    const read=(url:string)=>a.execute({...call('browser_read',{url}),policy:{mode:'turbo'}},sig());
+    assert.equal((await read('https://example.com/')).ok,false);
+    assert.equal(asked[0].alwaysAsk,true);
+    for(const s of ['file:///etc','http://example.com','https://user:pass@example.com'])assert.equal((await read(s)).ok,false);
+    assert.equal(asked.length,1);
+  });
+
   it('路径越界一律拒绝', () => {
     assert.equal(resolvePath(policy, 'a/b.txt'), path.join(root, 'a', 'b.txt'));
     assert.throws(() => resolvePath(policy, '../escape.txt'));

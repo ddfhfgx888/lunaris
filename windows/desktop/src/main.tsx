@@ -30,7 +30,7 @@ async function start() {
     storage: createStorage(boot),
     openExternal: url => { void L.openExternal(url); },
     pickFolder: () => L.agent.pickFolder(),
-    nativeOAuth: () => L.oauth.google(),
+    nativeOAuth: provider => L.oauth.google(provider),
     updater: L.updater,
     previewUrl: html => L.preview(html),
   });

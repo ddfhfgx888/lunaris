@@ -1,4 +1,9 @@
 {
+ "记忆内容需为 1 到 500 个字符": "Use 1 to 500 characters for a memory.",
+ "记忆不存在": "Memory not found.",
+ "临时额度增幅或有效期无效": "Invalid temporary quota increase or expiry.",
+ "你好！我可以帮你排查登录、下载和使用中的问题。请不要发送密码或验证码。": "Hi! I can help with sign-in, downloads and troubleshooting. Please keep passwords and codes private.",
+ "你好！我可以帮你查询套餐、核对订单或排查使用中的问题。请不要发送密码或验证码。": "Hi! I can help with plans, orders and troubleshooting. Please keep passwords and codes private.",
  "数据库里已有数据，但没有原来的 LUNARIS_SECRET_KEY / LUNARIS_JWT_SECRET；请设置原值后重启（并删除刚生成的配置文件 ": "The database already has data but the original LUNARIS_SECRET_KEY / LUNARIS_JWT_SECRET are missing; set the original values and restart (and delete the newly generated config file ",
  "LUNARIS_SECRET_KEY 必须是 64 位十六进制（32 字节）": "LUNARIS_SECRET_KEY must be 64 hex characters (32 bytes)",
  "密文过短": "Ciphertext too short",
@@ -1546,5 +1551,8 @@
  "云端沙箱当前不可用，无法创建云端会话": "The cloud sandbox is unavailable, so a cloud session can’t be created",
  "已停止，没有执行": "Stopped; nothing was run",
  "对话概要": "Chat summary",
- "向量模型的维度已改变，请在团队知识库里重新处理这些文档": "The embedding model now returns a different vector size. Reprocess these documents in the team knowledge base."
+ "向量模型的维度已改变，请在团队知识库里重新处理这些文档": "The embedding model now returns a different vector size. Reprocess these documents in the team knowledge base.",
+ "请先保存并启用次属运营，或等待上一轮结束": "Save and enable the AI operator or wait for the current run to finish.",
+ "此请求受平台访问策略限制，请联系支持": "Platform rules restrict this request. Contact support.",
+ "请检查 IP、时段、频率和授权范围": "Check the IP addresses, schedule, rate limits and permissions."
 }

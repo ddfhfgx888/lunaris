@@ -1,10 +1,10 @@
 import { tr } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ChevronRight, Menu, Search } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Menu, Search, Star } from 'lucide-react';
 import { EASE_DRAWER, EASE_OUT, useEscapeLayer, useReducedMotion } from '../lib/overlay';
 import { HeaderSlotContext, PageHeader } from './AdminUi';
-import { cx, IconButton } from './ui';
+import { cx, IconButton,Popover } from './ui';
 
 export type ConsoleNavItem = {
   id: string;
@@ -24,9 +24,6 @@ export type ConsoleNavGroup = {
   items: readonly ConsoleNavItem[];
 };
 
-const OPEN_KEY = 'lx.admin.navOpen';
-const readOpen = (): string[] => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[]; } catch { return []; } };
-
 const itemCls = 'w-full flex items-center gap-2.5 text-left h-8 px-2.5 rounded-lg text-[13.5px] transition-[background-color,color] duration-150 ease-[var(--lx-ease-out)] focus-visible:outline-offset-[-2px]';
 
 /** 管理类页面（平台控制台、组织控制台）共用的外壳：左侧导航 + 页头 + 主画布 */
@@ -37,7 +34,7 @@ export function ConsoleShell({
   subtitle?: string;
   /** 扁平导航（组织控制台） */
   tabs?: readonly (readonly [string, string])[];
-  /** 分组导航（平台控制台）：分组可折叠，当前页所在的组总是展开 */
+  /** 分组导航（平台控制台）：一级分类在侧边栏，页签在内容区 */
   groups?: readonly ConsoleNavGroup[];
   tab: string;
   onTab: (k: string) => void;
@@ -46,8 +43,16 @@ export function ConsoleShell({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const [pins,setPins]=useState<string[]>(()=>{
+    try{const raw=JSON.parse(localStorage.getItem('lx.nav.pinned')||'[]');return Array.isArray(raw)?raw.slice(0,6):[]}catch{return []}
+  });
+  function pin(id:string){
+    const next=pins.includes(id)?pins.filter(v=>v!==id):[id,...pins].slice(0,6);
+    setPins(next);
+    try{localStorage.setItem('lx.nav.pinned',JSON.stringify(next))}catch{}
+  }
   const [drawer, setDrawer] = useState(false);
-  const [opened, setOpened] = useState<string[]>(readOpen);
+  const [showPins,setShowPins]=useState(false);
   const [q, setQ] = useState('');
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -68,8 +73,8 @@ export function ConsoleShell({
     if (!groups) return;
     const on = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
-      const el = document.querySelector<HTMLInputElement>('[data-nav-search]');
-      if (!el || el.offsetParent === null) return;
+      const el = Array.from(document.querySelectorAll<HTMLInputElement>('[data-nav-search]')).find(i=>i.offsetParent!==null);
+      if(!el){e.preventDefault();setDrawer(true);requestAnimationFrame(()=>Array.from(document.querySelectorAll<HTMLInputElement>('[data-nav-search]')).find(i=>i.offsetParent!==null)?.focus());return}
       e.preventDefault();
       el.focus(); el.select();
     };
@@ -78,19 +83,14 @@ export function ConsoleShell({
   }, [groups]);
 
   const go = (id: string) => { setQ(''); setDrawer(false); onTab(id); };
-  const toggle = (id: string) => setOpened(o => {
-    const next = o.includes(id) ? o.filter(x => x !== id) : [...o, id];
-    try { localStorage.setItem(OPEN_KEY, JSON.stringify(next)); } catch { /* 隐私模式 */ }
-    return next;
-  });
   const s = q.trim().toLowerCase();
-  const hits = s ? all.flatMap(g => g.items.filter(it => `${it.label} ${g.label} ${it.keywords ?? ''} ${it.id}`.toLowerCase().includes(s)).map(it => ({ it, g }))) : [];
+  const hits = s ? all.flatMap(g => g.items.filter(it => `${it.label} ${g.label} ${it.keywords ?? ''} ${it.description??''} ${it.id}`.toLowerCase().includes(s)).map(it => ({ it, g }))) : [];
 
   const itemButton = (item: ConsoleNavItem, indent: boolean, hint?: string) => {
-    const active = tab === item.id;
+    const active = tab === item.id || !s && item.id===currentGroup?.id;
     return (
       <button key={item.id} type="button" onClick={() => go(item.id)} aria-current={active ? 'page' : undefined}
-        className={cx(itemCls, indent && !item.icon && 'pl-[34px]', active ? 'bg-[var(--lx-selected)] font-medium text-[var(--lx-text)]' : 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]')}>
+        className={cx(itemCls, indent && !item.icon && 'pl-[34px]', active ? 'bg-[color-mix(in_srgb,var(--lx-accent)_12%,var(--lx-surface))] font-semibold text-[var(--lx-text)]' : 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]')}>
         {item.icon && <span className={cx('shrink-0', active && 'text-[var(--lx-accent)]')}>{item.icon}</span>}
         <span className="truncate flex-1">{item.label}</span>
         {hint && <span className="text-xs text-[var(--lx-text-2)] truncate max-w-[45%]">{hint}</span>}
@@ -98,8 +98,19 @@ export function ConsoleShell({
     );
   };
 
+  const pagePicker=groups&&currentGroup&&currentGroup.items.length>1?(
+    <Popover width="w-[232px]" trigger={({open,toggle})=>(
+      <button type="button" aria-expanded={open} aria-haspopup="menu" onClick={toggle} className="inline-flex items-center gap-2 hover:text-[var(--lx-text-2)]">
+        {current?.label}<ChevronDown size={17} className={cx('transition-transform',open&&'rotate-180')}/>
+      </button>
+    )}>{close=><div role="menu">
+      {currentGroup.items.map(item=><button key={item.id} type="button" role="menuitem" onClick={()=>{close();go(item.id)}} aria-current={tab===item.id?'page':undefined}
+        className={cx(itemCls,tab===item.id?'font-medium bg-[var(--lx-selected)]':'hover:bg-[var(--lx-hover)]')}>{item.label}</button>)}
+    </div>}</Popover>
+  ):current?.label;
+
   const nav = (
-    <aside className="h-full w-[236px] max-w-[86vw] shrink-0 flex flex-col bg-[var(--lx-sidebar)] border-r border-[var(--lx-border)] lx-safe-bottom" aria-label={title}>
+    <aside className="h-full w-[212px] max-w-[86vw] shrink-0 flex flex-col bg-[var(--lx-sidebar)] border-r border-[var(--lx-border)] lx-safe-bottom" aria-label={title}>
       <div className="px-5 pt-4 pb-3 shrink-0 lx-safe-top">
         <div className="lx-serif text-[18px] leading-tight tracking-[-0.01em]">{title}</div>
         {subtitle && <div className="text-xs text-[var(--lx-text-2)] truncate mt-0.5">{subtitle}</div>}
@@ -108,28 +119,24 @@ export function ConsoleShell({
         <form className="px-2.5 pb-2 shrink-0 relative" role="search" onSubmit={e => { e.preventDefault(); if (hits[0]) go(hits[0].it.id); }}>
           <Search size={14} aria-hidden className="absolute left-5 top-[9px] text-[var(--lx-text-2)] pointer-events-none" />
           <input data-nav-search type="search" value={q} onChange={e => setQ(e.target.value)} aria-label={tr('查找页面')} placeholder={tr('查找页面')} title="Ctrl K"
-            className="w-full h-8 pl-8 pr-2 rounded-lg text-[13px] bg-[var(--lx-surface)] border border-[var(--lx-border)] focus:border-[var(--lx-border-strong)]" />
+            className="w-full h-8 pl-8 pr-2 rounded-full text-[13px] bg-[var(--lx-hover)]" />
         </form>
       )}
 
       <nav className="flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3 flex flex-col gap-0.5" aria-label={title}>
+        {groups&&!s&&pins.length>0&&<div className="mb-2 pb-2 border-b border-[var(--lx-border)]">
+          <button className={itemCls} type="button" aria-expanded={showPins} onClick={()=>setShowPins(!showPins)}><Star size={15}/>{tr('常用页面')}<ChevronRight className={cx("ml-auto",showPins&&"rotate-90")} size={14}/></button>
+          {showPins&&pins.map(id=>all.flatMap(g=>g.items).find(i=>i.id===id)).map(item=>item&&itemButton(item,false))}
+        </div>}
         {s ? (
           hits.length ? hits.map(({ it, g }) => itemButton({ ...it, icon: undefined }, false, g.label)) : <p className="px-2.5 py-2 text-[13px] text-[var(--lx-text-2)]">{tr('没有匹配的页面')}</p>
         ) : all.map(group => {
           if (!group.label) return <div key={group.id} className="flex flex-col gap-0.5">{group.items.map(it => itemButton(it, false))}</div>;
-          const here = group === currentGroup;
-          const open = here || opened.includes(group.id);
-          return (
-            <div key={group.id} className="flex flex-col gap-0.5">
-              <button type="button" aria-expanded={open} disabled={here} onClick={() => toggle(group.id)}
-                className={cx(itemCls, here ? 'text-[var(--lx-text)] font-medium cursor-default' : 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]')}>
-                {group.icon && <span className={cx('shrink-0', here && 'text-[var(--lx-accent)]')}>{group.icon}</span>}
-                <span className="truncate flex-1">{group.label}</span>
-                {!here && <ChevronRight size={14} aria-hidden className={cx('shrink-0 transition-transform duration-150', open && 'rotate-90')} />}
-              </button>
-              {open && <div className="flex flex-col gap-0.5 mb-1">{group.items.map(it => itemButton(it, true))}</div>}
-            </div>
-          );
+          const here=group===currentGroup;
+          return <button type="button" key={group.id} aria-current={here?'page':undefined} onClick={()=>go(here?tab:group.items[0].id)}
+            className={cx(itemCls,'h-10',here?'bg-[var(--lx-selected)] text-[var(--lx-text)] font-semibold':'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]')}>
+              <span className={here?'text-[var(--lx-accent)]':''}>{group.icon}</span>{group.label}
+            </button>;
         })}
       </nav>
 
@@ -167,12 +174,19 @@ export function ConsoleShell({
         <div className="lg:hidden sticky top-0 z-10 bg-[var(--lx-bg)] border-b border-[var(--lx-border)] lx-safe-top">
           <div className="flex items-center gap-1 px-2 h-12">
             <IconButton label={tr('打开导航')} aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={18} /></IconButton>
-            <h1 className="font-semibold text-[15px] truncate md:hidden">{current?.label}</h1>
+            {groups&&<IconButton label={pins.includes(tab)?tr('取消常用'):tr('添加到常用')} onClick={()=>pin(tab)}><Star size={16} fill={pins.includes(tab)?'currentColor':'none'}/></IconButton>}
+            <h1 className="font-semibold text-[15px] md:hidden">{pagePicker}</h1>
             <span className="text-[13px] text-[var(--lx-text-2)] truncate max-md:hidden">{currentGroup?.label || title}</span>
           </div>
         </div>
         <div className="mx-auto max-w-[1280px] px-8 max-lg:px-6 py-7 max-md:px-4 max-md:py-4 flex flex-col gap-5">
-          <PageHeader title={current?.label ?? ''} description={current?.description} eyebrow={currentGroup?.label || undefined} slotRef={setSlot} />
+
+          <div className="flex gap-3 items-start justify-between max-md:contents">
+          <div className="flex-1 min-w-0"><PageHeader title={pagePicker} description={current?.description} slotRef={setSlot} /></div>
+          {groups&&<button type="button" className="max-lg:hidden shrink-0 flex items-center gap-1.5 rounded-full px-3 h-9 text-xs text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]" onClick={()=>pin(tab)} aria-pressed={pins.includes(tab)}>
+            <Star size={15} fill={pins.includes(tab)?'currentColor':'none'}/>{pins.includes(tab)?tr('取消常用'):tr('添加到常用')}
+          </button>}
+          </div>
           <HeaderSlotContext.Provider value={slot}>{children}</HeaderSlotContext.Provider>
         </div>
       </main>

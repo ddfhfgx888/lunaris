@@ -19,21 +19,21 @@ type citation struct {
 
 // toolEnv 是一次对话请求内工具共享的上下文。
 type toolEnv struct {
-	s          *Server
-	userID     string
-	orgID      string
-	chatID     string
-	projectID  *string
+	s           *Server
+	userID      string
+	orgID       string
+	chatID      string
+	projectID   *string
 	imageModel  string     // 生图工具使用的模型（请求里的 imageModel；空表示按默认 image 模型）
 	imageParams *genParams // 用户手动指定的生图偏好参数（可选；对话模型未覆盖时作为默认传导）
 	// attachImages：本轮用户消息（重新生成时是被回复的那条）附带的图片文件 id；generate_image 默认把它们作为参考图
 	attachImages []string
-	citations  []citation
-	workDir    string // Code 模式（云端）的会话目录；沙箱工具的相对路径与默认工作目录都落在这里
-	kind       string // 对话类型：chat | main | thread
-	localDev   *wsConn // 当前对话已验证的本机桌面端连接（用于本机 Pi 编码子线程派发）
-	approval   string  // 当前用户生效的审批模式：ask | auto | turbo
-	model      string  // 本轮使用的模型 slug（供派生 Pi 编码子线程复用）
+	citations    []citation
+	workDir      string  // Code 模式（云端）的会话目录；沙箱工具的相对路径与默认工作目录都落在这里
+	kind         string  // 对话类型：chat | main | thread
+	localDev     *wsConn // 当前对话已验证的本机桌面端连接（用于本机 Pi 编码子线程派发）
+	approval     string  // 当前用户生效的审批模式：ask | auto | turbo
+	model        string  // 本轮使用的模型 slug（供派生 Pi 编码子线程复用）
 	// 项目工具（request_decision）要求本轮在工具返回后结束；endText 在助手没写正文时作为回复
 	endTurn bool
 	endText string
@@ -120,16 +120,26 @@ var memorySaveTool = serverTool{
 	def: gateway.ToolDef{
 		Name:        "memory_save",
 		Description: "保存一条关于用户的长期记忆（稳定的偏好或事实）。仅在用户明确要求记住，或透露了长期有用的信息时调用；不要保存密码等敏感信息。",
-		Parameters:  objSchema(map[string]any{"content": map[string]any{"type": "string", "description": "一句简短的陈述"}}, "content"),
+		Parameters:  objSchema(map[string]any{"content": map[string]any{"type": "string", "description": "一句简短的陈述"}, "previous": map[string]any{"type": "string", "description": "仅用户明确纠正旧记忆时填写当前范围内旧记忆的精确原文；更新而不新增。"}}, "content"),
 	},
 	run: func(ctx context.Context, env *toolEnv, args json.RawMessage) (string, error) {
-		var a struct{ Content string }
+		var a struct{ Content, Previous string }
 		if json.Unmarshal(args, &a) != nil || strings.TrimSpace(a.Content) == "" {
 			return "", fmt.Errorf("缺少 content")
 		}
-		content := trunc(a.Content, 500)
+		content := trunc(strings.TrimSpace(a.Content), 500)
 		if deny := env.s.guardMemorySave(ctx, env.userID, content); deny != "" {
 			return deny, nil
+		}
+		if prev := strings.TrimSpace(a.Previous); prev != "" {
+			result, err := env.s.DB.Exec(ctx, `UPDATE memories SET content=$4,edited_at=now() WHERE user_id=$1 AND project_id IS NOT DISTINCT FROM $2::uuid AND content=$3 AND (SELECT count(*) FROM memories WHERE user_id=$1 AND project_id IS NOT DISTINCT FROM $2::uuid AND content=$3)=1`, env.userID, env.projectID, prev, content)
+			if err != nil {
+				return "", err
+			}
+			if result.RowsAffected() == 0 {
+				return "没有唯一匹配的旧记忆，未修改。请让用户在记忆设置中确认。", nil
+			}
+			return "已更新记忆。", nil
 		}
 		var n int
 		_ = env.s.DB.QueryRow(ctx, `SELECT count(*) FROM memories WHERE user_id=$1`, env.userID).Scan(&n)

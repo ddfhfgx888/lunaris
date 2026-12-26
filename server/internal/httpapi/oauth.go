@@ -64,7 +64,7 @@ type oauthConf struct {
 	RedirectURI            string
 }
 
-var oauthProviders = map[string]oauthProvider{"google": googleProvider{}}
+var oauthProviders = map[string]oauthProvider{"google": googleProvider{}, "github": socialProvider("github"), "wechat": socialProvider("wechat"), "qq": socialProvider("qq")}
 
 // Google 端点与允许的出站主机；测试可替换为假端点。
 var (
@@ -289,7 +289,7 @@ func finishURL(ret string, native bool, kv map[string]string) string {
 // ---------- 接口 ----------
 
 // oauthLinkCookie 证明打开绑定链接的浏览器就是点“绑定”的那个，或已在确认页点过继续。
-// 否则攻击者可以把自己的绑定链接发给别人，让对方的 Google 账号绑到攻击者的账号上，之后对方用 Google 登录就进了攻击者的账号。
+// 否则攻击者可以把自己的绑定链接发给别人，让对方的 第三方账号绑到攻击者的账号上，之后对方用 Google 登录就进了攻击者的账号。
 const oauthLinkCookie = "lx_oauth_link"
 
 func setLinkCookie(w http.ResponseWriter, r *http.Request, name, v string) {
@@ -327,9 +327,9 @@ func (s *Server) linkConfirmPage(w http.ResponseWriter, r *http.Request, name, t
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-	_, _ = io.WriteString(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>`+tr("绑定 Google 账号")+
+	_, _ = io.WriteString(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>`+tr("绑定 第三方账号")+
 		`</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.6 system-ui,sans-serif;background:#fff;color:#191919}main{max-width:26rem;padding:24px}h1{font-size:20px}b{word-break:break-all}a{display:inline-block;margin-top:8px;padding:10px 18px;border-radius:10px;background:#191919;color:#fff;text-decoration:none}@media(prefers-color-scheme:dark){body{background:#262624;color:#eee}a{background:#eee;color:#191919}}</style></head><body><main><h1>`+
-		tr("绑定 Google 账号")+`</h1><p>`+tr("接下来选择的 Google 账号会绑定到这个账号，以后用它登录就会进入这个账号：")+`<br><b>`+html.EscapeString(email)+`</b></p><p>`+
+		tr("绑定 第三方账号")+`</h1><p>`+tr("接下来选择的 第三方账号会绑定到这个账号，以后用它登录就会进入这个账号：")+`<br><b>`+html.EscapeString(email)+`</b></p><p>`+
 		tr("如果这不是你的账号，或者链接是别人发给你的，请直接关闭这个页面。")+`</p><a href="`+html.EscapeString(r.URL.Path+"?"+q.Encode())+`">`+tr("这是我的账号，继续")+`</a></main></body></html>`)
 }
 
@@ -454,11 +454,12 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		fail(errOAuth("auth.oauth_failed", "第三方登录校验失败"))
 		return
 	}
-	if !id.EmailVerified || id.Email == "" || id.Subject == "" {
-		fail(errOAuth("auth.oauth_email_unverified", "该 Google 账号的邮箱未验证"))
+	linkedOnly := name == "wechat" || name == "qq"
+	if id.Subject == "" || (!linkedOnly && (!id.EmailVerified || id.Email == "")) {
+		fail(errOAuth("auth.oauth_email_unverified", "该 第三方账号的邮箱未验证"))
 		return
 	}
-	if !domainAllowed(id.Email, conf.AllowedDomains) {
+	if !linkedOnly && !domainAllowed(id.Email, conf.AllowedDomains) {
 		fail(errOAuth("auth.oauth_domain_not_allowed", "该邮箱域名不允许登录"))
 		return
 	}
@@ -516,9 +517,12 @@ func (s *Server) oauthAccount(r *http.Request, provider string, id oauthIdentity
 		_ = s.DB.QueryRow(ctx, `SELECT email FROM users WHERE id=$1`, uid).Scan(&email)
 		a, _ = s.accountByEmail(ctx, email)
 	case errors.Is(err, pgx.ErrNoRows):
+		if id.Email == "" {
+			return acctInfo{}, errOAuth("auth.oauth_link_required", "请先在账户设置中绑定此登录方式")
+		}
 		if ex, ok := s.accountByEmail(ctx, id.Email); ok {
 			if !ex.verified {
-				return acctInfo{}, errOAuth("auth.oauth_link_required", "该邮箱已注册但尚未验证，请先用密码登录，再在“设置 → 账户”里绑定 Google")
+				return acctInfo{}, errOAuth("auth.oauth_link_required", "该邮箱已注册但尚未验证，请先用密码登录，再在“设置 → 账户”里绑定第三方账号")
 			}
 			if e := s.linkIdentity(ctx, ex.id, provider, id); e != nil {
 				return acctInfo{}, e
@@ -560,7 +564,7 @@ func (s *Server) linkIdentity(ctx context.Context, userID, provider string, id o
 	var owner string
 	err := s.DB.QueryRow(ctx, `SELECT user_id FROM user_identities WHERE provider=$1 AND subject=$2`, provider, id.Subject).Scan(&owner)
 	if err == nil && owner != userID {
-		return errOAuth("auth.identity_taken", "这个 Google 账号已绑定到其他用户")
+		return errOAuth("auth.identity_taken", "这个 第三方账号已绑定到其他用户")
 	}
 	if err == nil {
 		return nil
@@ -571,7 +575,7 @@ func (s *Server) linkIdentity(ctx context.Context, userID, provider string, id o
 		return errOAuth("internal", "服务器错误")
 	}
 	if tag.RowsAffected() == 0 {
-		return errOAuth("auth.identity_exists", "你已绑定过另一个 Google 账号，请先解绑")
+		return errOAuth("auth.identity_exists", "你已绑定过另一个 第三方账号，请先解绑")
 	}
 	// Google 证明了该邮箱归属且与账号邮箱一致时，顺带标记账号邮箱已验证
 	_, _ = s.DB.Exec(ctx, `UPDATE users SET email_verified_at=COALESCE(email_verified_at, now()) WHERE id=$1 AND email=$2`, userID, id.Email)
@@ -644,7 +648,9 @@ func (s *Server) myIdentities(w http.ResponseWriter, r *http.Request) {
 	providers := map[string]bool{}
 	for n, p := range oauthProviders {
 		_, ok := p.config(ctx, s)
-		providers[n] = ok
+		if n == "google" || ok {
+			providers[n] = ok
+		}
 	}
 	var prov any = providers
 	if legacyAndroidProviders(r) {

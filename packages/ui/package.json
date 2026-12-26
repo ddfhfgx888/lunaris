@@ -19,6 +19,7 @@
     "react-dom": "^19"
   },
   "dependencies": {
+    "@doki-land/live2d-renderer": "0.1.0",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/newsreader": "^5.3.0",
     "katex": "^0.16.47",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@webgpu/types": "^0.1.74",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2"

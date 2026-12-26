@@ -569,6 +569,7 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
     }
 
     /** 朗读一段回复：向服务端合成 MP3，成功后交给播放器。 */
+
     fun speak(text: String, onAudio: (ByteArray) -> Unit) {
         viewModelScope.launch {
             runCatching { api.speech(text.trim().take(4000)) }

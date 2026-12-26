@@ -323,6 +323,9 @@ func (s *Server) sendCodeFor(w http.ResponseWriter, r *http.Request, email, purp
 // loginEmail：POST /auth/login/email {email, code}
 // 已有账号：须已验证邮箱且状态正常；账号不存在：按注册策略自动注册（无密码，邮箱已验证）。
 func (s *Server) loginEmail(w http.ResponseWriter, r *http.Request) {
+	if !s.riskGate(w, r, "login", "", "") {
+		return
+	}
 	var in struct {
 		Email string `json:"email"`
 		Code  string `json:"code"`

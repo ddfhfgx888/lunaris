@@ -28,7 +28,6 @@ export function LoginMethods({ data, reload }: { data: Identities | null; reload
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   if (!data) return null;
-  const google = data.identities.find(i => i.provider === 'google');
   const run = async (fn: () => Promise<void>) => { setBusy(true); setMsg(null); try { await fn(); } catch (e) { setMsg({ ok: false, text: errText(e) }); } finally { setBusy(false); } };
   const row = 'flex items-center gap-3 py-3 border-b border-[var(--lx-border)] text-[14px]';
   return (
@@ -37,7 +36,7 @@ export function LoginMethods({ data, reload }: { data: Identities | null; reload
       <div className={row}>
         <div className="flex-1 min-w-0">
           <div>{tr('邮箱 ')}<span className="text-[var(--lx-text-2)]">{data.email}</span></div>
-          <div className="text-[13px] text-[var(--lx-text-2)]">{data.emailVerified ? tr('已验证，可以用邮箱验证码登录、找回密码') : tr('未验证：验证后可用验证码登录，也能让同邮箱的 Google 账号直接登录')}</div>
+          <div className="text-[13px] text-[var(--lx-text-2)]">{data.emailVerified ? tr('已验证，可以用邮箱验证码登录、找回密码') : tr('未验证：验证后可用验证码登录，也能让同邮箱的第三方账号直接登录')}</div>
         </div>
         {data.emailVerified
           ? <span className="text-[13px] px-2 py-0.5 rounded-md border border-[var(--lx-border)] text-[var(--lx-text-2)]">{tr('已验证')}</span>
@@ -50,22 +49,24 @@ export function LoginMethods({ data, reload }: { data: Identities | null; reload
           <Button size="sm" variant="primary" type="submit" disabled={busy || code.length !== 6} className="h-9">{tr('确认')}</Button>
         </form>
       )}
-      {(data.providers.google || google) && (
-        <div className={row}>
+      {['google','github','wechat','qq'].map(provider => {
+        const identity = data.identities.find(i => i.provider === provider);
+        return (data.providers[provider] || identity) && (
+        <div className={row} key={provider}>
           <div className="flex-1 min-w-0">
-            <div>Google</div>
-            <div className="text-[13px] text-[var(--lx-text-2)] truncate">{google ? tr('已绑定 {0}', google.email) : tr('未绑定')}</div>
+            <div>{{google:'Google',github:'GitHub',wechat:tr('微信'),qq:'QQ'}[provider]}</div>
+            <div className="text-[13px] text-[var(--lx-text-2)] truncate">{identity ? tr('已绑定 {0}', identity.email) : tr('未绑定')}</div>
           </div>
-          {google
-            ? <Button size="sm" disabled={busy} onClick={async () => { if (await confirmDialog({ title: tr('解绑 Google 账号'), message: tr('解绑后将不能再用这个 Google 账号登录，确定解绑吗？'), confirmText: tr('解绑'), danger: true })) run(async () => { await api('/me/identities/google', 'DELETE'); setMsg({ ok: true, text: tr('已解绑 Google') }); reload(); }); }}>{tr('解绑')}</Button>
+          {identity
+            ? <Button size="sm" disabled={busy} onClick={async () => { if (await confirmDialog({ title: tr('解绑第三方账号'), message: tr('解绑后将不能再用这个第三方账号登录，确定解绑吗？'), confirmText: tr('解绑'), danger: true })) run(async () => { await api('/me/identities/' + provider, 'DELETE'); setMsg({ ok: true, text: tr('已解绑') }); reload(); }); }}>{tr('解绑')}</Button>
             : hostPlatform() === 'web' || nativeOAuthAvailable()
               ? <Button size="sm" disabled={busy} onClick={() => run(async () => {
-                  if (!nativeOAuthAvailable()) return startGoogleLink();
-                  await nativeGoogleLink(); setMsg({ ok: true, text: tr('已在浏览器中打开，完成授权后回到这里刷新即可') });
+                  if (!nativeOAuthAvailable()) return startGoogleLink(provider);
+                  await nativeGoogleLink(provider); setMsg({ ok: true, text: tr('已在浏览器中打开，完成授权后回到这里刷新即可') });
                 })}>{tr('绑定')}</Button>
               : <span className="text-[13px] text-[var(--lx-text-3,var(--lx-text-2))]">{tr('请在网页端绑定')}</span>}
         </div>
-      )}
+      )})}
       {!data.hasPassword && <p className="text-[13px] text-[var(--lx-text-2)] mt-3">{tr('你的账号还没有设置密码（目前通过验证码或 Google 登录）。可以在下方直接设置密码；解绑最后一种第三方登录前需要先设置密码。')}</p>}
       {msg && <div role={msg.ok ? 'status' : 'alert'} className={`text-sm mt-2 ${msg.ok ? 'text-[var(--lx-text-2)]' : 'text-[var(--lx-danger)]'}`}>{msg.text}</div>}
     </div>

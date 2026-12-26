@@ -152,7 +152,7 @@ func (s *Server) systemPrompt(ctx context.Context, uid string, projectID, assist
 		}
 	}
 	if memoryOn {
-		rows, err := s.DB.Query(ctx, `SELECT content FROM memories WHERE user_id=$1 AND (project_id IS NULL OR project_id=$2) ORDER BY created_at DESC LIMIT 50`, uid, projectID)
+		rows, err := s.DB.Query(ctx, `SELECT content FROM memories WHERE user_id=$1 AND (project_id IS NULL OR project_id=$2) ORDER BY COALESCE(edited_at,created_at) DESC LIMIT 50`, uid, projectID)
 		if err == nil {
 			var ms []string
 			for rows.Next() {

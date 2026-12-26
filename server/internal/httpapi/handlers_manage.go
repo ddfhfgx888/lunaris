@@ -19,6 +19,9 @@ import (
 // ---------- 审计 ----------
 
 func (s *Server) auditUser(r *http.Request, actor, action, tType, tID string, detail any) {
+	if tType == "user" {
+		s.accountNotice(r.Context(), tID, action)
+	}
 	d, _ := json.Marshal(detail)
 	if detail == nil {
 		d = []byte("{}")
@@ -214,6 +217,12 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 		s.cutUser(id, "账号已停用")
 	}
 	s.audit(r, "user.update", "user", id, in)
+	if in.Status != nil {
+		s.accountNotice(r.Context(), id, "status."+*in.Status)
+	}
+	if in.CreditsDelta != nil || in.AmountDelta != nil {
+		s.accountNotice(r.Context(), id, "balance.changed")
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

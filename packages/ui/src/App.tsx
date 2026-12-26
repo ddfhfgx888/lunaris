@@ -1,3 +1,4 @@
+import { OpsPanel } from './components/AdminProtection';
 import { initialScope, applyLangScope } from './i18n';
 import { tr } from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,6 +18,7 @@ import { Admin } from './components/Admin';
 import type { BrandConfig } from './components/AdminBrand';
 import { AuthView } from './components/AuthView';
 import { SupportDesk } from './components/SupportDesk';
+import { configureHelp } from './lib/help';
 import { SupportWidget, type SupportBoot } from './components/SupportWidget';
 import { SharedChatPage } from './components/SharedChatPage';
 import { ForcedPasswordView } from './components/PasswordUi';
@@ -156,14 +158,14 @@ function LunarisAppInner({ host }: LunarisAppProps) {
     try {
       const b = await api<Boot>('/bootstrap');
       setBilling(b.billing); setBoot(b); setOffline(false);
-      applyBrandMeta(b.brand);
+      applyBrandMeta(b.brand); configureHelp(b.brand?.helpUrl);
       // Google 登录 / 绑定回跳：#lx_oauth_code=… 换令牌；#lx_oauth_error=… 提示；#lx_oauth_linked=google 提示已绑定
       const oauth = takeOAuthResult();
       if (oauth.code) {
         try { setTokens(await exchangeOAuthCode(oauth.code)); } catch (e) { setAuthErr(e instanceof Error ? e.message : tr('登录失败')); }
       } else if (oauth.error) {
         if (hasTokens()) showToast(oauthErrorText(oauth.error), 'err'); else setAuthErr(oauthErrorText(oauth.error));
-      } else if (oauth.linked) showToast(tr('已绑定 Google 账号'));
+      } else if (oauth.linked) showToast(tr('已绑定第三方账号'));
       if (hasTokens()) {
         try {
           // 打开邀请链接的人先看清是哪个团队再决定；凭邀请注册的新账号已经加入，直接切过去
@@ -277,6 +279,12 @@ function LunarisAppInner({ host }: LunarisAppProps) {
     return <SetupWizard key={boot.needsDatabase ? 'db' : 'admin'} needsDatabase={!!boot.needsDatabase} onDone={() => { setLoading(true); load(); }} />;
   }
 
+  if (new URLSearchParams(location.search).get('support') === '1') {
+    return <main className="min-h-full overflow-auto py-5 text-center"><div className="mb-5"><h1 className="text-2xl">{brand}</h1>
+      {(!boot.support?.enabled || (!me && !boot.support.guestEnabled)) && <p>{tr('请登录后联系支持，或查看帮助中心的其他联系方式。')}</p>}
+      <a href="/help/">{tr('帮助')}</a> · <a href="/app/">{tr('打开应用')}</a></div>
+      <SupportWidget isLoggedIn={!!me} config={boot.support} brandName={brand} source="help" /></main>;
+  }
   if (!me) {
     return (
       <>
@@ -333,6 +341,7 @@ function LunarisAppInner({ host }: LunarisAppProps) {
       </PlanRefreshCtx.Provider></PlanCtx.Provider>
     );
   }
+  if (me.platformRole === 'ops' && view === 'admin') return <OpsPanel back={()=>setView('chat')}/>;
   if (isAdmin && view === 'admin' && !setup) {
     return (
       <Admin
@@ -358,7 +367,7 @@ function LunarisAppInner({ host }: LunarisAppProps) {
   }
   return (
     <PlanCtx.Provider value={planInfo}><PlanRefreshCtx.Provider value={refreshPlan}>
-      <ChatView key={activeOrg?.id} focusPref={me.preferences?.focus as any} personalizationPref={me.preferences?.personalization} displayName={me.displayName} onRefresh={load} brand={brand} logoUrl={logoUrl} email={me.email} balance={me.balanceAmount ?? me.balance} plan={me.plan} models={models} lockedModels={lockedModels} isAdmin={isAdmin}
+      <ChatView key={activeOrg?.id} focusPref={me.preferences?.focus as any} personalizationPref={me.preferences?.personalization} displayName={me.displayName} onRefresh={load} brand={brand} logoUrl={logoUrl} email={me.email} balance={me.balanceAmount ?? me.balance} plan={me.plan} models={models} lockedModels={lockedModels} ops={me.platformRole==='ops'} isAdmin={isAdmin}
         orgs={orgs} canCreateOrg={isAdmin || boot.orgCreation?.enabled !== false} searchEnabled={!!boot.searchConfigured} sandboxEnabled={!!boot.sandboxConfigured} codeEngines={boot.codeEngines} theme={theme} onTheme={setTheme}
         speechEnabled={!!boot.speechConfigured} transcribeEnabled={!!boot.transcribeConfigured} researchEnabled={!!boot.researchConfigured}
         allowAutoApproval={boot.allowAutoApproval !== false} toolApproval={boot.allowAutoApproval !== false && (me.preferences?.toolApproval === 'auto' || me.preferences?.toolApproval === 'turbo') ? me.preferences.toolApproval : 'ask'}

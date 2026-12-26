@@ -14,9 +14,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/lunaris-ai/lunaris/server/internal/i18n"
 	"github.com/jackc/pgx/v5"
 	"github.com/lunaris-ai/lunaris/server/internal/auth"
+	"github.com/lunaris-ai/lunaris/server/internal/i18n"
 )
 
 // ---------- 记忆 ----------
@@ -25,8 +25,8 @@ func (s *Server) listMemories(w http.ResponseWriter, r *http.Request) {
 	// ?source=import:chatgpt 只看某个来源导入的记忆；source=manual 表示没有来源标签的（对话中保存 / 手动添加）
 	src := r.URL.Query().Get("source")
 	rows, err := s.DB.Query(r.Context(),
-		`SELECT m.id, m.content, m.project_id, COALESCE(p.name,''), m.created_at, m.source, m.category, m.import_id::text FROM memories m LEFT JOIN projects p ON p.id=m.project_id
-		 WHERE m.user_id=$1 AND ($2='' OR ($2='manual' AND m.source IS NULL) OR m.source=$2) ORDER BY m.created_at DESC LIMIT 500`, claimsOf(r).UserID, src)
+		`SELECT m.id, m.content, m.project_id, COALESCE(p.name,''), m.created_at,m.edited_at, m.source, m.category, m.import_id::text FROM memories m LEFT JOIN projects p ON p.id=m.project_id
+		 WHERE m.user_id=$1 AND ($2='' OR ($2='manual' AND m.source IS NULL) OR m.source=$2) ORDER BY COALESCE(m.edited_at,m.created_at) DESC LIMIT 500`, claimsOf(r).UserID, src)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal", "服务器错误")
 		return
@@ -37,8 +37,9 @@ func (s *Server) listMemories(w http.ResponseWriter, r *http.Request) {
 		var id, content, pname string
 		var pid, source, category, importID *string
 		var at time.Time
-		if rows.Scan(&id, &content, &pid, &pname, &at, &source, &category, &importID) == nil {
-			out = append(out, map[string]any{"id": id, "content": content, "projectId": pid, "projectName": pname, "createdAt": at,
+		var edited *time.Time
+		if rows.Scan(&id, &content, &pid, &pname, &at, &edited, &source, &category, &importID) == nil {
+			out = append(out, map[string]any{"id": id, "content": content, "projectId": pid, "projectName": pname, "createdAt": at, "editedAt": edited,
 				"source": source, "category": category, "importId": importID})
 		}
 	}
@@ -51,7 +52,12 @@ func (s *Server) createMemory(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Content string `json:"content"`
 	}
-	if !decode(w, r, &in) || strings.TrimSpace(in.Content) == "" {
+	if !decode(w, r, &in) {
+		return
+	}
+	in.Content = strings.TrimSpace(in.Content)
+	if in.Content == "" || utf8.RuneCountInString(in.Content) > 500 {
+		writeErr(w, 400, "memory.invalid", "记忆内容需为 1 到 500 个字符")
 		return
 	}
 	var id string
@@ -66,10 +72,28 @@ func (s *Server) patchMemory(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Content string `json:"content"`
 	}
-	if !decode(w, r, &in) || strings.TrimSpace(in.Content) == "" {
+	if !decode(w, r, &in) {
 		return
 	}
-	_, _ = s.DB.Exec(r.Context(), `UPDATE memories SET content=$3 WHERE id=$1 AND user_id=$2`, chi.URLParam(r, "id"), claimsOf(r).UserID, trunc(in.Content, 500))
+	in.Content = strings.TrimSpace(in.Content)
+	if in.Content == "" || utf8.RuneCountInString(in.Content) > 500 {
+		writeErr(w, 400, "memory.invalid", "记忆内容需为 1 到 500 个字符")
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidRe.MatchString(id) {
+		writeErr(w, 404, "memory.not_found", "记忆不存在")
+		return
+	}
+	res, err := s.DB.Exec(r.Context(), `UPDATE memories SET content=$3,edited_at=now() WHERE id=$1 AND user_id=$2`, id, claimsOf(r).UserID, in.Content)
+	if err != nil {
+		writeErr(w, 500, "internal", "服务器错误")
+		return
+	}
+	if res.RowsAffected() == 0 {
+		writeErr(w, 404, "memory.not_found", "记忆不存在")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

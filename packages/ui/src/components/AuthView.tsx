@@ -1,8 +1,9 @@
+import { openHelp } from '../lib/help';
 import { LanguageSelect } from './LanguageSelect';
 import { tr } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, setTokens, type Tokens } from '../lib/api';
-import { googleLoginAvailable, nativeGoogleLogin, nativeOAuthAvailable, startGoogleLogin, takeResetHash, type AuthBoot } from '../lib/authExtras';
+import { nativeGoogleLogin, nativeOAuthAvailable, startGoogleLogin, takeResetHash, type AuthBoot } from '../lib/authExtras';
 import { Button } from './Button';
 import { clearInviteRef, readInviteRef } from '../lib/inviteRef';
 import { InviteCodeField } from './InviteFriends';
@@ -202,7 +203,7 @@ export function AuthView({ brand, logoUrl, tagline, registration, needsSetup, in
 
         {mode === 'register' && !needsSetup && <InviteCodeField value={inviteCode} onChange={setInviteCode} required={registration === 'invite_only' && !invite} />}
 
-        {siteKey && <Turnstile ref={tsRef} siteKey={siteKey} onToken={setTs} onError={setErr} />}
+        {siteKey && <Turnstile provider={auth?.turnstile?.provider} ref={tsRef} siteKey={siteKey} onToken={setTs} onError={setErr} />}
 
         {err && <div className="text-sm text-[var(--lx-danger)]" role="alert">{err}</div>}
         {note && <div className="text-sm text-[var(--lx-text-2)]" role="status">{note}</div>}
@@ -214,14 +215,14 @@ export function AuthView({ brand, logoUrl, tagline, registration, needsSetup, in
           </Button>
         )}
 
-        {mode !== 'forgot' && googleLoginAvailable(auth) && !needsSetup && (
+        {mode !== 'forgot' && Object.values(auth?.oauth ?? {}).some(p => p.enabled) && !needsSetup && (
           <>
             <div className="flex items-center gap-3 text-xs text-[var(--lx-text-3,var(--lx-text-2))]"><span className="h-px flex-1 bg-[var(--lx-border)]" />{tr('或')}<span className="h-px flex-1 bg-[var(--lx-border)]" /></div>
-            <Button type="button" className="h-11" disabled={busy} onClick={() => {
-              if (!nativeOAuthAvailable()) return startGoogleLogin();
+            {Object.entries(auth?.oauth ?? {}).map(([provider,p]) => p.enabled && <Button key={provider} type="button" className="h-11" disabled={busy} onClick={() => {
+              if (!nativeOAuthAvailable()) return startGoogleLogin(provider);
               setBusy(true); setErr(''); setNote('');
-              nativeGoogleLogin().then(t => { setTokens(t); onDone(); }).catch(x => setErr(errText(x))).finally(() => setBusy(false));
-            }}><GoogleIcon />{tr('使用 Google 登录')}</Button>
+              nativeGoogleLogin(provider).then(t => { setTokens(t); onDone(); }).catch(x => setErr(errText(x))).finally(() => setBusy(false));
+            }}>{provider === 'google' && <GoogleIcon />}{tr('使用 {0} 登录', ({google:'Google',github:'GitHub',qq:'QQ',wechat:tr('微信')} as Record<string,string>)[provider] ?? provider)}</Button>)}
           </>
         )}
 
@@ -237,6 +238,7 @@ export function AuthView({ brand, logoUrl, tagline, registration, needsSetup, in
           : <p className="text-xs text-center text-[var(--lx-text-3,var(--lx-text-2))]">{tr('忘记密码？请联系管理员重置')}</p>)}
       </form>
       <LanguageSelect className="mt-4 text-xs bg-transparent text-[var(--lx-text-2)] rounded-md px-1 py-0.5" />
+      <div className="flex gap-4 text-xs justify-center text-[var(--lx-text-2)]">{[['/terms/',tr('用户协议')],['/privacy/',tr('隐私政策')],['/help/',tr('帮助')]].map(([path,title])=><button type="button" key={path} onClick={()=>openHelp(path)}>{title}</button>)}</div>
       {footer}
       </div>
     </div>

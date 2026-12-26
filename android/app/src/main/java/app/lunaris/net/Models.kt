@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonElement
 // 与 server/internal/httpapi 的 JSON 字段一一对应；未知字段一律忽略（见 ApiClient 的 Json 配置）。
 
 @Serializable
-data class Brand(val name: String = "Lunaris", val accent: String? = null, val siteUrl: String? = null)
+data class Brand(val name: String = "Lunaris", val accent: String? = null, val siteUrl: String? = null, val helpUrl: String? = null)
 
 @Serializable
 data class Bootstrap(
@@ -35,7 +35,7 @@ data class Bootstrap(
 data class OrgCreationInfo(val enabled: Boolean = true, val maxPerUser: Int = 5)
 
 @Serializable
-data class OAuthInfo(val google: OAuthProvider = OAuthProvider())
+data class OAuthInfo(val google: OAuthProvider = OAuthProvider(), val github: OAuthProvider = OAuthProvider(), val wechat: OAuthProvider = OAuthProvider(), val qq: OAuthProvider = OAuthProvider())
 
 @Serializable
 data class OAuthProvider(val enabled: Boolean = false)

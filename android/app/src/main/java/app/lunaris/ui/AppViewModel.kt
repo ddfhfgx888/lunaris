@@ -240,7 +240,7 @@ class AppViewModel(private val api: LunarisApi, private val client: ApiClient, p
         try { api.resetPassword(email.trim(), code.trim(), newPassword); onResult(null) } catch (e: Exception) { onResult(e.userMessage()) }
     }
 
-    /** 系统浏览器完成 Google 授权后，通过 lunaris://oauth/callback?code=… 回到 App，用 PKCE verifier 换令牌。 */
+    /** 系统浏览器完成第三方授权后，通过 lunaris://oauth/callback?code=… 回到 App，用 PKCE verifier 换令牌。 */
     fun googleCallback(code: String?, error: String?) {
         val verifier = pendingVerifier
         pendingVerifier = null
@@ -249,25 +249,25 @@ class AppViewModel(private val api: LunarisApi, private val client: ApiClient, p
         auth { api.oauthExchange(code, verifier) }
     }
 
-    fun googleStartUrl(): String {
+    fun googleStartUrl(provider: String = "google"): String {
         val bytes = ByteArray(48).also { java.security.SecureRandom().nextBytes(it) }
         val flags = android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
         val verifier = android.util.Base64.encodeToString(bytes, flags)
         val challenge = android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()), flags)
         pendingVerifier = verifier
         val ret = java.net.URLEncoder.encode("lunaris://oauth/callback", "UTF-8")
-        return client.url("/auth/oauth/google/start") + "?platform=android&return=$ret&client_challenge=$challenge"
+        return client.url("/auth/oauth/$provider/start") + "?platform=android&return=$ret&client_challenge=$challenge"
     }
 
     val turnstileWidgetUrl: String get() = client.url("/auth/turnstile/widget")
 
     private fun oauthError(code: String) = when (code) {
-        "auth.oauth_cancelled" -> tr("已取消 Google 登录")
-        "auth.oauth_email_unverified" -> tr("这个 Google 账号的邮箱未验证")
+        "auth.oauth_cancelled" -> tr("已取消第三方登录")
+        "auth.oauth_email_unverified" -> tr("这个第三方账号的邮箱未验证")
         "auth.oauth_domain_not_allowed" -> tr("这个邮箱域名不允许登录")
-        "auth.oauth_link_required" -> tr("该邮箱已有账号：请先用密码登录，再到设置里绑定 Google")
-        "auth.identity_taken" -> tr("这个 Google 账号已绑定到别的用户")
-        else -> tr("Google 登录失败（{0}）", code)
+        "auth.oauth_link_required" -> tr("请先登录并在网页设置中绑定该第三方账号")
+        "auth.identity_taken" -> tr("这个第三方账号已绑定到别的用户")
+        else -> tr("第三方登录失败（{0}）", code)
     }
 
     private fun auth(block: suspend () -> app.lunaris.net.TokenPair) = viewModelScope.launch {

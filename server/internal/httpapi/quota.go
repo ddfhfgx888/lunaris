@@ -169,6 +169,8 @@ type windowStat struct {
 	Window     time.Duration
 	LimitMicro int64
 	UsedMicro  int64
+	BonusMicro int64
+	BonusUntil *time.Time
 	ResetAt    *time.Time // 窗口内最早一笔用量滚出的时间；窗口内没有用量为 nil
 }
 
@@ -180,7 +182,7 @@ func (w windowStat) json(cur string) map[string]any {
 		remaining = amtOf(max(0, w.LimitMicro-w.UsedMicro))
 		pct = min(1, float64(w.UsedMicro)/float64(w.LimitMicro))
 	}
-	return map[string]any{"window": w.Name, "windowHours": int(w.Window.Hours()), "limitAmount": amtOf(w.LimitMicro), "usedAmount": amtOf(w.UsedMicro),
+	return map[string]any{"window": w.Name, "bonusAmount": amtOf(w.BonusMicro), "bonusUntil": w.BonusUntil, "windowHours": int(w.Window.Hours()), "limitAmount": amtOf(w.LimitMicro), "usedAmount": amtOf(w.UsedMicro),
 		"remainingAmount": remaining, "percent": pct, "unlimited": w.LimitMicro == 0, "exceeded": w.exceeded(), "resetAt": w.ResetAt, "currency": cur}
 }
 
@@ -221,13 +223,40 @@ func (s *Server) quotaOf(ctx context.Context, uid string, g effPlan) quotaState 
 	if g.Team != nil {
 		return s.teamQuotaOf(ctx, uid, g)
 	}
-	floor := s.limitsResetAt(ctx, uid)
+	var floor *time.Time
+	var boost quotaIncrease
+	_ = s.DB.QueryRow(ctx, `SELECT limits_reset_at, boost_5h, boost_7d, boost_until FROM users WHERE id=$1`, uid).Scan(&floor, &boost.five, &boost.seven, &boost.until)
 	var l5, l7 int64
 	if g.planRow != nil {
 		l5, l7 = g.Limit5hMicro, g.Limit7dMicro
 	}
-	return quotaState{Limited: g.planLimited(),
+	q := quotaState{Limited: g.planLimited(),
 		W5: s.windowStat(ctx, uid, "5h", window5h, l5, floor), W7: s.windowStat(ctx, uid, "7d", window7d, l7, floor)}
+	q.applyIncrease(boost)
+	return q
+}
+
+type quotaIncrease struct {
+	five, seven int
+	until       *time.Time
+}
+
+func (q *quotaState) applyIncrease(b quotaIncrease) {
+	if b.until != nil && b.until.After(time.Now()) {
+		q.W5.applyBonus(b.five, b.until)
+		q.W7.applyBonus(b.seven, b.until)
+	}
+}
+
+// Preserve zero (unlimited) and round fractional micro-units down.
+func (w *windowStat) applyBonus(percent int, until *time.Time) {
+	if percent <= 0 || w.LimitMicro <= 0 || w.LimitMicro > (1<<63-1)/6 {
+		return
+	}
+	p := int64(percent)
+	w.BonusMicro = w.LimitMicro/100*p + w.LimitMicro%100*p/100
+	w.LimitMicro += w.BonusMicro
+	w.BonusUntil = until
 }
 
 // extraUsageEnabled：用户偏好 allowExtraUsage（默认关）。

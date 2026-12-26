@@ -28,6 +28,12 @@ func (z *countingZeros) Read(p []byte) (int, error) {
 // 未登录的访客接口：超大请求体读到上限就拒绝，不会整个读进内存。
 func TestGuestOversizedBodyRejected(t *testing.T) {
 	e, _, _ := m5Setup(t)
+	// Isolate request-size handling from the configurable AI handoff threshold.
+	cfg := e.s.supportCfg(t.Context())
+	cfg.AIRepliesBeforeHuman = 0
+	if err := e.s.saveSetting(t.Context(), "support", cfg); err != nil {
+		t.Fatal(err)
+	}
 	_, b := e.call("POST", api5+"/support/guest/tickets", "", map[string]any{"message": "hello"})
 	v := jsonOf[struct {
 		Ticket     struct{ ID string }

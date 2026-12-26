@@ -1,3 +1,4 @@
+import { AdminProtection } from './AdminProtection';
 // 管理后台 → 设置：注册与登录 / 邮件 / 对话与安全 / 计费口径。
 // 规则：单独的开关点了立即生效；带输入框的表单要点“保存”。
 import { tr } from '../i18n';
@@ -50,12 +51,13 @@ const TOGGLES = [
 ] as const;
 
 export function SettingsAdmin() {
-  const [tab, setTab] = useSubPage(['signup', 'email', 'chat', 'billing'] as const);
+  const [tab, setTab] = useSubPage(['signup', 'email', 'chat', 'billing','protection'] as const);
   const state = useData<Cfg>('/platform/settings');
   const toggle = async (key: string, field: string, v: boolean) => { if (await runAction(() => api(`/platform/settings/${key}`, 'PUT', { [field]: v }), tr('已保存'))) state.reload(); };
   return (
     <>
-      <Tabs label={tr('设置分类')} value={tab} onChange={setTab} items={[{ id: 'signup', label: tr('注册与登录') }, { id: 'email', label: tr('邮件') }, { id: 'chat', label: tr('对话与安全') }, { id: 'billing', label: tr('计费') }]} />
+      <Tabs label={tr('设置分类')} value={tab} onChange={setTab} items={[{id:'protection', label:tr('风控与权限')},{ id: 'signup', label: tr('注册与登录') }, { id: 'email', label: tr('邮件') }, { id: 'chat', label: tr('对话与安全') }, { id: 'billing', label: tr('计费') }]} />
+      {tab === 'protection' && <AdminProtection/>}
       {tab === 'signup' && <>
         <Section title={tr('注册方式')}><Loaded state={state} lines={3}>{d => <Registration value={d.registration ?? 'closed'} onSaved={state.reload} />}</Loaded></Section>
         <AuthSettingsCards which="signin" />

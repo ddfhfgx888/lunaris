@@ -11,7 +11,8 @@ import { modeFor } from './agent/policy.ts';
 import { installRuntime, runtimeStatus } from './agent/runtimes.ts';
 import { syncSkills } from './skills.ts';
 import { readLocalImportFolder, readLocalImportSource, scanLocalImportSources, type LocalImportSource } from './importer.ts';
-import { BUILTIN, setOpenExternal } from './agent/tools.ts';
+import { closeReader, readPublicPage } from './reader.ts';
+import { BUILTIN, setOpenExternal, setPageReader } from './agent/tools.ts';
 import type { ConfirmAnswer, ConfirmRequest, ToolCall, ToolSpec } from './agent/types.ts';
 import { Api, type FetchSink } from './api.ts';
 import { runAutomation } from './automation.ts';
@@ -102,7 +103,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   if (!process.env.LUNARIS_HIDDEN) win.once('ready-to-show', () => win?.show()); // 自动化测试时不弹窗口
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { closeReader(); win = null; });
   // 任何外链都交给系统浏览器，应用内不导航
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => {
@@ -468,7 +469,7 @@ function registerIpc() {
   ipc.on('prefs:remove', (_e, key: string) => { delete settings.prefs[String(key)]; saveSoon(); });
 
   ipc.handle('auth:clear', () => api.clear());
-  ipc.handle('oauth:google', () => nativeGoogleLogin({ origin: serverOrigin() || DEFAULT_SETTINGS.serverUrl, openExternal: url => shell.openExternal(url) }));
+  ipc.handle('oauth:google', (_, provider: string) => nativeGoogleLogin({ provider: ['github','wechat','qq'].includes(provider) ? provider : 'google', origin: serverOrigin() || DEFAULT_SETTINGS.serverUrl, openExternal: url => shell.openExternal(url) }));
 
   ipc.handle('shell:open-external', async (_e, url: string) => {
     if (/^(https?:|mailto:)/i.test(url)) await shell.openExternal(url);
@@ -660,6 +661,7 @@ app.whenReady().then(() => {
   agentCfg.policy.remote ??= defaultRemote(); // 旧的配置文件没有远程设置：默认关
   if (process.env.LUNARIS_THEME === 'dark' || process.env.LUNARIS_THEME === 'light') nativeTheme.themeSource = process.env.LUNARIS_THEME;
   setRuntimeDir(path.join(app.getPath('userData'), 'runtimes'));
+  setPageReader(readPublicPage);
   setOpenExternal(url => shell.openExternal(url));
   Api.client = `${isMac ? 'Lunaris-macOS' : 'Lunaris-Windows'}/${app.getVersion()}`;
   api = new Api(() => settings.serverUrl, {

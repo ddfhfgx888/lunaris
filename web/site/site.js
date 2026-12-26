@@ -83,7 +83,23 @@
 
   // ---------- 品牌 ----------
 
+  $('[data-help-search]')?.addEventListener('input',e=>{
+    const query=e.target.value.trim().toLowerCase();
+    let found=false;
+    for(const item of $$('.guide details')) {
+      item.hidden=!item.textContent.toLowerCase().includes(query);
+      if(!item.hidden) found=true;
+    }
+    $('[data-no-help]').hidden=found;
+  });
   get('/branding').then(b => {
+    const policy=$('[data-policy]');
+    if(policy){
+      const template=root.dataset.page==='terms'
+        ? b.termsText || t('本服务由 {operator} 提供，适用地区为 {jurisdiction}。请保管好账户凭证，仅上传有权使用的内容。请核实模型输出后再使用。付费前请核对结算页的价格、额度和服务期限。\n\n如需申诉、退款或注销账户，请联系 {contact}。', 'The operator is {operator}. Applicable jurisdiction: {jurisdiction}. Protect your credentials and upload only content you have permission to use. Verify model responses before relying on them. Check the price, limits and service term before payment. For appeals, refunds or account closure, contact {contact}.')
+        : b.privacyText || t('{operator} 处理账户信息用于登录和安全验证，处理对话、附件及语音用于响应你的请求，处理订单和用量用于结算。\n\n第三方服务与用途\n{processors}\n\n保留与删除\n{retention}\n\n如需访问、更正或删除个人信息，请联系 {contact}。', '{operator} processes account information for sign-in and verification, messages, files and audio to respond to requests, and orders and usage for billing.\n\nThird parties and purposes\n{processors}\n\nRetention and deletion\n{retention}\n\nContact {contact} to request access, correction or deletion.');
+      policy.textContent=template.replace(/\{(operator|jurisdiction|contact|processors|retention)\}/g,(_,k)=>b[k]||t('〔运营方尚未填写〕','[Not provided by the operator]'));
+    }
     const name = (b.name || '').trim();
     if (name) for (const el of $$('[data-brand]')) el.textContent = name;
     if (b.tagline) for (const el of $$('[data-tagline]')) el.textContent = b.tagline;
@@ -96,6 +112,7 @@
     if (safe(b.faviconUrl)) { const f = $('[data-favicon]'); f.removeAttribute('type'); f.href = b.faviconUrl; }
     for (const el of $$('[data-link]')) { const u = safe(b[el.dataset.link]); if (u) { el.href = u; el.hidden = false; } }
     if (b.copyright) $('[data-copyright]').textContent = b.copyright;
+    if (b.policeFiling) $('[data-police]').append(h('a',{href:'https://beian.mps.gov.cn/#/query/webSearch?code='+encodeURIComponent(b.policeFiling.replace(/\D/g,'')),rel:'noopener'},b.policeFiling));
     if (b.icp) $('[data-icp]').append(h('a', { href: 'https://beian.miit.gov.cn/', rel: 'noopener' }, b.icp));
   }).catch(() => { /* 保留页面里已有的品牌名 */ });
 
@@ -275,6 +292,7 @@
         const meta = [kind, c.version && t(`版本 ${c.version}`, `Version ${c.version}`), size(c.size)].filter(Boolean).join(t('，', ', '));
         return h('div', { class: 'dl-row' },
           h('div', {}, h('h2', {}, name, c.platform === mine && h('span', { class: 'badge' }, t('当前系统', 'Your system'))), h('p', {}, files.length ? meta : t('本站还没有提供安装包，可以先用网页版。', 'No installer on this site yet. The web version works in the meantime.')),
+            c.platform === 'android' && c.notes && h('p', {}, c.notes),
             files.some(f => f.sha256) && h('details', {}, h('summary', {}, 'SHA-256'), files.filter(f => f.sha256).map(f => h('p', {}, h('code', {}, (files.length > 1 ? f.arch + '  ' : '') + f.sha256))))),
           h('div', { class: 'row' }, files.map(f => safe(f.url) && h('a', { class: 'btn' + (c.platform === mine ? '' : ' quiet'), href: f.url }, t('下载', 'Download') + (files.length > 1 ? ` ${f.arch === 'arm64' ? 'Apple Silicon' : 'Intel'}` : ''), h('span', { class: 'sr' }, ' ' + name)))));
       }));

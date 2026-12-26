@@ -29,7 +29,7 @@ import { confirmDialog } from '../lib/dialogs';
 import { isReducedMotion } from '../lib/overlay';
 
 const failMsg = (e: unknown) => (e instanceof ApiError ? e.message : tr('操作失败'));
-export const pick = 'h-9 min-w-[132px] pl-3 pr-3 rounded-lg border border-[var(--lx-border-strong)] bg-[var(--lx-surface)] text-[14px] outline-none cursor-pointer';
+export const pick = 'h-9 min-w-[100px] max-w-[min(40vw,230px)] pl-2 pr-1 rounded-full text-right border-0 bg-transparent hover:bg-[var(--lx-hover)] focus-visible:ring-2 focus-visible:ring-[var(--lx-accent)] text-[14px] outline-none cursor-pointer';
 const Input = (p: React.InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cx(fieldCls, p.className)} style={{ ...fieldStyle, height: 38 }} />;
 
 export const H = ({ children }: { children: React.ReactNode }) => <h3 className="text-[16px] font-semibold mt-7 mb-1 first:mt-0">{children}</h3>;
@@ -40,10 +40,10 @@ export const SettingRow = ({ label, hint, children }: { label: string; hint?: st
   </div>
 );
 const Seg = <T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: [T, string][]; label: string }) => (
-  <div className="inline-flex p-0.5 rounded-lg bg-[var(--lx-hover)]" role="radiogroup" aria-label={label}>
+  <div className="inline-flex p-0.5 rounded-full bg-[var(--lx-hover)]" role="radiogroup" aria-label={label}>
     {options.map(([v, text]) => (
       <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-        className={cx('px-3 h-8 text-[14px] rounded-md', value === v ? 'bg-[var(--lx-surface)] shadow-sm' : 'text-[var(--lx-text-2)]')}>{text}</button>
+        className={cx('px-3 h-8 text-[14px] rounded-full', value === v ? 'bg-[var(--lx-surface)] shadow-sm' : 'text-[var(--lx-text-2)]')}>{text}</button>
     ))}
   </div>
 );
@@ -54,11 +54,29 @@ async function savePrefs(patch: Record<string, unknown>) { await api('/me/prefer
 
 // ---------- 常规 ----------
 
+export function VoicePanel(){
+  const [lang, setLang] = useState(() => prefs.get('dictationLang', 'auto'));
+  const [voice, setVoice] = useState(() => prefs.get('voice', 'alloy'));
+  const [failed,setFailed]=useState(false);
+  return <>
+    {failed&&<p role="alert" className="text-sm text-red-500">{tr('设置仅保存在本机，账号同步失败。')}</p>}
+      <H>{tr('语音')}</H>
+      <SettingRow label={tr('听写语言')} hint={tr('语音输入时优先识别的语言。')}>
+        <select className={pick} aria-label={tr('听写语言')} value={lang} onChange={e => { setLang(e.target.value); prefs.set('dictationLang', e.target.value); savePrefs({ dictationLang: e.target.value === 'auto' ? '' : e.target.value }).then(()=>setFailed(false)).catch(()=>setFailed(true)); }}>
+          <option value="auto">{tr('自动')}</option><option value="zh">{tr('中文')}</option><option value="en">English</option><option value="ja">{tr('日本語')}</option>
+        </select>
+      </SettingRow>
+      <SettingRow label={tr('朗读音色')} hint={tr('用于消息下方的“朗读”，需管理员配置语音合成模型。')}>
+        <select className={pick} aria-label={tr('朗读音色')} value={voice} onChange={e => { setVoice(e.target.value); prefs.set('voice', e.target.value); savePrefs({ voice: e.target.value }).then(()=>setFailed(false)).catch(()=>setFailed(true)); }}>
+          {['alloy', 'echo', 'fable', 'nova', 'onyx', 'shimmer'].map(v => <option key={v} value={v}>{v}</option>)}
+        </select>
+      </SettingRow>
+  </>
+}
+
 export function General({ theme, onTheme, allowAuto, approval, onApproval, searchMode = 'auto', onSearchMode }: { theme: Theme; onTheme: (t: Theme) => void; allowAuto: boolean; approval: 'ask' | 'auto' | 'turbo'; onApproval: (a: 'ask' | 'auto' | 'turbo') => void; searchMode?: SearchMode; onSearchMode?: (m: SearchMode) => void }) {
   const [, force] = useState(0);
   const ap = (k: Parameters<typeof getAppearance>[0]) => ({ value: getAppearance(k), onChange: (e: React.ChangeEvent<HTMLSelectElement>) => { setAppearance(k, e.target.value); force(n => n + 1); } });
-  const [lang, setLang] = useState(() => prefs.get('dictationLang', 'auto'));
-  const [voice, setVoice] = useState(() => prefs.get('voice', 'alloy'));
   // 对话中自动生图：服务端偏好 autoImageGen，默认开
   const [smooth, setSmooth] = useState(() => streamSmoothEnabled());
   const [autoImg, setAutoImg] = useState(true);
@@ -78,17 +96,6 @@ export function General({ theme, onTheme, allowAuto, approval, onApproval, searc
       <SettingRow label={tr('动效')} hint={tr('选“减少”会关闭渐显和过渡动画。')}><select className={pick} aria-label={tr('动效')} {...ap('motion')}><option value="auto">{tr('跟随系统')}</option><option value="reduce">{tr('减少')}</option></select></SettingRow>
       <SettingRow label={tr('流式输出平滑')} hint={tr('回复生成时文字匀速、逐字地出现，而不是随网络一段一段跳出来。关闭后按收到的内容直接显示；选了“减少动效”时自动关闭。')}>
         <Switch label={tr('流式输出平滑')} checked={smooth} onChange={v => { setSmooth(v); setStreamSmooth(v); }} />
-      </SettingRow>
-      <H>{tr('语音')}</H>
-      <SettingRow label={tr('听写语言')} hint={tr('语音输入时优先识别的语言。')}>
-        <select className={pick} aria-label={tr('听写语言')} value={lang} onChange={e => { setLang(e.target.value); prefs.set('dictationLang', e.target.value); savePrefs({ dictationLang: e.target.value === 'auto' ? '' : e.target.value }).catch(() => {}); }}>
-          <option value="auto">{tr('自动')}</option><option value="zh">{tr('中文')}</option><option value="en">English</option><option value="ja">{tr('日本語')}</option>
-        </select>
-      </SettingRow>
-      <SettingRow label={tr('朗读音色')} hint={tr('用于消息下方的“朗读”，需管理员配置语音合成模型。')}>
-        <select className={pick} aria-label={tr('朗读音色')} value={voice} onChange={e => { setVoice(e.target.value); prefs.set('voice', e.target.value); savePrefs({ voice: e.target.value }).catch(() => {}); }}>
-          {['alloy', 'echo', 'fable', 'nova', 'onyx', 'shimmer'].map(v => <option key={v} value={v}>{v}</option>)}
-        </select>
       </SettingRow>
       <H>{tr('新对话默认值')}</H>
       <p className="text-[13px] text-[var(--lx-text-2)] mb-1">{tr('这里只决定新对话开始时的状态。具体某个对话里要开关联网搜索、云端沙箱、研究、记忆、人格或生图，用输入框左下角的“+”菜单，只影响当前对话。')}</p>
@@ -321,12 +328,37 @@ function TeamBillingCard() {
   );
 }
 
+function RecurringPanel(){
+  const {data:r}=useApi<{enabled:boolean;portal:boolean;status:string;cancelAtEnd:boolean;paidUntil?:string;offers:{name:string;price:string}[]}>('/billing/recurring');
+  const {plan}=usePlan();
+  const [busy,set]=useState(false);
+  const [err,error]=useState(false);
+  if(!r?.enabled)return null;
+  async function open(price?:string){
+    set(true);error(false);
+    try{const result=await api<{url:string}>('/billing/recurring','POST',{portal:!price,price});
+      getHost().openExternal(result.url);
+    }catch{error(true)}finally{set(false)}
+  }
+  return <div className="py-4 border-b border-[var(--lx-border)]">
+    <h3 className="font-medium">{tr('自动续订')}</h3>
+    <p className="my-2 text-sm text-[var(--lx-text-2)]">{r.portal?(r.cancelAtEnd?tr('已安排到期停止续订'):r.status==='active'?tr('已开启自动续订'):r.status==='canceled'?tr('已取消自动续订'):tr('请前往账单门户核对付款状态')):plan?.endsAt?tr('当前套餐到期后可开通自动续订。'):tr('在 Stripe 确认价格、周期和付款方式后才会订阅。')}</p>
+    <div className="flex gap-2 flex-wrap">
+    {r.portal&&<Button disabled={busy} onClick={()=>open()}>{tr('付款方式与取消续订')}</Button>}
+    {!plan?.endsAt&&['','expired','pending','incomplete_expired','canceled'].includes(r.status)&&r.offers.map(o=><Button key={o.price} disabled={busy} variant="primary" onClick={()=>open(o.price)}>{tr('订阅 {0}',o.name)}</Button>)}
+    </div>
+    {err&&<p role="alert" className="text-sm text-[var(--lx-danger)]">{tr('无法打开付款页面，请刷新并检查是否有未完成的订阅。')}</p>}
+  </div>;
+}
+
 function PersonalBilling({ onChanged, focus }: { onChanged: () => void; focus?: 'buy' | 'redeem' }) {
   const [hist, setHist] = useState<{ ledger: Ledger[]; redemptions: Redemption[] } | null>(null);
   const [code, setCode] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [gifts,setGifts]=useState<{kind:string;amount:number;code:string;expires:string}[]>([]);
   const redeemInput = useRef<HTMLInputElement>(null);
   const load = useCallback(() => {
+    api<{gifts:typeof gifts}>('/me/gifts').then(x=>setGifts(x.gifts)).catch(()=>setGifts([]));
     api<{ ledger: Ledger[]; redemptions: Redemption[] }>('/billing/history?limit=50').then(setHist).catch(() => setHist({ ledger: [], redemptions: [] }));
   }, []);
   useEffect(load, [load]);
@@ -355,12 +387,14 @@ function PersonalBilling({ onChanged, focus }: { onChanged: () => void; focus?: 
     <div>
       <section id="lx-buy" className="scroll-mt-4" aria-label={tr('套餐与购买')}>
         <H>{tr('套餐对比与购买')}</H>
+        <RecurringPanel/>
         <PlanCompare />
         <PurchaseSection onPaid={() => { load(); onChanged(); }} onRedeem={goRedeem} />
       </section>
       <section id="lx-redeem" className="scroll-mt-4" aria-label={tr('兑换码')}>
         <H>{tr('兑换码')}</H>
         <p className="text-[13px] text-[var(--lx-text-2)]">{tr('支持三类：套餐激活码（开通某档套餐）、额外用量积分码（给额外用量积分充值）、重置卡（立即重置 5 小时与 7 天配额窗口，不重置图片额度）。')}</p>
+        {gifts.map(g=><button key={g.code} className="block text-sm py-2 hover:underline" type="button" onClick={()=>{setCode(g.code);goRedeem()}}>{g.kind==='credits'?tr('充值卡')+' · '+money(g.amount):tr('额度重置卡')} · {tr('{0} 到期',new Date(g.expires).toLocaleDateString(locale))} · {tr('填入兑换码')}</button>)}
         <form onSubmit={redeem} className="flex gap-2 mt-2">
           <input ref={redeemInput} placeholder={tr('输入兑换码')} aria-label={tr('兑换码')} value={code} onChange={e => setCode(e.target.value)} required className={fieldCls} style={{ ...fieldStyle, height: 38 }} />
           <Button variant="primary" type="submit" className="shrink-0">{tr('兑换')}</Button>

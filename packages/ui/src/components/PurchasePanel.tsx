@@ -11,7 +11,7 @@ import { Modal, cx } from './ui';
 
 type StoreItem = {
   id: string; kind: 'plan_subscription' | 'credits_pack' | 'reset_card'; name: string; description: string; effect: string; price: string; priceCents: number;
-  pay: string; payCents: number; firstOrder: boolean; listPriceCents: number | null; limitReached: boolean; soldOut: boolean; perUserLimit: number;
+  pay: string; payCents: number; saleEnds?:string; personalDiscount?:boolean; firstOrder: boolean; listPriceCents: number | null; limitReached: boolean; soldOut: boolean; perUserLimit: number;
   planName?: string; planDays?: number; faceAmount?: number; bonusAmount?: number;
 };
 type Store = { available: boolean; methods: string[]; items: StoreItem[]; notice: string; orderExpireMinutes: number };
@@ -117,8 +117,8 @@ export function PurchaseSection({ onPaid, onRedeem }: { onPaid: () => void; onRe
                     </div>
                     <div className="text-right shrink-0">
                       <div className="lx-serif text-xl">¥{it.pay}</div>
-                      {it.firstOrder && <div className="text-[11px] text-[var(--lx-accent)]">{tr('首单价')}</div>}
-                      {(it.firstOrder || it.listPriceCents != null) && <div className="text-[11px] text-[var(--lx-text-3)] line-through">¥{it.firstOrder ? it.price : ((it.listPriceCents ?? 0) / 100).toFixed(2)}</div>}
+                      {it.saleEnds?<div className="text-xs text-[var(--lx-accent)]">{tr('限时特价至 {0}',new Date(it.saleEnds).toLocaleString())}</div>:(it.personalDiscount||it.firstOrder) && <div className="text-[11px] text-[var(--lx-accent)]">{it.personalDiscount?tr('专属优惠'):tr('首单价')}</div>}
+                      {(it.saleEnds || it.personalDiscount || it.firstOrder || it.listPriceCents != null) && <div className="text-[11px] text-[var(--lx-text-3)] line-through">¥{it.saleEnds||it.personalDiscount||it.firstOrder ? it.price : ((it.listPriceCents ?? 0) / 100).toFixed(2)}</div>}
                     </div>
                   </div>
                   {off ? <div className="text-[12px] text-[var(--lx-text-2)]">{it.soldOut ? tr('已售罄') : tr('已达到每人限购（{0} 次）', it.perUserLimit)}</div> : (

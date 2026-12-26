@@ -9,13 +9,13 @@ import { cx, IconButton } from './ui';
 
 export type BrandConfig = {
   name: string; shortName?: string; tagline?: string; titleTemplate?: string; accent?: string; logoUrl?: string; logoDarkUrl?: string; faviconUrl?: string; appleTouchIconUrl?: string; siteUrl?: string;
-  announcement?: string; copyright?: string; icp?: string; supportUrl?: string; docsUrl?: string; communityUrl?: string; hidePoweredBy?: boolean;
+  announcement?: string; copyright?: string; icp?: string; policeFiling?:string; operator?: string; jurisdiction?: string; contact?: string; processors?: string; retention?: string; termsText?: string; privacyText?: string; helpUrl?: string; supportUrl?: string; docsUrl?: string; communityUrl?: string; hidePoweredBy?: boolean;
 };
 type Full = Required<BrandConfig>;
 
 const DEFAULT_NAME = 'Lunaris', DEFAULT_ACCENT = '#D97757';
 const SWATCHES: [string, string][] = [['#D97757', tr('陶土')], ['#C95E38', tr('砖红')], ['#2F6F5E', tr('墨绿')], ['#2563EB', tr('蓝')], ['#1C1917', tr('黑')], ['#7C3AED', tr('紫')]];
-const TEXT_KEYS = ['shortName', 'tagline', 'titleTemplate', 'accent', 'logoUrl', 'logoDarkUrl', 'faviconUrl', 'appleTouchIconUrl', 'siteUrl', 'announcement', 'copyright', 'icp', 'supportUrl', 'docsUrl', 'communityUrl'] as const;
+const TEXT_KEYS = ['shortName', 'tagline', 'titleTemplate', 'accent', 'logoUrl', 'logoDarkUrl', 'faviconUrl', 'appleTouchIconUrl', 'siteUrl', 'announcement', 'copyright', 'icp', 'policeFiling', 'operator', 'jurisdiction', 'contact', 'processors', 'retention', 'termsText', 'privacyText', 'helpUrl', 'supportUrl', 'docsUrl', 'communityUrl'] as const;
 const isHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v.trim());
 const fullOf = (b?: BrandConfig | null): Full => ({ ...(Object.fromEntries(TEXT_KEYS.map(k => [k, b?.[k] ?? ''])) as Omit<Full, 'name' | 'hidePoweredBy'>), name: b?.name ?? DEFAULT_NAME, hidePoweredBy: !!b?.hidePoweredBy });
 
@@ -107,6 +107,15 @@ export function AdminBrand({ onBrandUpdated }: { onBrandUpdated?: (b: BrandConfi
               <FieldGrid>
                 <Field label={tr('版权文字')} help={tr('不填就自动写年份和站点名称。')} optional><TextInput {...text('copyright')} /></Field>
                 <Field label={tr('备案号')} help={tr('显示在官网页脚。')} optional><TextInput {...text('icp')} /></Field>
+                <Field label={tr('公安联网备案号')} optional><TextInput {...text('policeFiling')} /></Field>
+                <Field label={tr('运营主体')} optional><TextInput {...text('operator')} /></Field>
+                <Field label={tr('适用地区')} optional><TextInput {...text('jurisdiction')} /></Field>
+                <Field label={tr('联系邮箱')} optional><TextInput {...text('contact')} /></Field>
+                <Field label={tr('第三方服务与用途')} optional><TextInput {...text('processors')} /></Field>
+                <Field label={tr('数据保留与删除规则')} optional><TextInput {...text('retention')} /></Field>
+                <Field label={tr('用户协议全文')} optional><textarea className="w-full p-3 bg-transparent border rounded-lg" rows={7} placeholder={tr('留空使用模板，支持 {operator} {jurisdiction} {contact} {processors} {retention}')} value={f.termsText} onChange={e=>d.set({termsText:e.target.value})} /></Field>
+                <Field label={tr('隐私政策全文')} optional><textarea className="w-full p-3 bg-transparent border rounded-lg" rows={7} placeholder={tr('留空使用模板，支持 {operator} {jurisdiction} {contact} {processors} {retention}')} value={f.privacyText} onChange={e=>d.set({privacyText:e.target.value})} /></Field>
+                <Field label={tr('独立帮助中心 URL')} optional><TextInput {...text('helpUrl')} /></Field>
                 <Field label={tr('帮助中心链接')} optional><TextInput type="url" {...text('supportUrl')} placeholder="https://…" /></Field>
                 <Field label={tr('文档链接')} optional><TextInput type="url" {...text('docsUrl')} placeholder="https://…" /></Field>
               </FieldGrid>

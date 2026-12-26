@@ -29,16 +29,20 @@ func (s *Server) authExtraMeRoutes(r chi.Router) {
 // authBootstrap：bootstrap 里与登录方式有关的字段（只含公开信息，不含任何密钥）。
 func (s *Server) authBootstrap(ctx context.Context) map[string]any {
 	email := s.emailEnabled(ctx)
-	_, google := googleProvider{}.config(ctx, s)
+	providers := map[string]any{}
+	for name, p := range oauthProviders {
+		_, enabled := p.config(ctx, s)
+		providers[name] = map[string]bool{"enabled": enabled}
+	}
 	ts := map[string]any{"enabled": false}
 	if t, _, ok := s.turnstileCfg(ctx); ok {
-		ts = map[string]any{"enabled": true, "siteKey": t.SiteKey} // 只给站点密钥（公开），私钥绝不下发
+		ts = map[string]any{"enabled": true, "siteKey": t.SiteKey, "provider": t.Provider} // 只给站点密钥（公开），私钥绝不下发
 	}
 	return map[string]any{
 		"turnstile":                ts,
 		"emailEnabled":             email,
 		"passwordResetEnabled":     email,
 		"requireEmailVerification": s.requireEmailVerification(ctx),
-		"oauth":                    map[string]any{"google": map[string]bool{"enabled": google}},
+		"oauth":                    providers,
 	}
 }

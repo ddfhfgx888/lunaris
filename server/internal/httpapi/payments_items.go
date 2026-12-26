@@ -478,6 +478,8 @@ func (s *Server) userItemState(ctx context.Context, q pgxQuerier, uid string, x 
 func (s *Server) payStore(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	uid := claimsOf(r).UserID
+	var policy protection
+	s.loadSetting(ctx, protectionKey, &policy)
 	methods := s.enabledPayMethods(ctx)
 	rows, err := s.DB.Query(ctx, `SELECT `+priceItemCols+priceItemFrom+`WHERE i.enabled AND NOT i.is_sample AND (i.kind<>'plan_subscription' OR p.audience='personal') ORDER BY i.sort, i.created_at`)
 	if err != nil {
@@ -497,11 +499,11 @@ func (s *Server) payStore(w http.ResponseWriter, r *http.Request) {
 		delete(m, "isSample")
 		delete(m, "enabled")
 		bought, first := s.userItemState(ctx, s.DB, uid, x)
-		pay := x.PriceCents
-		if first {
-			pay = *x.FirstPriceCents
-		}
-		m["payCents"], m["pay"], m["firstOrder"] = pay, yuan(pay), first
+		pay := policy.price(uid, x, first)
+		offer, end := salePrice(ctx, s.DB, x, pay)
+		m["saleEnds"] = end
+		m["personalDiscount"] = pay < x.PriceCents && (!first || pay < *x.FirstPriceCents)
+		m["payCents"], m["pay"], m["firstOrder"] = offer, yuan(offer), first
 		m["purchased"] = bought
 		m["limitReached"] = x.PerUserLimit > 0 && bought >= x.PerUserLimit
 		left, _ := stockLeft(ctx, s.DB, x.ID, "")

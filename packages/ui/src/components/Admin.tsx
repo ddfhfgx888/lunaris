@@ -1,8 +1,10 @@
+import {AdminOperator} from './AdminOperator';
 import { LanguageSelect } from './LanguageSelect';
 import { lang, locale, tr } from '../i18n';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BarChart3, Blocks, Cpu, CreditCard, LayoutDashboard, Sliders, Users } from 'lucide-react';
 import { AdminNavContext, confirmDiscard, formatAdminTarget, hasUnsaved, parseAdminHash, parseAdminTarget, type AdminLocation, type AdminNav } from '../lib/adminNav';
+import { ReviewQueue } from './AdminProtection';
 import { AuditAdmin, OrgsAdmin, SystemAdmin, UsersAdmin } from './AdminOps';
 import { SubscriptionsAdmin } from './AdminSubs';
 import { BillingAdmin } from './AdminBilling';
@@ -44,6 +46,7 @@ const NAV_GROUPS: readonly ConsoleNavGroup[] = [
     { id: 'users', label: tr('用户'), description: tr('查找用户，查看套餐与用量，处理账号问题。'), keywords: 'password account member credits' },
     { id: 'orgs', label: tr('团队'), description: tr('团队的套餐、席位与额度，以及新团队的默认设置。'), keywords: 'organization team seat trial' },
     { id: 'support', label: tr('客服'), description: tr('工单、客服账号、快捷回复和 AI 客服。'), keywords: 'agent ticket' },
+    { id:'review',label:tr('账号审核'),description:tr('通过或拒绝待审核的注册申请。'),keywords:'approval' },
     { id: 'ops', label: tr('客户运营'), description: tr('找出即将到期、流失或有价值的客户，并跟进。'), keywords: 'crm churn' },
     { id: 'announcements', label: tr('公告'), description: tr('在用户端显示的通知与活动。'), keywords: 'banner notice' },
     { id: 'invites', label: tr('邀请'), description: tr('邀请码、邀请奖励与邀请记录。'), keywords: 'referral invitation' },
@@ -75,8 +78,9 @@ const NAV_GROUPS: readonly ConsoleNavGroup[] = [
     { id: 'plugins', label: tr('插件与市场'), description: tr('用户可以安装的插件、技能、连接器、人格和助手。'), keywords: 'mcp plugin market' },
   ] },
   { id: 'system-group', label: tr('系统'), icon: <Sliders size={16} />, items: [
-    { id: 'brand', label: tr('品牌'), description: tr('名称、图标、配色与版权信息。'), keywords: 'logo theme' },
-    { id: 'settings', label: tr('设置'), description: tr('注册登录、邮件、安全策略与计费口径。'), keywords: 'smtp google turnstile currency' },
+    { id: 'settings', label: tr('设置'), description: tr('注册登录、邮件、安全策略与计费口径。'), keywords: tr('邮件 验证码 登录 权限 风控 钉钉 SMTP OAuth Google GitHub 微信 QQ') },
+    { id:'operator', label:tr('次属运营'),description:tr('独立 AI 的运营权限、预算与执行记录。'),keywords:'AI operator' },
+    { id: 'brand',  label: tr('品牌'), description: tr('名称、图标、配色与版权信息。'), keywords: 'logo theme' },
     { id: 'releases', label: tr('客户端版本'), description: tr('桌面与手机客户端的更新发布。'), keywords: 'android windows release' },
     { id: 'status', label: tr('运行状态'), description: tr('服务、数据库、节点与备份是否正常。'), keywords: 'health backup' },
     { id: 'audit', label: tr('审计日志'), description: tr('谁在什么时候改了什么。'), keywords: 'log history' },
@@ -177,7 +181,7 @@ export function Admin({ onBack, onAddChannel, brandName, onBrandUpdated, initial
 
   const pages: Record<string, () => ReactNode> = {
     overview: () => <OverviewAdmin goto={goto} />,
-    users: () => <UsersAdmin />, orgs: () => <OrgsAdmin />, support: () => <AdminSupport />, ops: () => <CustomerOpsAdmin />,
+    operator:()=> <AdminOperator/>, review:()=> <ReviewQueue/>, users: () => <UsersAdmin />, orgs: () => <OrgsAdmin />, support: () => <AdminSupport />, ops: () => <CustomerOpsAdmin />,
     announcements: () => <AnnouncementsAdmin />, invites: () => <InvitesAdmin />,
     plans: () => <PlansAdmin />, subs: () => <SubscriptionsAdmin />, payments: () => <PaymentsAdmin />,
     integrations: () => <AdminIntegrations onGotoEpay={() => goto('payments/channels')} />, codes: () => <CodesAdmin />,
@@ -196,7 +200,7 @@ export function Admin({ onBack, onAddChannel, brandName, onBrandUpdated, initial
         tab={loc.page}
         onTab={id => { if (id !== loc.page || loc.sub || Object.keys(loc.params).length) goto(id); }}
         onBack={leave}
-        footer={<LanguageSelect scope="admin" className="w-full h-8 px-2 rounded-lg text-[13px] bg-transparent border border-[var(--lx-border)] text-[var(--lx-text-2)]" />}
+        footer={<LanguageSelect scope="admin" className="w-full h-8 px-2 rounded-full text-[13px] bg-transparent text-[var(--lx-text-2)]" />}
       >
         <Fragment key={visit}>{pages[loc.page]?.()}</Fragment>
       </ConsoleShell>

@@ -70,7 +70,7 @@ export async function fetchOutside(req: Request, send: (r: Request) => Promise<R
 }
 
 /** 主界面的内容安全策略：只运行安装包里的脚本（以及人机验证组件），这样就算有内容注入也执行不了脚本 */
-export const APP_CSP = "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; base-uri 'self'; frame-ancestors 'none'";
+export const APP_CSP = "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://*.hcaptcha.com https://smartcaptcha.cloud.yandex.ru; base-uri 'self'; frame-ancestors 'none'";
 
 /**
  * 作品预览：每份内容一个随机的、不存在的域名（.invalid 永远不会解析），由主进程直接回应。

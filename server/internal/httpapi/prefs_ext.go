@@ -29,10 +29,11 @@ type extPrefsIn struct {
 	SearchMode    *string    `json:"searchMode"` // 联网搜索：auto | on | off，空字符串恢复默认 auto
 
 	SearchHistory     *bool              `json:"searchHistory"`
+	RenewalReminder   *bool              `json:"renewalReminder"`
 	GenerateFromChats *bool              `json:"generateFromChats"`
 	IncludeSensitive  *bool              `json:"includeSensitive"`
 	DefaultModels     *map[string]string `json:"defaultModels"`
-	ModelLines        *map[string]string `json:"modelLines"` // 按模型记住的线路：slug → 线路 id | "auto"；空字符串删除该项（见 routing_lines.go）
+	ModelLines        *map[string]string `json:"modelLines"`        // 按模型记住的线路：slug → 线路 id | "auto"；空字符串删除该项（见 routing_lines.go）
 	AutoImageGen      *bool              `json:"autoImageGen"`      // 对话中自动生图，默认开
 	AllowExtraUsage   *bool              `json:"allowExtraUsage"`   // 套餐窗口用完后允许使用额外用量积分，默认关
 	RemoteSaveResults *bool              `json:"remoteSaveResults"` // 远程控制的结果是否保存到历史（截断版），默认开；关闭后只存摘要
@@ -77,7 +78,7 @@ func (p extPrefsIn) validate() (map[string]any, string) {
 			return nil, "searchMode 只能是 auto、on 或 off"
 		}
 	}
-	for k, v := range map[string]*bool{"searchHistory": p.SearchHistory, "generateFromChats": p.GenerateFromChats, "includeSensitive": p.IncludeSensitive, "allowExtraUsage": p.AllowExtraUsage, "autoImageGen": p.AutoImageGen, "remoteSaveResults": p.RemoteSaveResults} {
+	for k, v := range map[string]*bool{"searchHistory": p.SearchHistory, "renewalReminder": p.RenewalReminder, "generateFromChats": p.GenerateFromChats, "includeSensitive": p.IncludeSensitive, "allowExtraUsage": p.AllowExtraUsage, "autoImageGen": p.AutoImageGen, "remoteSaveResults": p.RemoteSaveResults} {
 		if v != nil {
 			set[k] = *v
 		}
@@ -119,7 +120,7 @@ func (s *Server) mePrefs(ctx context.Context, uid string, memory bool, toolAppro
 	if m, _ := out["searchMode"].(string); !validSearchMode(m) {
 		out["searchMode"] = searchAuto
 	}
-	for k, def := range map[string]bool{"searchHistory": true, "generateFromChats": true, "includeSensitive": false, "allowExtraUsage": false, "autoImageGen": true, "remoteSaveResults": true} {
+	for k, def := range map[string]bool{"searchHistory": true, "renewalReminder": true, "generateFromChats": true, "includeSensitive": false, "allowExtraUsage": false, "autoImageGen": true, "remoteSaveResults": true} {
 		if _, ok := out[k].(bool); !ok {
 			out[k] = def
 		}

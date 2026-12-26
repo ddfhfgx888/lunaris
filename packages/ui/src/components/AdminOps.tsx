@@ -45,6 +45,22 @@ type Sys = {
 const uptime = (s: number) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? tr('{0} 天 {1} 小时', d, h) : h ? tr('{0} 小时 {1} 分钟', h, m) : tr('{0} 分钟', m); };
 const rate = (a: number, b: number) => (b ? percent(a / b) : '—');
 
+type ReleaseInfo = { state:string; current:string; latest:string; label:string; checked:number };
+export function UpdatePanel(){
+  const check=useData<ReleaseInfo>('/platform/updates');
+  const d=check.data;
+  if(!d)return null;
+  const labels:Record<string,string>={disabled:tr('未配置宿主机更新服务'),offline:tr('更新服务离线'),current:tr('已是最新版本'),available:tr('有可用更新'),queued:tr('等待升级'),installing:tr('正在升级'),failed:tr('升级检查或执行失败，请查看宿主机日志')};
+  return <Section title={tr('服务端更新')}><div className="flex flex-wrap gap-4 items-center">
+    <strong>{labels[d.state]}</strong><code className="break-all">{d.label}</code>
+    {d.checked>0&&<time>{new Date(d.checked*1000).toLocaleString()}</time>}
+    <button onClick={check.reload}>{tr('刷新')}</button>
+    {d.state==='available'&&<button className="rounded-lg px-3 py-2 bg-[var(--lx-text)] text-[var(--lx-bg)]" onClick={async()=>{
+      if(!window.confirm(tr('备份后升级到 {0}？服务将短暂中断。',d.label)))return;
+      await runAction(()=>api('/platform/updates','POST',{latest:d.latest}),tr('已提交升级任务'));check.reload();
+    }}>{tr('备份并升级')}</button>}
+  </div></Section>;
+}
 export function SystemAdmin() {
   const state = useData<Sys>('/platform/system');
   const nav = useAdminNav();
@@ -63,6 +79,7 @@ export function SystemAdmin() {
       ].filter(Boolean);
       return (
         <>
+          <UpdatePanel/>
           {problems.length ? <div className="flex flex-col gap-2">{problems}</div> : <Banner tone="success" title={tr('服务运行正常。')}>{tr('数据库、渠道和节点都可用。')}</Banner>}
           <Section title={tr('近 24 小时')} flush>
             <div className="[&>div]:rounded-none [&>div]:border-x-0 [&>div]:border-b-0"><StatRow>

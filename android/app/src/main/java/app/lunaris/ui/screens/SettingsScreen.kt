@@ -4,6 +4,7 @@ import app.lunaris.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -208,6 +209,7 @@ private fun planOf(session: Phase.SignedIn, state: AccountState): String? = stat
 /** 设置主页（参照 Claude 安卓版）：账户卡，常规 / 账户 / 隐私 / 账单 / 使用情况，功能入口，退出登录。 */
 @Composable
 fun SettingsScreen(
+    onHelp: () -> Unit,
     session: Phase.SignedIn,
     vm: AccountViewModel,
     onBack: () -> Unit,
@@ -245,6 +247,7 @@ fun SettingsScreen(
             GroupRow(tr("常规"), icon = Icons.Outlined.Tune, subtitle = tr("主题、字体、文字大小、动效、语音"), onClick = { onOpen(Dest.SettingsGeneral) })
             GroupRow(tr("个性化"), icon = Icons.Outlined.Face, subtitle = tr("基础风格、语气、首页称呼与人格"), onClick = { onOpen(Dest.Personalization) })
             GroupRow(tr("账户"), icon = Icons.Outlined.AccountCircle, onClick = { onOpen(Dest.SettingsAccount) })
+            GroupRow(tr("帮助"), icon = Icons.Outlined.Info, onClick = onHelp)
             GroupRow(tr("隐私"), icon = Icons.Outlined.PrivacyTip, onClick = { onOpen(Dest.SettingsPrivacy) })
             if (app.lunaris.ui.LocalBillingOn.current) {
             // 团队空间里只算团队的套餐，个人套餐到个人空间再买

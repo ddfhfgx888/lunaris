@@ -30,9 +30,16 @@ const hex2 = n => Math.round(n).toString(16).padStart(2, '0').toUpperCase();
 const argb = c => { const p = parse(c); return hex2(p.a) + hex2(p.r) + hex2(p.g) + hex2(p.b); };
 const camel = s => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
-// ---------- Web / Windows CSS（浅色用白/灰对标 Claude 网页与桌面，Android 保留米白）----------
+// ---------- Web / Windows CSS（浅色用白/灰对标 Claude 网页与桌面，Android 使用更浅的灰色）----------
 const colors = Object.entries(t.color);
-const cssVars = mode => colors.map(([k, v]) => `  --lx-${k}: ${mode === 'light' ? (v.webLight ?? v.light) : v[mode]};`).join('\n');
+const cssVars = mode => colors.flatMap(([k, v]) => {
+  const lines = [`  --lx-${k}: ${mode === 'light' ? (v.webLight ?? v.light) : v[mode]};`];
+  if (k === 'danger') {
+    if (mode === 'light') lines.push('  /* 管理后台里的红色文字：深色下更亮，保证 4.5:1 */');
+    lines.push(`  --lx-danger-text: ${mode === 'light' ? v.light : '#FF8A7E'};`);
+  }
+  return lines;
+}).join('\n');
 const easings = Object.entries(t.motion.easing ?? {});
 const durations = Object.entries(t.motion.duration ?? {});
 const css = `/* ${HEADER} */

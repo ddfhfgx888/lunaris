@@ -106,6 +106,9 @@ func (s *Server) issue(r *http.Request, userID, orgID, role string) (tokenPair, 
 }
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
+	if !s.riskGate(w, r, "register", "", "") {
+		return
+	}
 	var c credentials
 	if !decode(w, r, &c) {
 		return
@@ -228,6 +231,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "internal", "服务器错误")
 		return
 	}
+	s.auditUser(r, userID, "user.register", "user", userID, map[string]any{"status": status})
 	if status == "pending" {
 		writeErr(w, http.StatusAccepted, "auth.pending_approval", "注册成功，等待管理员审核")
 		return
@@ -241,6 +245,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if !s.riskGate(w, r, "login", "", "") {
+		return
+	}
 	var c credentials
 	if !decode(w, r, &c) {
 		return
@@ -273,6 +280,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "internal", "服务器错误")
 		return
 	}
+	s.accountNotice(r.Context(), id, "user.login")
 	writeJSON(w, http.StatusOK, tp)
 }
 

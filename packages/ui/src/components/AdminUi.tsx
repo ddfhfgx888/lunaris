@@ -273,7 +273,7 @@ export function SaveBar({ dirty, saving, error, onSave, onReset, saveText = tr('
 export function SaveRow({ dirty, saving, onSave, onReset, saveText = tr('保存'), children }: { dirty: boolean; saving?: boolean; onSave?: () => void; onReset?: () => void; saveText?: string; children?: ReactNode }) {
   useUnsavedGuard(dirty && !saving);
   return (
-    <div className="flex flex-wrap items-center gap-2 pt-1">
+    <div className={cx("flex flex-wrap items-center gap-2 pt-1",dirty && "sticky bottom-0 z-[5] bg-[var(--lx-bg)] border-t border-[var(--lx-border)] px-2 py-3")}>
       <Button size="sm" variant="primary" type={onSave ? 'button' : 'submit'} disabled={!dirty || saving} onClick={onSave}>{saving ? tr('正在保存…') : saveText}</Button>
       {onReset && dirty && <Button size="sm" variant="ghost" onClick={onReset} disabled={saving}>{tr('还原')}</Button>}
       {dirty && !saving && <span className="text-xs text-[var(--lx-text-2)]" role="status">{tr('有未保存的修改')}</span>}

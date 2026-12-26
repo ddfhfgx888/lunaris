@@ -40,7 +40,10 @@ const barColor = (p: number) => (p >= 0.9 ? 'var(--lx-danger)' : p >= 0.7 ? 'var
 /** 一条窗口配额进度：百分比（0%–100%）、剩余比例与恢复时间（不向用户暴露金额） */
 export function WindowBar({ label, w, sub }: { label: string; w: LimitWindow; sub?: string }) {
   const pct = w.unlimited ? 0 : Math.min(1, Math.max(0, w.percent));
-  const usedPct = Math.round(pct * 100);
+  const usedPct = w.exceeded ? 100 : Math.min(99,Math.floor(pct*100));
+  const bonus = w.bonusAmount ?? 0;
+  const base = w.limitAmount - bonus;
+  const boundary = bonus > 0 && base > 0 ? base / w.limitAmount : 1;
   const remPct = Math.max(0, 100 - usedPct);
   return (
     <div>
@@ -52,10 +55,13 @@ export function WindowBar({ label, w, sub }: { label: string; w: LimitWindow; su
         </span>
       </div>
       {!w.unlimited && (
-        <div className="mt-1.5 h-2 rounded-full bg-[var(--lx-hover)] overflow-hidden" role="progressbar" aria-label={tr('{0}配额', label)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={usedPct}>
-          <div className="h-full w-full rounded-full origin-left transition-transform duration-200 ease-[var(--lx-ease-out)]" style={{ transform: `scaleX(${Math.max(pct > 0 ? 0.02 : 0, pct)})`, background: barColor(pct) }} />
+        <div className="relative mt-1.5 h-2 rounded-full bg-[var(--lx-hover)] overflow-hidden" role="progressbar" aria-label={tr('{0}配额', label)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={usedPct}>
+          {bonus > 0 && <div className="absolute inset-y-0 right-0 bg-emerald-500/25" style={{left: boundary*100+'%'}} />}
+          <div className="relative h-full w-full rounded-full origin-left transition-transform duration-200 ease-[var(--lx-ease-out)]" style={{ transform: `scaleX(${Math.max(pct > 0 ? 0.02 : 0, pct)})`, background: barColor(pct) }} />
+          {bonus > 0 && <div className="absolute inset-y-0 w-0.5 bg-[var(--lx-surface)]" style={{left:boundary*100+'%'}}/>}
         </div>
       )}
+      {bonus > 0 && w.bonusUntil && <div className="mt-2 text-xs text-[var(--lx-text-2)]">{tr('基础 {0} · 临时增加 {1} · {2} 到期',money(base),money(bonus),new Date(w.bonusUntil).toLocaleString(locale))}</div>}
       <div className="mt-1 flex text-[12px] text-[var(--lx-text-2)]">
         {!w.unlimited && <span className="tabular-nums shrink-0 whitespace-nowrap mr-3">{tr('剩余 ')}{remPct}%{w.exceeded && <span className="text-[var(--lx-danger)]">{tr(' · 已用完')}</span>}</span>}
         <span className="ml-auto text-right">{w.resetAt ? tr('{0} 恢复（{1}）', fmtAt(w.resetAt), fmtIn(w.resetAt)) : tr('窗口内暂无用量')}</span>
@@ -91,8 +97,37 @@ export function ExtraUsageSwitch({ enabled, onDone }: { enabled: boolean; onDone
 }
 
 /** 设置里的“套餐 / 用量”面板 */
+function RenewalReminder() {
+ const [enabled,setEnabled]=useState<boolean>();
+ const [err,setErr]=useState('');
+ useEffect(()=>{api<{preferences?:{renewalReminder?:boolean}}>('/me').then(m=>setEnabled(m.preferences?.renewalReminder!==false)).catch(()=>setErr(tr('读取失败')))},[]);
+ return <div className="mt-3 text-sm">
+ {enabled!==undefined && <label className="flex items-center gap-2">
+ <Switch checked={enabled} label={tr('到期邮件提醒')} onChange={async v=>{
+ setErr(''); setEnabled(undefined);
+ try{await api('/me/preferences','PUT',{renewalReminder:v});setEnabled(v)}catch{setEnabled(!v);setErr(tr('保存失败'))}
+ }}/>{tr('到期邮件提醒')}</label>}
+ <p className="mt-1 text-xs">{tr('站点开启通知后，到期前 3 天内向已验证邮箱发送一次提醒。')}</p>
+ {err&&<span role="alert">{err}</span>}</div>
+}
+
 export function PlanPanel() {
   const { plan } = usePlan();
+  const refresh = useRefreshPlan();
+  const expires = plan?.windows?.fiveHour?.bonusUntil || plan?.windows?.sevenDay?.bonusUntil;
+  useEffect(() => {
+    if (!expires) return;
+    const end = Date.parse(expires);
+    if (!Number.isFinite(end)) return;
+    let id: ReturnType<typeof setTimeout>;
+    function schedule() {
+      const delay = end - Date.now();
+      if (delay <= 0) refresh();
+      else id=setTimeout(schedule,Math.min(delay+500,86400000));
+    }
+    schedule();
+    return () => clearTimeout(id);
+  },[expires,refresh]);
   if (!billingOn()) return null;
   if (!plan) return <div className="p-4 rounded-xl bg-[var(--lx-card)] text-sm text-[var(--lx-text-2)]">{tr('正在读取套餐…')}</div>;
   const box = 'p-4 rounded-xl bg-[var(--lx-card)]';
@@ -109,6 +144,9 @@ export function PlanPanel() {
           {plan.slug && !team && <span className="px-1.5 h-[18px] grid place-items-center text-[11px] leading-none rounded-md border border-[var(--lx-border-strong)] uppercase">{plan.slug}</span>}
           {plan.tier !== undefined && !team && <span className="text-xs text-[var(--lx-text-2)]">{tr('档位 ')}{plan.tier}</span>}
         </div>
+        {!team && plan.endsAt && <div className="mt-2 text-sm text-[var(--lx-text-2)]">{tr('当前订阅到期时间为 {0}', new Date(plan.endsAt).toLocaleString(locale))}
+          <p className="mt-1 text-xs">{tr('单次购买到期后回到默认套餐。自动续订状态请在账单页查看。')}</p>
+          <button type="button" className="mt-2 font-medium underline underline-offset-4" onClick={()=>openUpgrade('buy')}>{tr('续费或更换套餐')}</button><RenewalReminder/></div>}
         {team && <div className="text-[13px] text-[var(--lx-text-2)] mt-1">{team.quotaMode === 'shared' ? tr('全队共用额度，{0} 个席位合计', team.seats) : tr('每位成员一份额度，和个人空间分开计算')}</div>}
         {plan.limited === false && !team && <div className="text-[13px] text-[var(--lx-text-2)] mt-1">{tr('这个套餐没有滚动窗口限额，用量直接从“额外用量积分”里扣费。')}</div>}
         {plan.limited !== false && (

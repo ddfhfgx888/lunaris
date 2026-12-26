@@ -18,7 +18,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  serverUrl: 'http://127.0.0.1:8080',
+  serverUrl: process.env.LUNARIS_BUILD_SERVER || 'http://127.0.0.1:8080',
   desktopTools: true,
   githubMirror: '',
   updateUrl: '',

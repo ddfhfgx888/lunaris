@@ -15,7 +15,9 @@ import { cx, fieldCls, fieldStyle } from './ui';
 export type SupportBoot = {
   enabled: boolean;
   guestEnabled: boolean;
+  guestAiEnabled?: boolean;
   aiEnabled: boolean;
+  aiRepliesBeforeHuman?: number;
   welcomeMessage: string;
   workingHoursNote: string;
   onlineAgents?: number;
@@ -99,7 +101,7 @@ export function SupportWidget({
   source?: string;
 }) {
   const enabled = config ? config.enabled && (isLoggedIn || config.guestEnabled) : false;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(source === 'help');
   const [view, setView] = useState<'list' | 'new' | 'thread'>('list');
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [unread, setUnread] = useState(0);
@@ -214,7 +216,7 @@ export function SupportWidget({
   // 后台每 30s 检查未读，抽屉打开且在对话中时每 3s 同步人工回复
   useEffect(() => {
     if (!enabled) return;
-    if (isLoggedIn && !open) {
+    if (source === 'help' && isLoggedIn && !open) {
       void loadList();
       const t = setInterval(() => void loadList(), 30_000);
       return () => clearInterval(t);
@@ -223,7 +225,7 @@ export function SupportWidget({
       const t = setInterval(() => void loadThread(active.id), 3000);
       return () => clearInterval(t);
     }
-  }, [enabled, isLoggedIn, open, view, active?.id, loadList, loadThread]);
+  }, [enabled, isLoggedIn, open, view, active?.id, loadList, loadThread,source]);
 
   useEffect(() => {
     if (view === 'thread' && listRef.current) {
@@ -232,6 +234,14 @@ export function SupportWidget({
   }, [messages.length, view]);
 
   if (!enabled) return null;
+  const aiFirst = !!config?.aiEnabled && (isLoggedIn || config.guestAiEnabled !== false);
+  const remaining = Math.max(0, (config?.aiRepliesBeforeHuman ?? 2) -
+    (view === 'thread' ? messages.filter(m => m.senderType === 'ai').length : 0));
+  const human = view === 'thread' && active?.handlerMode === 'human';
+  const contactHint = !human && aiFirst && remaining > 0
+    ? tr('智能客服再回复 {0} 次后可转人工', remaining)
+    : config?.onlineAgents ? tr('当前 {0} 位人工坐席在线', config.onlineAgents) : tr('人工客服暂未在线，可以留言');
+
 
   async function startNewTicket(requestMode: 'ai' | 'human' = 'ai') {
     const text = input.trim();
@@ -392,8 +402,7 @@ export function SupportWidget({
 
   return (
     <>
-      {/* 悬浮按钮（低调暖瓷边框）；有输入框时由 Composer 给出 --lx-support-bottom，不遮挡它 */}
-      <button
+      {source === 'help' && !open && <button
         type="button"
         onClick={() => {
           setOpen(v => !v);
@@ -413,7 +422,7 @@ export function SupportWidget({
             {unread > 9 ? '9+' : unread}
           </span>
         )}
-      </button>
+      </button>}
 
       {/* 右下悬浮客服面板 */}
       <AnimatePresence>
@@ -425,7 +434,7 @@ export function SupportWidget({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.96 }}
             transition={{ duration: reduced ? 0.1 : 0.2, ease: EASE_OUT }}
-            style={{ transformOrigin: 'bottom right' }}
+            style={source==='help'?{position:'relative',right:'auto',bottom:'auto',width:'min(100%, 680px)',height:'min(100dvh - 110px, 780px)',boxShadow:'none',margin:'auto',textAlign:'left'}:{ transformOrigin: 'bottom right' }}
             className="fixed right-4 bottom-[126px] md:bottom-[68px] z-40 w-[392px] max-w-[calc(100vw-24px)] h-[560px] max-h-[calc(100vh-120px)] flex flex-col rounded-2xl border border-[var(--lx-border-strong)] bg-[var(--lx-surface)] shadow-[0_20px_56px_rgba(0,0,0,0.22)] overflow-hidden"
           >
             {/* 头部 */}
@@ -449,9 +458,7 @@ export function SupportWidget({
                   <span>{view === 'thread' && active ? `#${active.ticketNo} ${active.subject}` : tr('{0} 在线客服', brandName)}</span>
                 </div>
                 <div className="text-[11px] text-[var(--lx-text-3)] truncate">
-                  {config?.onlineAgents
-                    ? tr('AI 实时响应 · 当前 {0} 位人工坐席在线', config.onlineAgents)
-                    : tr('AI 智能客服实时响应 · 支持随时转人工')}
+                  {contactHint}
                 </div>
               </div>
               {isLoggedIn && view === 'list' && (
@@ -517,82 +524,44 @@ export function SupportWidget({
               </div>
             )}
 
-            {/* 视图 2：新建咨询 */}
             {view === 'new' && (
-              <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3.5">
-                <div className="p-3 rounded-xl bg-[var(--lx-bg)] border border-[var(--lx-border)] text-xs text-[var(--lx-text-2)] leading-relaxed">
-                  <div className="flex items-center gap-1.5 font-medium text-[var(--lx-text)] mb-1">
-                    <Bot size={14} className="text-[var(--lx-accent)]" />{tr('智能客服优先接待')}</div>
-                  {config?.welcomeMessage}
-                </div>
-
-                <div>
-                  <div className="text-xs text-[var(--lx-text-2)] mb-1.5">{tr('选择咨询类型')}</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {CATEGORIES.filter(([k]) => billingOn() || k !== 'billing').map(([k, label]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setCategory(k)}
-                        className={cx(
-                          'h-7 px-2.5 rounded-lg text-xs border transition-colors',
-                          category === k
-                            ? 'bg-[var(--lx-text)] text-[var(--lx-bg)] border-transparent font-medium'
-                            : 'border-[var(--lx-border-strong)] text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]',
-                        )}
-                      >
-                        {label}
-                      </button>
-                    ))}
+              <div className="flex-1 min-h-0 flex flex-col">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 sm:p-5 sm:space-y-5">
+                  <div className="flex items-start gap-3">
+                    <span className="hidden min-[360px]:block rounded-full p-2 bg-[var(--lx-hover)]">{aiFirst ? <Bot size={18}/> : <Headphones size={18}/>}</span>
+                    <div className="min-w-0 max-w-full sm:max-w-[26rem] [overflow-wrap:anywhere]">
+                      <p className="mb-2 text-xs text-[var(--lx-text-2)]">{aiFirst ? tr('AI 智能客服') : tr('在线客服')}</p>
+                      <div className="rounded-2xl rounded-tl-sm bg-[var(--lx-hover)] px-4 py-3 text-sm leading-5 sm:leading-6">
+                        {aiFirst ? config?.welcomeMessage : tr('你好，请告诉我们遇到了什么问题。')}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:pl-12" aria-label={tr('选择咨询类型')}>
+                    {CATEGORIES.filter(([k]) => k !== 'general' && (billingOn() || k !== 'billing')).map(([k,label]) =>
+                      <button key={k} type="button" aria-pressed={category === k}
+                        onClick={() => setCategory(category === k ? 'general' : k)}
+                        className={cx('rounded-full border px-3 py-2 text-xs', category===k
+                          ? 'bg-[var(--lx-text)] text-[var(--lx-bg)]'
+                          : 'border-[var(--lx-border)] hover:bg-[var(--lx-hover)]')}>{label}</button>)}
                   </div>
                 </div>
-
-                {!isLoggedIn && (
-                  <label className="text-xs text-[var(--lx-text-2)] flex flex-col gap-1">{tr('联系邮箱（选填，转人工后方便跟进）')}<input
-                      type="email"
-                      value={guestEmail}
-                      onChange={e => setGuestEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className={fieldCls}
-                      style={{ ...fieldStyle, height: 34 }}
-                    />
-                  </label>
-                )}
-
-                <label className="text-xs text-[var(--lx-text-2)] flex flex-col gap-1 flex-1">{tr('描述你的问题')}<textarea
-                    rows={4}
-                    value={input}
-                    onChange={e => setInput(e.target.value)}
-                    placeholder={billingOn() ? tr('例如：帮我查一下我的套餐剩余配额 / 订单未到账 / 开启额外用量 / 需要人工处理…') : tr('例如：模型报错 / 无法登录 / 需要人工处理…')}
-                    className={`${fieldCls} h-auto p-2.5 text-sm resize-none flex-1`}
-                    style={fieldStyle}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                        e.preventDefault();
-                        void startNewTicket('ai');
-                      }
-                    }}
-                  />
-                </label>
-
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="primary"
-                    className="flex-1"
-                    disabled={sending || !input.trim()}
-                    onClick={() => void startNewTicket('ai')}
-                  >
-                    <Send size={14} />
-                    {sending ? tr('发送中…') : tr('发送给 AI 客服')}
-                  </Button>
-                  {isLoggedIn && (
-                    <Button
-                      variant="quiet"
-                      disabled={sending || !input.trim()}
-                      onClick={() => void startNewTicket('human')}
-                    >
-                      <UserRoundCheck size={14} />{tr('直接转人工')}</Button>
-                  )}
+                <div className="p-4 space-y-3">
+                  {!isLoggedIn && <details className="text-xs text-[var(--lx-text-2)]">
+                    <summary className="cursor-pointer py-1">{tr('联系邮箱（选填，转人工后方便跟进）')}</summary>
+                    <input type="email" value={guestEmail} onChange={e=>setGuestEmail(e.target.value)}
+                      aria-label={tr('邮箱')} placeholder="you@example.com" className={fieldCls} style={fieldStyle}/>
+                  </details>}
+                  <div className="rounded-2xl border border-[var(--lx-border-strong)] p-3 focus-within:border-[var(--lx-accent)]">
+                    <textarea className="w-full bg-transparent resize-none outline-none text-sm" rows={2} maxLength={2000}
+                      value={input} onChange={e=>setInput(e.target.value)} placeholder={tr('描述你的问题')}
+                      onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void startNewTicket()}}}/>
+                    <div className="flex justify-end items-center gap-3">
+                      {isLoggedIn && aiFirst && !remaining && <button className="text-xs" disabled={sending||!input.trim()} onClick={()=>void startNewTicket('human')}>{tr('直接转人工')}</button>}
+                      <Button size="sm" variant="primary" disabled={sending||!input.trim()} onClick={()=>void startNewTicket()}>
+                        <Send size={15}/>{sending?tr('发送中…'):tr('发送')}
+                      </Button>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -603,7 +572,7 @@ export function SupportWidget({
                 <div className="px-3.5 py-2 border-b border-[var(--lx-border)] bg-[var(--lx-bg)] flex items-center justify-between gap-2 shrink-0">
                   {handlerBadge(active)}
                   <div className="flex items-center gap-1.5">
-                    {active.handlerMode === 'ai' && active.status !== 'resolved' && active.status !== 'closed' && (
+                    {(!aiFirst || remaining === 0) && active.handlerMode === 'ai' && active.status !== 'resolved' && active.status !== 'closed' && (
                       <button
                         type="button"
                         disabled={escalating}
@@ -715,17 +684,17 @@ export function SupportWidget({
                     rows={1}
                     value={input}
                     onChange={e => setInput(e.target.value)}
-                    placeholder={tr('输入消息，Enter 发送（输入「转人工」立即转接）…')}
+                    placeholder={tr('输入消息…')}
                     className={`${fieldCls} h-auto min-h-[38px] max-h-24 py-2 px-3 text-sm resize-none flex-1`}
                     style={fieldStyle}
                     onKeyDown={e => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                         e.preventDefault();
                         void sendReply();
                       }
                     }}
                   />
-                  <Button type="submit" variant="primary" disabled={sending || !input.trim()} className="h-9 px-3 shrink-0">
+                  <Button type="submit" aria-label={tr('发送')} variant="primary" disabled={sending || !input.trim()} className="h-9 px-3 shrink-0">
                     <Send size={14} />
                   </Button>
                 </form>

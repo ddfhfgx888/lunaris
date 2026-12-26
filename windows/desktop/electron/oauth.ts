@@ -14,7 +14,7 @@ const PAGE = (title: string, text: string) => `<!doctype html><meta charset="utf
 
 let active: { cancel: () => void } | null = null;
 
-export async function nativeGoogleLogin(opts: { origin: string; openExternal: (url: string) => Promise<void> | void; timeoutMs?: number }): Promise<OAuthResult> {
+export async function nativeGoogleLogin(opts: { provider?: string; origin: string; openExternal: (url: string) => Promise<void> | void; timeoutMs?: number }): Promise<OAuthResult> {
   active?.cancel(); // 重复点击：放弃上一次
   const verifier = b64url(crypto.randomBytes(48));
   const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
@@ -36,7 +36,7 @@ export async function nativeGoogleLogin(opts: { origin: string; openExternal: (u
     server.listen(0, '127.0.0.1', () => {
       const port = (server.address() as { port: number }).port;
       const q = new URLSearchParams({ platform: 'windows', return: `http://127.0.0.1:${port}/callback`, client_challenge: challenge });
-      void Promise.resolve(opts.openExternal(`${opts.origin}/api/v1/auth/oauth/google/start?${q}`)).catch(() => finish({ error: 'auth.oauth_failed' }));
+      void Promise.resolve(opts.openExternal(`${opts.origin}/api/v1/auth/oauth/${opts.provider || 'google'}/start?${q}`)).catch(() => finish({ error: 'auth.oauth_failed' }));
     });
   });
 }

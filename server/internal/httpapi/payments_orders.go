@@ -209,6 +209,9 @@ func (s *Server) payEvent(ctx context.Context, q interface {
 // createPayOrder：POST /payments/orders {itemId, method, returnTo?, device?}
 // 由其它模块处理的订单类型用 {kind, planId, teamId, action, seats, input?, method, …}，价格由该模块在服务端计算。
 func (s *Server) createPayOrder(w http.ResponseWriter, r *http.Request) {
+	if !s.riskGate(w, r, "payment", claimsOf(r).UserID, "") {
+		return
+	}
 	c := claimsOf(r)
 	ctx := r.Context()
 	var in struct {
@@ -230,6 +233,8 @@ func (s *Server) createPayOrder(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "pay.method_invalid", "支付方式只能是 alipay（支付宝）或 wxpay（微信支付）")
 		return
 	}
+	var policy protection
+	s.loadSetting(ctx, protectionKey, &policy)
 	ps := s.paySettings(ctx)
 	if ok, retry := s.limiter.allow("payorder:"+c.UserID, ps.PerMinute); !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(retry))
@@ -335,9 +340,31 @@ func (s *Server) createPayOrder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	amount := x.PriceCents
-	if first {
-		amount = *x.FirstPriceCents
+	amount, _ := salePrice(ctx, tx, x, policy.price(c.UserID, x, first))
+	if policy.Enabled {
+		reason := ""
+		for _, method := range strings.Fields(policy.BlockedMethods) {
+			if method == in.Method {
+				reason = "method"
+			}
+		}
+		if policy.MaxOrder > 0 && amount > policy.MaxOrder {
+			reason = "amount"
+		}
+		if policy.MaxDaily > 0 {
+			var reserved int64
+			if tx.QueryRow(ctx, "SELECT COALESCE(sum(amount_cents),0) FROM payment_orders WHERE user_id=$1 AND created_at>now()-interval '24 hours' AND (paid_at IS NOT NULL OR (status='pending' AND expires_at>now()))", c.UserID).Scan(&reserved) != nil || reserved+amount > policy.MaxDaily {
+				reason = "daily"
+			}
+		}
+		if reason != "" {
+			if !policy.Observe {
+				_ = tx.Rollback(ctx)
+			}
+			if !s.riskDecision(w, r, policy, "payment", c.UserID, reason) {
+				return
+			}
+		}
 	}
 	snap := itemSnap{ItemID: x.ID, Kind: x.Kind, Name: x.Name, PlanID: sv(x.PlanID), PlanName: x.PlanName, PlanDays: x.PlanDays, FaceMicro: x.FaceMicro,
 		BonusMicro: x.BonusMicro, PriceCents: x.PriceCents, PayCents: amount, FirstOrder: first, ResetMaxPer7d: x.ResetMaxPer7d, PerUserLimit: x.PerUserLimit}
@@ -683,6 +710,9 @@ func (s *Server) applyPaid(ctx context.Context, orderID string, info paidInfo) (
 	}
 	actor := info.Actor
 	s.auditAs(ctx, actor, sv(o.OrgID), "payment.paid", "payment_order", o.ID, detail)
+	if o.UserID != nil {
+		s.accountNotice(ctx, *o.UserID, "payment.paid")
+	}
 	if late {
 		s.auditSystem(ctx, "payment.late_paid", "payment_order", o.ID, detail)
 	}

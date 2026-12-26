@@ -104,7 +104,7 @@ export interface LunarisBridge {
   prefs: { set(key: string, value: string): void; remove(key: string): void };
   auth: { clear(): Promise<void>; onSignedOut(cb: () => void): () => void };
   /** 第三方登录：系统浏览器授权，返回一次性登录码与 PKCE verifier（或错误码） */
-  oauth: { google(): Promise<{ code?: string; verifier?: string; error?: string }> };
+  oauth: { google(provider?: string): Promise<{ code?: string; verifier?: string; error?: string }> };
   openExternal(url: string): Promise<void>;
   /** 在指定位置弹出系统应用菜单（文件 / 编辑 / 视图 / 帮助） */
   appMenu(x: number, y: number): void;

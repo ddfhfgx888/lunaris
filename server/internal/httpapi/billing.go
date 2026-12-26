@@ -235,8 +235,8 @@ func (s *Server) redeem(w http.ResponseWriter, r *http.Request) {
 	var expires *time.Time
 	err = tx.QueryRow(ctx,
 		`SELECT c.id, b.id, b.type, b.amount_micro, b.plan_id, b.plan_days, b.max_uses, c.used_count, c.disabled, b.expires_at, b.reset_max_per_7d, b.plan_seats
-		 FROM redeem_codes c JOIN redeem_batches b ON b.id=c.batch_id WHERE c.code_hash=$1 FOR UPDATE OF c`,
-		hashCode(in.Code)).Scan(&codeID, &batchID, &typ, &amountMicro, &planID, &planDays, &maxUses, &used, &disabled, &expires, &resetMax, &planSeats)
+		 FROM redeem_codes c JOIN redeem_batches b ON b.id=c.batch_id WHERE c.code_hash=$1 AND (c.recipient IS NULL OR c.recipient=$2) FOR UPDATE OF c`,
+		hashCode(in.Code), uid).Scan(&codeID, &batchID, &typ, &amountMicro, &planID, &planDays, &maxUses, &used, &disabled, &expires, &resetMax, &planSeats)
 	fail := func(status int, code, msg string) {
 		s.redeemFails.fail(uid)
 		writeErr(w, status, code, msg)

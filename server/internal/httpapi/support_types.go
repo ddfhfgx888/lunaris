@@ -104,6 +104,7 @@ func sanitizeSupportPerms(in []string) []string {
 
 // supportSettings 存放在 settings.support，由平台管理员配置。
 type supportSettings struct {
+	AIRepliesBeforeHuman   int             `json:"aiRepliesBeforeHuman"`
 	Enabled                bool            `json:"enabled"`                // 是否展示全站联系客服入口
 	GuestEnabled           bool            `json:"guestEnabled"`           // 是否允许未登录访客（官网/登录页）发起咨询
 	AIEnabled              bool            `json:"aiEnabled"`              // 新会话默认由 AI 客服首轮回复
@@ -132,7 +133,7 @@ var defaultSupportAITools = map[string]bool{
 }
 
 // 计费关闭时的欢迎语：不提套餐、订单与退款
-const supportWelcomeNoBilling = "你好！我是智能客服助手，可以回答使用、客户端下载与常见问题，也可以帮你调整部分账号开关。需要人工处理时，可随时点击「转人工客服」。"
+const supportWelcomeNoBilling = "你好！我可以帮你排查登录、下载和使用中的问题。请不要发送密码或验证码。"
 
 func defaultSupportSettings() supportSettings {
 	tools := make(map[string]bool, len(defaultSupportAITools))
@@ -140,14 +141,14 @@ func defaultSupportSettings() supportSettings {
 		tools[k] = v
 	}
 	return supportSettings{
-		Enabled:              true,
-		GuestEnabled:         true,
-		AIEnabled:            true,
+		Enabled:      true,
+		GuestEnabled: true,
+		AIEnabled:    true, AIRepliesBeforeHuman: 2,
 		AIDailyPerVisitor:    supportAIPerVisitorDefault,
 		AIDailyTotal:         supportAIPerDayDefault,
 		AIDailyBudget:        supportAIBudgetDefault,
 		AIModel:              "",
-		WelcomeMessage:       "你好！我是智能客服助手，可以帮你查询套餐配额、订单状态、客户端下载与常见问题，也可以帮你调整部分账号开关。如需人工处理（如退款、改密、套餐补发），可随时点击「转人工客服」。",
+		WelcomeMessage:       "你好！我可以帮你查询套餐、核对订单或排查使用中的问题。请不要发送密码或验证码。",
 		WorkingHoursNote:     "人工客服在线时会尽快接入；非工作时段留言也会完整保留，坐席上线后第一时间处理。",
 		KnowledgeBase:        "",
 		AIAllowedTools:       tools,
@@ -163,11 +164,12 @@ func (s *Server) supportCfg(ctx context.Context) supportSettings {
 	}
 	var raw json.RawMessage
 	if s.DB.QueryRow(ctx, `SELECT value FROM settings WHERE key='support'`).Scan(&raw) == nil {
-		var saved supportSettings
+		saved := supportSettings{AIRepliesBeforeHuman: cfg.AIRepliesBeforeHuman}
 		if json.Unmarshal(raw, &saved) == nil {
 			cfg.Enabled = saved.Enabled
 			cfg.GuestEnabled = saved.GuestEnabled
 			cfg.AIEnabled = saved.AIEnabled
+			cfg.AIRepliesBeforeHuman = saved.AIRepliesBeforeHuman
 			cfg.GuestAIEnabled = saved.GuestAIEnabled
 			if saved.AIDailyPerVisitor > 0 {
 				cfg.AIDailyPerVisitor = saved.AIDailyPerVisitor
@@ -225,11 +227,13 @@ func (s *Server) supportPublicBootstrap(w http.ResponseWriter, ctx context.Conte
 		_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM support_agents WHERE status='active' AND online`).Scan(&onlineCount)
 	}
 	return map[string]any{
-		"enabled":          cfg.Enabled,
-		"guestEnabled":     cfg.GuestEnabled,
-		"aiEnabled":        cfg.AIEnabled,
-		"welcomeMessage":   i18n.For(w, cfg.WelcomeMessage), // 默认文案有英文；管理员自己写的原样显示
-		"workingHoursNote": i18n.For(w, cfg.WorkingHoursNote),
-		"onlineAgents":     onlineCount,
+		"enabled":              cfg.Enabled,
+		"guestEnabled":         cfg.GuestEnabled,
+		"aiEnabled":            cfg.AIEnabled,
+		"guestAiEnabled":       cfg.aiFor(true),
+		"aiRepliesBeforeHuman": cfg.AIRepliesBeforeHuman,
+		"welcomeMessage":       i18n.For(w, cfg.WelcomeMessage), // 默认文案有英文；管理员自己写的原样显示
+		"workingHoursNote":     i18n.For(w, cfg.WorkingHoursNote),
+		"onlineAgents":         onlineCount,
 	}
 }

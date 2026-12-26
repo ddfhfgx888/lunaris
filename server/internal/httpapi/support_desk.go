@@ -692,6 +692,7 @@ func (s *Server) supportDeskAdjustCredits(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.logSupportAudit(ctx, a, in.TicketID, uid, "user.adjust_credits", reason, map[string]any{"amountDelta": in.AmountDelta, "newBalance": amtOf(newBal)})
+	s.accountNotice(ctx, uid, "balance.changed")
 	if uuidRe.MatchString(in.TicketID) {
 		sign := "+"
 		if in.AmountDelta < 0 {
@@ -747,6 +748,7 @@ func (s *Server) supportDeskGrantPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logSupportAudit(ctx, a, in.TicketID, uid, "user.manage_plan", reason, map[string]any{"planId": pid, "planName": pname, "days": in.Days})
+	s.accountNotice(ctx, uid, "user.subscription_set")
 	if uuidRe.MatchString(in.TicketID) {
 		_, _ = s.insertSupportMessage(ctx, in.TicketID, "system", a.ID, "系统",
 			fmt.Sprintf("客服「%s」已为你开通/延长套餐「%s」%d 天。", a.DisplayName, pname, in.Days), false, nil)
@@ -797,6 +799,7 @@ func (s *Server) supportDeskResetPassword(w http.ResponseWriter, r *http.Request
 		reason = "客服人工重置用户临时密码"
 	}
 	s.logSupportAudit(ctx, a, in.TicketID, uid, "user.reset_password", reason, nil)
+	s.accountNotice(ctx, uid, "user.password_reset")
 	if uuidRe.MatchString(in.TicketID) {
 		_, _ = s.insertSupportMessage(ctx, in.TicketID, "system", a.ID, "系统",
 			fmt.Sprintf("客服「%s」已重置账号临时密码（下次登录需修改密码）。", a.DisplayName), true, nil)
@@ -845,6 +848,7 @@ func (s *Server) supportDeskToggleUserStatus(w http.ResponseWriter, r *http.Requ
 		reason = "客服变更用户状态为 " + in.Status
 	}
 	s.logSupportAudit(ctx, a, in.TicketID, uid, "user.toggle_status", reason, map[string]any{"status": in.Status})
+	s.accountNotice(ctx, uid, "status."+in.Status)
 	if uuidRe.MatchString(in.TicketID) {
 		_, _ = s.insertSupportMessage(ctx, in.TicketID, "system", a.ID, "系统",
 			fmt.Sprintf("客服「%s」已将账号状态变更为 %s（原因：%s）。", a.DisplayName, in.Status, reason), true, nil)

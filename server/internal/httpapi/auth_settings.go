@@ -23,7 +23,7 @@ const (
 )
 
 // hiddenSettings 不出现在 GET /platform/settings（含加密密钥），也不能用 PUT /platform/settings/{key} 改。
-var hiddenSettings = map[string]bool{keyEmail: true, keyGoogle: true, keyTurnstile: true, keyMediaWorker: true}
+var hiddenSettings = map[string]bool{"update.notified": true, protectionKey: true, "oauth.github": true, "oauth.qq": true, "oauth.wechat": true, keyEmail: true, keyGoogle: true, keyTurnstile: true, keyMediaWorker: true}
 
 type emailSettings struct {
 	Enabled     bool   `json:"enabled"`
@@ -51,6 +51,7 @@ type googleSettings struct {
 }
 
 type turnstileSettings struct {
+	Provider     string `json:"provider"`
 	Enabled      bool   `json:"enabled"`
 	SiteKey      string `json:"siteKey"`
 	SecretKeyEnc string `json:"secretKeyEnc,omitempty"`
@@ -71,7 +72,7 @@ func (s *Server) saveSetting(ctx context.Context, key string, v any) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.DB.Exec(ctx, `INSERT INTO settings (key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, key, b)
+	_, err = s.DB.Exec(ctx, `INSERT INTO settings (key,value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=now()`, key, b)
 	return err
 }
 
@@ -137,6 +138,7 @@ func (s *Server) googleCfg(ctx context.Context) (googleSettings, string, bool) {
 func (s *Server) turnstileCfg(ctx context.Context) (turnstileSettings, string, bool) {
 	var t turnstileSettings
 	if !s.loadSetting(ctx, keyTurnstile, &t) || !t.Enabled || strings.TrimSpace(t.SiteKey) == "" {
+		// No challenge for installations that have never configured one.
 		return t, "", false
 	}
 	sec, ok := s.unseal(t.SecretKeyEnc)
@@ -168,7 +170,8 @@ func (s *Server) authSettingsView(r *http.Request) map[string]any {
 			"requireEmailVerification": e.RequireEmailVerification, "webUrl": e.WebURL, "ready": s.emailEnabled(ctx)},
 		"google": map[string]any{"enabled": g.Enabled, "clientId": g.ClientID, "clientSecretSet": g.ClientSecretEnc != "",
 			"allowedDomains": g.AllowedDomains, "redirectUri": g.RedirectURI, "defaultRedirectUri": defaultRedirectURI(r, "google")},
-		"turnstile": map[string]any{"enabled": t.Enabled, "siteKey": t.SiteKey, "secretKeySet": t.SecretKeyEnc != "", "failOpen": t.FailOpen},
+		"social":    s.socialSettings(r),
+		"turnstile": map[string]any{"provider": t.Provider, "enabled": t.Enabled, "siteKey": t.SiteKey, "secretKeySet": t.SecretKeyEnc != "", "failOpen": t.FailOpen},
 	}
 }
 
@@ -243,7 +246,9 @@ func (s *Server) putAuthSetting(w http.ResponseWriter, r *http.Request) {
 		s.audit(r, "settings.email", "setting", keyEmail, map[string]any{"enabled": n.Enabled, "host": n.Host, "port": n.Port,
 			"encryption": n.Encryption, "passwordChanged": in.Password != nil && *in.Password != "" || in.ClearPassword,
 			"requireEmailVerification": n.RequireEmailVerification})
-	case "google":
+	case "google", "github", "qq", "wechat":
+		kind := chi.URLParam(r, "kind")
+		settingKey := "oauth." + kind
 		var in struct {
 			Enabled           bool     `json:"enabled"`
 			ClientID          string   `json:"clientId"`
@@ -256,7 +261,7 @@ func (s *Server) putAuthSetting(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var cur googleSettings
-		s.loadSetting(ctx, keyGoogle, &cur)
+		s.loadSetting(ctx, settingKey, &cur)
 		n := googleSettings{Enabled: in.Enabled, ClientID: strings.TrimSpace(in.ClientID), ClientSecretEnc: cur.ClientSecretEnc,
 			RedirectURI: strings.TrimSpace(in.RedirectURI), AllowedDomains: []string{}}
 		for _, d := range in.AllowedDomains {
@@ -283,18 +288,19 @@ func (s *Server) putAuthSetting(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if n.Enabled && (n.ClientID == "" || n.ClientSecretEnc == "") {
-			writeErr(w, http.StatusBadRequest, "setting.invalid", "启用 Google 登录需要填写客户端 ID 与客户端密钥")
+			writeErr(w, http.StatusBadRequest, "setting.invalid", "启用第三方登录需要填写客户端 ID 与客户端密钥")
 			return
 		}
-		if err := s.saveSetting(ctx, keyGoogle, n); err != nil {
+		if err := s.saveSetting(ctx, settingKey, n); err != nil {
 			writeErr(w, http.StatusInternalServerError, "internal", "服务器错误")
 			return
 		}
-		s.audit(r, "settings.oauth_google", "setting", keyGoogle, map[string]any{"enabled": n.Enabled, "clientId": n.ClientID,
+		s.audit(r, "settings.oauth_"+kind, "setting", settingKey, map[string]any{"enabled": n.Enabled, "clientId": n.ClientID,
 			"secretChanged": in.ClientSecret != nil && *in.ClientSecret != "" || in.ClearClientSecret, "allowedDomains": n.AllowedDomains})
 	case "turnstile":
 		var in struct {
 			Enabled        bool    `json:"enabled"`
+			Provider       string  `json:"provider"`
 			SiteKey        string  `json:"siteKey"`
 			SecretKey      *string `json:"secretKey"`
 			ClearSecretKey bool    `json:"clearSecretKey"`
@@ -305,7 +311,19 @@ func (s *Server) putAuthSetting(w http.ResponseWriter, r *http.Request) {
 		}
 		var cur turnstileSettings
 		s.loadSetting(ctx, keyTurnstile, &cur)
-		n := turnstileSettings{Enabled: in.Enabled, SiteKey: strings.TrimSpace(in.SiteKey), SecretKeyEnc: cur.SecretKeyEnc, FailOpen: in.FailOpen}
+		if in.Provider == "turnstile" {
+			in.Provider = ""
+		}
+		switch in.Provider {
+		case "", "recaptcha", "hcaptcha", "smartcaptcha":
+		default:
+			writeErr(w, 400, "setting.invalid", "未知验证服务")
+			return
+		}
+		if cur.Provider != in.Provider {
+			cur.SecretKeyEnc = ""
+		}
+		n := turnstileSettings{Provider: in.Provider, Enabled: in.Enabled, SiteKey: strings.TrimSpace(in.SiteKey), SecretKeyEnc: cur.SecretKeyEnc, FailOpen: in.FailOpen}
 		if in.SecretKey != nil && *in.SecretKey != "" {
 			n.SecretKeyEnc = s.seal(strings.TrimSpace(*in.SecretKey))
 		}

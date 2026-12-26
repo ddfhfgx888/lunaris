@@ -1,4 +1,9 @@
 {
+ "用户协议":"Terms of use", "隐私政策":"Privacy policy",
+ "正在连接…":"Connecting…",
+ "实时语音":"Live voice","实时语音连接失败":"Call failed","音频将传给 OpenAI，不写入当前对话，由运营方承担费用。":"Audio goes to OpenAI, outside this chat. The operator pays for this call.","通话中":"Connected","挂断":"Hang up",
+ "语音对话，结束录音后发送并朗读":"Voice chat. Stop recording to send and hear the response.",
+ "帮助":"Help", "使用 {0} 登录":"Sign in with {0}", "已取消第三方登录":"Sign-in cancelled", "这个第三方账号的邮箱未验证":"Unverified email", "这个第三方账号已绑定到别的用户":"Account already linked", "第三方登录失败（{0}）":"Sign-in failed ({0})", "请先登录并在网页设置中绑定该第三方账号":"Sign in first and link this provider in web settings.",
  "已是最新版本": "You're on the latest version",
  "检查更新失败：{0}": "Update check failed: {0}",
  "下载失败": "Download failed",
@@ -193,6 +198,7 @@
  "收起输入框": "Collapse input",
  "放大输入框": "Expand input",
  "选择模型": "Choose model",
+ "更多": "More",
  "个性化市场": "Personalization market",
  "定时任务": "Scheduled tasks",
  "对话操作": "Chat actions",

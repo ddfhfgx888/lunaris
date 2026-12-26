@@ -4,15 +4,16 @@ import { motion } from 'motion/react';
 import { copyText, showToast } from '../lib/copy';
 import { attempt, confirmDialog, confirmThen, promptDialog } from '../lib/dialogs';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
-import { BarChart3, Brain, Code2, CreditCard, Download, FileUp, Gift, KeyRound, Layers, Lock, Plus, Search, SlidersHorizontal, Trash2, Settings as SettingsIcon, Tag, User } from 'lucide-react';
+import { AudioLines,BarChart3, Brain, Code2, CreditCard, Download, FileUp, Gift, KeyRound, Layers, Lock, Plus, Search, SlidersHorizontal, Trash2, Settings as SettingsIcon, Tag, User } from 'lucide-react';
 import { api, ApiError, apiUpload } from '../lib/api';
 import { KBPicker, useKBs } from './KBPicker';
-import { usePlan, type SearchMode } from '../lib/plan';
-import { BillingPanel, CodePanel, FocusPanel, General, H, PricingPanel, PrivacyPanel, ProfilePanel, ReflectPanel, UsagePanel, type Focus } from './SettingsPanels';
+import { isFreePlan, usePlan, type SearchMode } from '../lib/plan';
+import { VoicePanel,BillingPanel, CodePanel, FocusPanel, General, H, PricingPanel, PrivacyPanel, ProfilePanel, ReflectPanel, UsagePanel, type Focus } from './SettingsPanels';
 import type { Theme } from './Sidebar';
 import { DefaultModelsPanel } from './DefaultModels';
 import { ReflectStatsPanel } from './ReflectStats';
 import { Button } from './Button';
+import { OfficeBinding } from './OfficeBinding';
 import { SecurityPanel } from './PasswordUi';
 import { DownloadsPanel } from './ClientDownloads';
 import { AssistantsPanel } from './AssistantsPanel';
@@ -44,7 +45,7 @@ const Act = (p: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="
 
 /** 设置集中管理“全局与账号级配置”（含个性化基础预设、记忆、导入数据与开发者附加功能 API Key / 代理令牌）。
  *  对话级开关在输入栏“+”菜单与模型选择器里；高级人格 / 技能 / 连接器在侧边栏“个性化市场”，与设置里的个性化实时同步。 */
-export type SettingsTab = 'general' | 'personalization' | 'profile' | 'memory' | 'import' | 'privacy' | 'billing' | 'pricing' | 'usage' | 'defaults' | 'code' | 'keys' | 'agents' | 'downloads' | 'invite';
+export type SettingsTab = 'voice' | 'general' | 'personalization' | 'profile' | 'memory' | 'import' | 'privacy' | 'billing' | 'pricing' | 'usage' | 'defaults' | 'code' | 'keys' | 'agents' | 'downloads' | 'invite';
 /** 旧页签 → 现在所在的设置页签（移出设置的页签由 ChatView 的 openSettings 跳到对应页面） */
 const LEGACY_TAB: Record<string, SettingsTab> = { features: 'general', focus: 'general', reflect: 'usage', account: 'profile', security: 'profile' };
 /** 这些旧页签已移出设置：ChatView 据此跳到侧边栏页面 */
@@ -54,22 +55,36 @@ declare const __BUILD_ID__: string | undefined;
 /** 构建标识（git 短提交号 + 构建时间，由 web/vite.config.ts 注入；桌面端等未注入时不显示） */
 const buildId = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : '';
 const groups: { title: string; items: { k: SettingsTab; label: string; icon: React.ReactNode }[] }[] = [
-  { title: tr('设置'), items: [
+  { title:tr('常规'), items:[
     { k: 'general', label: tr('常规'), icon: <SettingsIcon {...sz} /> },
+    { k: 'downloads', label: tr('下载客户端'), icon: <Download {...sz} /> },
+  ] },
+  { title:tr('个性化'), items:[
     { k: 'personalization', label: tr('个性化'), icon: <SlidersHorizontal {...sz} /> },
+    { k: 'memory', label: tr('记忆'), icon: <Brain {...sz} /> },
+  ] },
+  { title:tr('模型与语音'), items:[
+    { k: 'defaults', label: tr('默认模型'), icon: <Layers {...sz} /> },
+    { k:'voice', label:tr('语音与角色'), icon:<AudioLines {...sz}/> },
+  ] },
+  { title:tr('账号与安全'), items:[
     { k: 'profile', label: tr('账号与安全'), icon: <User {...sz} /> },
+    { k: 'invite', label: tr('邀请好友'), icon: <Gift {...sz} /> },
+  ] },
+  { title:tr('数据与隐私'), items:[
+    { k: 'privacy', label: tr('数据与隐私'), icon: <Lock {...sz} /> },
+    { k: 'import', label: tr('导入对话与项目'), icon: <FileUp {...sz} /> },
+  ] },
+  { title:tr('套餐与用量'), items:[
     { k: 'billing', label: tr('套餐与账单'), icon: <CreditCard {...sz} /> },
     { k: 'usage', label: tr('使用情况'), icon: <BarChart3 {...sz} /> },
     { k: 'pricing', label: tr('价目表'), icon: <Tag {...sz} /> },
-    { k: 'defaults', label: tr('默认模型'), icon: <Layers {...sz} /> },
-    { k: 'memory', label: tr('记忆'), icon: <Brain {...sz} /> },
-    { k: 'import', label: tr('导入对话与项目'), icon: <FileUp {...sz} /> },
-    { k: 'privacy', label: tr('数据与隐私'), icon: <Lock {...sz} /> },
-    { k: 'invite', label: tr('邀请好友'), icon: <Gift {...sz} /> },
-    { k: 'code', label: 'Code', icon: <Code2 {...sz} /> },
-    { k: 'downloads', label: tr('下载客户端'), icon: <Download {...sz} /> },
   ] },
-  { title: tr('附加功能'), items: [{ k: 'keys', label: 'API Key', icon: <KeyRound {...sz} /> }, { k: 'agents', label: tr('代理令牌'), icon: <Code2 {...sz} /> }] },
+  { title:tr('开发者'), items:[
+    { k: 'code', label: 'Code', icon: <Code2 {...sz} /> },
+    { k:'keys', label:'API Key',icon:<KeyRound {...sz}/> },
+    { k:'agents',label:tr('代理令牌'),icon:<Code2 {...sz}/> },
+  ] },
 ];
 
 export function Settings({ email, displayName, theme, onTheme, allowAuto, approval, onApproval, searchMode, onSearchMode, focus, onFocus, initialTab, onClose, onChanged, projects, onImported, onOpenMarket }: {
@@ -80,6 +95,7 @@ export function Settings({ email, displayName, theme, onTheme, allowAuto, approv
   onImported?: (result: { firstChatId?: string; firstProjectId?: string }) => void;
   onOpenMarket?: () => void;
 }) {
+  const {plan: currentPlan} = usePlan();
   const shown = billingOn() ? groups : groups.map(g => ({ ...g, items: g.items.filter(i => i.k !== 'billing' && i.k !== 'pricing') }));
   const all = shown.flatMap(g => g.items);
   // initialTab 可写成 'billing:buy' / 'billing:redeem'，打开套餐与账单并滚到购买 / 兑换码
@@ -88,46 +104,63 @@ export function Settings({ email, displayName, theme, onTheme, allowAuto, approv
   const [tab, setTab] = useState<SettingsTab>((all.some(t => t.k === first) ? first : 'general') as SettingsTab);
   const [usageView, setUsageView] = useState<'usage' | 'reflect'>(baseTab === 'reflect' ? 'reflect' : 'usage');
   const [q, setQ] = useState('');
+  const [menu,openMenu]=useState(false);
   const reduced = useReducedMotion();
-  const title = all.find(t => t.k === tab)?.label ?? '';
+  const query=q.trim().toLowerCase();
+  const terms:Partial<Record<SettingsTab,string>>={
+    profile:tr('密码 登录 安全 验证码 绑定 钉钉 OAuth'),
+    general:tr('语言 外观 主题 深色 字体 搜索 专注'),
+    voice:tr('朗读 听写 音色 人格'),
+    billing:tr('管理订阅与账单')+' '+tr('续费 兑换 支付 升级'),
+    memory:tr('长期记忆 编辑 删除'),usage:tr('额度 用量 限额'),
+    personalization:tr('称呼 偏好 自定义指令')
+  };
+  const matches=(i:typeof all[number])=>query.split(/\s+/).every(word=>(i.label+' '+i.k+' '+(terms[i.k]??'')).toLowerCase().includes(word));
+  function go(k:SettingsTab){setTab(k);setQ('');openMenu(false)}
+  const section=shown.find(g=>g.items.some(i=>i.k===tab))??shown[0];
+  const title=section.items.length===1?section.items[0].label:section.title;
+  const subTitle=(i:typeof all[number])=>i.k==='billing'&&currentPlan&&!currentPlan.team&&!isFreePlan(currentPlan)?tr('管理订阅与账单'):i.label;
   return (
     <Modal title={tr('设置')} onClose={onClose} wide bare>
       <div className="flex max-md:flex-col h-[min(720px,82dvh)]">
-        <aside className="md:w-[212px] shrink-0 md:border-r border-[var(--lx-border)] p-3 flex md:flex-col gap-1 max-md:overflow-x-auto md:overflow-y-auto" aria-label={tr('设置分类')}>
-          <div className="max-md:hidden relative mb-3">
+        <button type="button" className="md:hidden mx-4 mt-3 mb-1 flex items-center gap-3 rounded-xl px-3 h-10 shrink-0 text-sm font-medium bg-[var(--lx-hover)]" aria-expanded={menu} onClick={()=>{openMenu(!menu);setQ('')}}>{all.find(i=>i.k===tab)?.icon}{title}<span className="ml-auto">{menu?'▴':'▾'}</span></button>
+        <aside className={cx('md:w-[198px] shrink-0 md:border-r border-[var(--lx-border)] bg-[var(--lx-sidebar)] p-3 flex flex-col gap-1 overflow-y-auto max-md:min-h-0 max-md:shrink max-md:grow',!menu&&'max-md:hidden')} aria-label={tr('设置分类')}>
+          <div className="relative mb-3">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--lx-text-2)]" />
-            <input value={q} onChange={e => setQ(e.target.value)} placeholder={tr('搜索')} aria-label={tr('搜索设置')} className="w-full h-9 pl-9 pr-2 rounded-lg border border-[var(--lx-border)] outline-none text-[14px] bg-[var(--lx-surface)]" />
+            <input type="search" value={q} onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){const first=all.find(matches);if(first)go(first.k)}}} onChange={e => setQ(e.target.value)} placeholder={tr('搜索')} aria-label={tr('搜索设置')} className="w-full h-9 pl-9 pr-2 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--lx-accent)] text-[14px] bg-[var(--lx-hover)]" />
           </div>
-          {shown.map(g => {
-            const items = g.items.filter(i => !q || i.label.toLowerCase().includes(q.toLowerCase()));
-            return items.length ? (
-              <div key={g.title} className="max-md:flex md:mb-3">
-                <div className="max-md:hidden px-2.5 pb-1 text-[12px] text-[var(--lx-text-2)]">{g.title}</div>
-                {items.map(i => (
-                  <button key={i.k} type="button" onClick={() => setTab(i.k)} aria-current={tab === i.k}
-                    className={cx('w-full flex items-center gap-3 h-9 px-2.5 rounded-lg text-[14px] text-left whitespace-nowrap transition-[background-color,color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.985]', tab === i.k ? 'bg-[var(--lx-selected)] font-medium text-[var(--lx-text)]' : 'text-[var(--lx-text-2)] hover:text-[var(--lx-text)] hover:bg-[var(--lx-hover)]')}>
-                    <span className={tab === i.k ? 'text-[var(--lx-text)]' : 'text-[var(--lx-text-2)]'}>{i.icon}</span>{i.label}
-                  </button>
-                ))}
-              </div>
-            ) : null;
+          {!all.some(matches)&&<p className="text-sm px-2 text-[var(--lx-text-2)]">{tr('没有匹配的设置')}</p>}
+          {shown.map(g=>{
+            const items=query?g.items.filter(matches):g.items.slice(0,1);
+            return items.map(i=>{
+              const active=query?i.k===tab:g===section;
+              return <button key={i.k} type="button" onClick={()=>go(i.k)} aria-current={active?'page':undefined}
+                className={cx('w-full flex items-center gap-3 h-10 shrink-0 px-3 rounded-xl text-sm text-left transition-colors',active?'bg-[var(--lx-selected)] font-medium text-[var(--lx-text)]':'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]')}>
+                <span className={active?'text-[var(--lx-accent)]':''}>{i.icon}</span>
+                {query||g.items.length===1?subTitle(i):g.title}
+              </button>
+            })
           })}
         </aside>
-        <section className="flex-1 min-w-0 overflow-y-auto p-6">
+        <section key={tab} className={cx("flex-1 min-h-0 min-w-0 overflow-y-auto p-6 max-md:p-4",menu&&"max-md:hidden")}>
           <motion.div
             key={tab}
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduced ? 0.08 : 0.16, ease: EASE_OUT }}
           >
-          <h2 className="text-[18px] font-semibold mb-4 max-md:hidden">{title}</h2>
+          {section.items.length===1&&<h2 className="text-[18px] font-medium mb-4 max-md:hidden">{title}</h2>}
+          {section.items.length>1&&<nav aria-label={title} className="flex flex-wrap gap-1 mb-5 border-b border-[var(--lx-border)]">
+            {section.items.map(i=><button key={i.k} type="button" onClick={()=>go(i.k)} aria-current={i.k===tab?'page':undefined} className={cx('px-2.5 py-2 text-[13px] border-b-2',tab===i.k?'font-medium border-[var(--lx-accent)]':'border-transparent text-[var(--lx-text-2)] hover:text-[var(--lx-text)]')}>{subTitle(i)}</button>)}
+          </nav>}
+          {tab==='voice'&&<VoicePanel/>}
           {tab === 'general' && <>
             <General theme={theme} onTheme={onTheme} allowAuto={allowAuto} approval={approval} onApproval={onApproval} searchMode={searchMode} onSearchMode={onSearchMode} />
             <H>{tr('时间与专注')}</H>
             <FocusPanel focus={focus} onSaved={onFocus} />
           </>}
           {tab === 'personalization' && <PersonalizationSettings displayName={displayName} email={email} onOpenMarket={onOpenMarket} onSaved={onChanged} />}
-          {tab === 'profile' && <><ProfilePanel email={email} onChanged={onChanged} /><SecurityPanel /></>}
+          {tab === 'profile' && <><ProfilePanel email={email} onChanged={onChanged} /><SecurityPanel /><OfficeBinding/></>}
           {tab === 'memory' && <MemorySettings />}
           {tab === 'import' && (
             <ImportPanel
@@ -199,27 +232,27 @@ function KeysTab() {
 const MEM_SOURCE: Record<string, string> = { 'import:chatgpt': 'ChatGPT', 'import:claude': 'Claude', 'import:gemini': 'Gemini', 'import:claude_code': 'Claude Code', 'import:codex': 'Codex', 'import:other': tr('导入') };
 
 export function Memory({ source = '' }: { source?: string }) {
-  const { data, reload } = useList<{ data: { id: string; content: string; projectName: string; source?: string | null }[]; enabled: boolean }>(source ? `/memories?source=${encodeURIComponent(source)}` : '/memories');
+  const { data, reload } = useList<{ data: { id: string; content: string; projectName: string; editedAt?:string; createdAt:string; source?: string | null }[]; enabled: boolean }>(source ? `/memories?source=${encodeURIComponent(source)}` : '/memories');
   const [text, setText] = useState('');
+  const [filter,setFilter]=useState('');
+  const matches=data?.data.filter(m=>[m.content,m.projectName].join(' ').toLowerCase().includes(filter.trim().toLowerCase()));
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-start gap-3 text-sm">
-        <div className="flex-1"><div className="font-medium">{tr('启用记忆')}</div><div className="text-[var(--lx-text-2)]">{tr('模型可以保存并在之后的对话中参考关于你的信息；临时对话不使用。')}</div></div>
-        <Switch label={tr('启用记忆')} checked={data?.enabled ?? true} onChange={async v => { await attempt(() => api('/me/preferences', 'PUT', { memory: v })); reload(); }} />
-      </div>
+      <Field type="search" value={filter} placeholder={tr('搜索记忆或项目')} aria-label={tr('搜索记忆或项目')} onChange={e=>setFilter(e.target.value)}/>
       <form className="flex gap-2" onSubmit={async e => { e.preventDefault(); if (!text.trim()) return; try { await api('/memories', 'POST', { content: text }); setText(''); reload(); } catch (x) { fail(x); } }}>
-        <Field placeholder={tr('手动添加一条记忆')} value={text} onChange={e => setText(e.target.value)} />
+        <Field maxLength={500} placeholder={tr('手动添加一条记忆')} value={text} onChange={e => setText(e.target.value)} />
         <Button type="submit" className="shrink-0">{tr('添加')}</Button>
       </form>
       {data?.data.length === 0 && <div className="text-sm text-[var(--lx-text-2)]">{source ? tr('这个来源下没有记忆。') : tr('还没有记忆。')}</div>}
-      {data?.data.map(m => (
+      {!!data?.data.length && matches?.length===0 && <p className="text-sm">{tr('没有匹配的记忆')}</p>}
+      {matches?.map(m => (
         <Row key={m.id}>
-          <div className="flex-1 text-sm">{m.content}{m.projectName && <span className="text-xs text-[var(--lx-text-3)] ml-2">{tr('项目：')}{m.projectName}</span>}{m.source && <span className="text-xs text-[var(--lx-text-3)] ml-2">{tr('来自 ')}{MEM_SOURCE[m.source] ?? m.source}</span>}</div>
+          <div className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]"><div className="text-xs text-[var(--lx-text-2)] mb-1">{m.editedAt?tr('更新于 {0}',new Date(m.editedAt).toLocaleString(locale)):new Date(m.createdAt).toLocaleDateString(locale)}</div>{m.content}{m.projectName && <span className="text-xs text-[var(--lx-text-3)] ml-2">{tr('项目：')}{m.projectName}</span>}{m.source && <span className="text-xs text-[var(--lx-text-3)] ml-2">{tr('来自 ')}{MEM_SOURCE[m.source] ?? m.source}</span>}</div>
           <Act onClick={async () => { const v = await promptDialog({ title: tr('编辑记忆'), defaultValue: m.content, multiline: true, confirmText: tr('保存') }); if (v?.trim() && await attempt(() => api(`/memories/${m.id}`, 'PATCH', { content: v }))) reload(); }}>{tr('编辑')}</Act>
           <Act onClick={async () => { if (await confirmThen({ title: tr('删除记忆'), message: tr('删除这条记忆？\n{0}', m.content.slice(0, 120)), confirmText: tr('删除') }, () => api(`/memories/${m.id}`, 'DELETE'))) reload(); }}>{tr('删除')}</Act>
         </Row>
       ))}
-      {!!data?.data.length && <div><Button onClick={async () => { if (await confirmDialog({ title: tr('清空全部记忆'), message: tr('清空后无法恢复，确定清空全部记忆吗？'), danger: true }) && await attempt(() => api('/memories/all', 'DELETE'))) reload(); }}>{tr('清空全部')}</Button></div>}
+      {!source && !filter && !!data?.data.length && <div><Button onClick={async () => { if (await confirmDialog({ title: tr('清空全部记忆'), message: tr('清空后无法恢复，确定清空全部记忆吗？'), danger: true }) && await attempt(() => api('/memories/all', 'DELETE'))) reload(); }}>{tr('清空全部')}</Button></div>}
     </div>
   );
 }

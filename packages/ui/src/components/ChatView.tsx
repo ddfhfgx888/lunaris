@@ -78,10 +78,10 @@ function MiniPicker({ icon, label, value, none, items, onPick }: { icon: React.R
   );
 }
 
-export function ChatView({ brand, logoUrl, email, displayName, personalizationPref, balance, plan, models, lockedModels, isAdmin, orgs, canCreateOrg, searchEnabled, searchPref: searchPref0, sandboxEnabled, codeEngines, theme, onTheme, focusPref, speechEnabled, transcribeEnabled, researchEnabled, allowAutoApproval, toolApproval, onAdmin, onConsole, onSwitchOrg, onRefresh, onLogout }: {
+export function ChatView({ brand, logoUrl, email, displayName, personalizationPref, balance, plan, models, lockedModels, isAdmin, ops, orgs, canCreateOrg, searchEnabled, searchPref: searchPref0, sandboxEnabled, codeEngines, theme, onTheme, focusPref, speechEnabled, transcribeEnabled, researchEnabled, allowAutoApproval, toolApproval, onAdmin, onConsole, onSwitchOrg, onRefresh, onLogout }: {
   brand: string; logoUrl?: string | null; email: string; displayName?: string | null;
   personalizationPref?: { nickname?: string; greetingName?: string; showGreetingName?: boolean; personaName?: string };
-  balance: number; plan?: string; models: Model[]; lockedModels?: Model[]; isAdmin: boolean; orgs: OrgInfo[]; canCreateOrg?: boolean;
+  balance: number; plan?: string; models: Model[]; lockedModels?: Model[]; isAdmin: boolean; ops?: boolean; orgs: OrgInfo[]; canCreateOrg?: boolean;
   searchEnabled: boolean; searchPref?: SearchMode; sandboxEnabled: boolean; codeEngines?: { pi?: { local: boolean; cloud: boolean } }; theme: Theme; onTheme: (t: Theme) => void; focusPref?: Partial<Focus>; speechEnabled?: boolean;
   transcribeEnabled: boolean; researchEnabled: boolean; allowAutoApproval: boolean; toolApproval: 'ask' | 'auto' | 'turbo';
   onAdmin: () => void; onConsole: () => void; onSwitchOrg: (id: string) => void; onRefresh: () => void; onLogout: () => void;
@@ -179,6 +179,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   const isNarrow = useMediaQuery('(max-width: 767px)');
   const reduced = useReducedMotion();
   const [sidebar, setSidebar] = useState(() => !narrow());
+  useEffect(() => { if (isNarrow) setSidebar(false); }, [isNarrow]);
   const [speakingId, setSpeakingId] = useState('');
   const audioRef = useRef<{ audio: HTMLAudioElement; url: string } | null>(null);
   useEscapeLayer(sidebar && isNarrow, useCallback(() => setSidebar(false), []));
@@ -237,8 +238,6 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   const [chatProject, setChatProject] = useState<string | null>(null);
   const [chatAssistant, setChatAssistant] = useState<string | null>(null);
   const [settings, setSettings] = useState<{ tab?: string; n?: number } | null>(null);
-  // Free 用户首页输入框下方的升级提示：可关闭，关闭后不再出现
-  const [upTip, setUpTip] = useState(() => prefs.get('upgradeTipHidden') !== '1');
   const [panel, setPanel] = useState<string | null>(null); // 打开的 artifact identifier
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -387,13 +386,13 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     setMsgs(m => m.map(x => (x.id === aId ? { ...x, content: fn(x.content) } : x)));
   }
 
-  async function send(text: string, opts: { parentId?: string | null; root?: boolean; editId?: string } = {}) {
+  async function send(text: string, opts: { voice?:boolean; parentId?: string | null; root?: boolean; editId?: string } = {}) {
     if (busy) return;
     if (!model) { setInput(v => v || text); setError(tr('当前套餐没有可用的模型，请升级套餐后再试')); return; }
     setBusy(true); setError(''); setSettle(null);
     const before = new Set(dropTemp(msgs).map(m => m.id));
     const tmp = tempIds();
-    let aId = tmp.assistant, failure = '';
+    let aId = tmp.assistant, failure = '', voiceReply = '';
     const ctl = new AbortController(); abort.current = ctl;
     stickNow(); // 用户自己发送 / 重新生成：回到底部并恢复跟随
     const sendFiles = opts.parentId !== undefined || opts.root ? [] : files;
@@ -467,6 +466,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
           } else if (event === 'reasoning.hidden') {
             patchLive(aId, c => ({ ...c, reasoningInfo: { visibility: c.reasoningInfo?.visibility ?? 'none', used: true, hidden: data.reason } }));
           } else if (event === 'delta.text' || event === 'delta.reasoning') {
+            if(opts.voice && event==='delta.text') voiceReply += data.text;
             const key = event === 'delta.text' ? 'text' : 'reasoning';
             patchLive(aId, c => ({ ...c, [key]: (c[key] ?? '') + data.text }));
           } else if (event === 'tool.call') {
@@ -485,6 +485,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
           } else if (event === 'citation') {
             patchLive(aId, c => ({ ...c, citations: [...(c.citations ?? []), ...data.items] }));
           } else if (event === 'message.end') {
+            if(opts.voice && voiceReply && !ctl.signal.aborted) void speak(aId,voiceReply);
             // 标题模型较慢时先用首句，生成好后再取一次
             if (data.titlePending && id) { const cid = id; for (const ms of [6000, 24000]) setTimeout(() => { void refreshTitle(cid); }, ms); }
           } else if (event === 'usage') {
@@ -603,7 +604,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   }
 
   const newChat = useCallback(() => {
-    abort.current?.abort(); chatIdRef.current = null; setChatId(null); setChatTitle(''); setThreadStatus(null); setMsgs([]); setLeaf(null); setError(''); setFiles([]); setPanel(null); setImgMode(false); setTemporary(false);
+    abort.current?.abort(); setPending(null); chatIdRef.current = null; setChatId(null); setChatTitle(''); setThreadStatus(null); setMsgs([]); setLeaf(null); setError(''); setFiles([]); setPanel(null); setImgMode(false); setTemporary(false);
     setGreetingSeed(s => s + 1);
     setChatPersona({ mode: 'inherit', presetId: '', name: '' });
     setShare({ team: false, mine: true, shared: false }); setKbIds([]);
@@ -821,7 +822,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       effort={effort} onEffort={e => { setEffort(e); prefs.set('effort', e); }}
       line={lines[model]} onLine={pickLine}
       researchEnabled={researchEnabled} research={research} onResearch={setResearch}
-      transcribeEnabled={transcribeEnabled} onDictated={t => setInput(v => (v ? v + ' ' : '') + t)} onError={setError}
+      onVoice={speechEnabled ? t=>{if(chatIdRef.current===chatId) void send(t,{voice:true});} : undefined} transcribeEnabled={transcribeEnabled} onDictated={t => setInput(v => (v ? v + ' ' : '') + t)} onError={setError}
       approvalAllowed={allowAutoApproval} approval={toolApproval} onApproval={setApproval}
       temporary={temporary && mode === 'chat'}
       plus={plus}
@@ -940,13 +941,6 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
           {composer(true)}
           {mode === 'code' && !temporary && <p className="mt-3 px-3 text-[13px] text-[var(--lx-text-3)] text-center">{tr('在云端沙箱里写代码、运行并迭代。要用已有代码，点输入栏的 + 选“添加代码”。')}</p>}
           {errEl('mt-3')}
-          {mode === 'chat' && !temporary && upTip && isFreePlan(planInfo) && !limitErr && (
-            <div className="mt-3 mx-auto w-fit max-w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-3 py-1.5 rounded-full text-[13px] text-[var(--lx-text-2)] bg-[var(--lx-hover)]" role="note">
-              <span>{tr('当前为 Free 档，升级后可用更多模型与更高用量')}</span>
-              <UpgradeButton variant="ghost" className="!h-7 !px-2 !text-[13px] !text-[var(--lx-accent)]" />
-              <button type="button" aria-label={tr('不再提示')} title={tr('不再提示')} className="grid place-items-center h-6 w-6 rounded-full hover:bg-[var(--lx-selected)] transition-colors duration-150" onClick={() => { setUpTip(false); prefs.set('upgradeTipHidden', '1'); }}><X size={13} /></button>
-            </div>
-          )}
         </div>
         <div className="flex-[3] min-h-10" />
         {mode === 'chat' && !temporary && recent.length > 0 && (
@@ -1115,7 +1109,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       onPin={async c => { await api(`/chats/${c.id}`, 'PATCH', { pinned: !c.pinned }); loadChats(); }}
       onRename={async c => { const t = await promptDialog({ title: tr('重命名对话'), defaultValue: c.title, confirmText: tr('保存') }); if (t?.trim()) { await api(`/chats/${c.id}`, 'PATCH', { title: t.trim() }); loadChats(); if (c.id === chatId) setChatTitle(t.trim()); } }}
       onDelete={async c => { if (!(await confirmDialog({ title: tr('删除对话'), message: tr('确定删除「{0}」吗？删除后无法恢复。', c.title || tr('新对话')), confirmText: tr('删除'), danger: true }))) return; await api(`/chats/${c.id}`, 'DELETE'); if (c.id === chatId) newChat(); loadChats(); }}
-      isAdmin={isAdmin} canConsole={canConsole} canCreateOrg={canCreateOrg}
+      isAdmin={isAdmin || !!ops} canConsole={canConsole} canCreateOrg={canCreateOrg}
       onSettings={openSettings} onAccount={() => openSettings('profile')} onAdmin={onAdmin} onConsole={onConsole} onImport={() => setImportOpen(true)} onLogout={onLogout}
       theme={theme} onTheme={onTheme} onClose={() => setSidebar(false)}
     />
@@ -1254,6 +1248,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
                 </span>
               ) : chatMenu)}
             </div>
+            {isFreePlan(planInfo) && !inTeam && !deviceId && <UpgradeButton variant="quiet" className="shrink-0 rounded-full" />}
             {deviceId && (() => {
               const curDev = devices.find(d => d.id === deviceId);
               return (
@@ -1298,8 +1293,12 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
               transition={{ duration: reduced ? 0.1 : 0.2, ease: EASE_OUT }}
               className="absolute inset-0 z-20 bg-[var(--lx-bg)]"
             >
-              <ProjectPage id={proj.id} models={models.filter(x => !x.hybrid)} onBack={() => { setProjSettings(false); api<{ name: string; goal?: string; deviceId?: string | null }>(`/projects/${proj.id}`).then(d => setProj(p => (p ? { ...p, name: d.name, goal: d.goal, deviceId: d.deviceId ?? null } : p))).catch(() => {}); }}
-                onOpenChat={id => { setProjSettings(false); open(id); }} onStartChat={(_, text) => { setProjSettings(false); if (proj.mainChatId) open(proj.mainChatId).then(() => setInput(text)); }} onChanged={loadMeta} />
+              <ProjectPage id={proj.id} assistants={assistants} models={models.filter(x => !x.hybrid)} onBack={() => { setProjSettings(false); api<{ name: string; goal?: string; deviceId?: string | null }>(`/projects/${proj.id}`).then(d => setProj(p => (p ? { ...p, name: d.name, goal: d.goal, deviceId: d.deviceId ?? null } : p))).catch(() => {}); }}
+                onOpenChat={id => { setProjSettings(false); open(id); }} onStartChat={(pid, text, assistant) => {
+                  newChat(); projRef.current = proj; setProj(proj);
+                  pickMeta('project', pid); pickMeta('assistant', assistant);
+                  if (busy || !model) setInput(text); else setPending({pid, text});
+                }} onChanged={loadMeta} />
             </motion.div>
           )}
         </AnimatePresence>

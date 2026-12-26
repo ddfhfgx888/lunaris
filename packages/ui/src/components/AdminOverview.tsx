@@ -88,6 +88,7 @@ export function OverviewAdmin({ goto }: { goto: (tab: string) => void }) {
   return (
     <>
       <PageActions>
+        <TextLink onClick={()=>goto('operator')}>{tr('次属运营')}</TextLink>
         {d && <span className="text-xs text-[var(--lx-text-2)] mr-1">{tr('更新于 ').trim()} <When at={d.asOf} /></span>}
         <Button size="sm" onClick={() => { load(true); orders.load(); }} disabled={busy}><RefreshCw size={14} className={busy ? 'animate-spin' : ''} />{tr('刷新')}</Button>
       </PageActions>
@@ -95,7 +96,7 @@ export function OverviewAdmin({ goto }: { goto: (tab: string) => void }) {
         const p = d.periods[period];
         const items: { key: string; level: Alert['level']; title: string; detail: string; go: () => void; text: string }[] = [
           ...ORDER_ATTENTION.flatMap(o => { const n = orders.rows.find(r => r.to === o.to)?.total ?? 0; return n ? [{ key: o.to, level: o.level, title: o.title(count(n)), detail: o.detail, go: () => goto(o.to), text: tr('查看订单') }] : []; }),
-          ...(d.users.pending ? [{ key: 'pending', level: 'warn' as const, title: tr('{0} 个用户等待审核', count(d.users.pending)), detail: tr('通过后他们才能开始使用。'), go: () => goto('users?status=pending'), text: tr('去审核') }] : []),
+          ...(d.users.pending ? [{ key: 'pending', level: 'warn' as const, title: tr('{0} 个用户等待审核', count(d.users.pending)), detail: tr('通过后他们才能开始使用。'), go: () => goto('review'), text: tr('去审核') }] : []),
           ...d.alerts.map((a, i) => ({ key: a.code + i, level: a.level, ...alertText(a, d), go: () => (a.action === 'cost-coverage' ? setCoverage(true) : goto(a.link)), text: tr('查看') })),
         ].sort((a, b) => 'dwi'.indexOf(a.level[0]) - 'dwi'.indexOf(b.level[0]));
         const urgent = items.filter(i => i.level !== 'info'), notes = items.filter(i => i.level === 'info');
