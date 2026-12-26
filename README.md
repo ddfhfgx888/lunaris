@@ -9,9 +9,9 @@
 
 *Not another single-user chat wrapper — and 100% free & open-source under **Apache-2.0** (free for commercial use, modification, and white-label self-hosting).* Bring any LLM via native protocols or OpenAI-compatible gateways, and ship a full white-label AI product with **multi-tenant teams, local & cloud coding agents, subscriptions, payments, unit-economics profitability analytics, AI + human customer support, and autonomous operations**.
 
-[Live Demo](https://ai.884864.xyz/en/) · [Open Web App](https://ai.884864.xyz/app/) · [Download Clients](https://ai.884864.xyz/en/download/) · [简体中文](README.zh-CN.md) · [Quick Deploy](#quick-start) · [Providers](docs/PROVIDERS.md) · [API](api/openapi.yaml)
+[Live Demo](https://www.lunariscloud.com/en/) · [Open Web App](https://www.lunariscloud.com/app/) · [Download Clients](https://www.lunariscloud.com/en/download/) · [简体中文](README.zh-CN.md) · [Quick Deploy](#quick-start) · [Providers](docs/PROVIDERS.md) · [API](api/openapi.yaml)
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-ai.884864.xyz-C95E38?style=flat-square)](https://ai.884864.xyz/en/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-www.lunariscloud.com-C95E38?style=flat-square)](https://www.lunariscloud.com/en/)
 [![License](https://img.shields.io/badge/License-Apache--2.0-2563EB?style=flat-square)](LICENSE)
 [![Backend](https://img.shields.io/badge/Backend-Go%20%2B%20PostgreSQL-00ADD8?style=flat-square)](server/)
 [![Web](https://img.shields.io/badge/Web-React%20%2B%20TypeScript-61DAFB?style=flat-square)](packages/ui/)
@@ -38,9 +38,9 @@ Try the full deployed platform right now — including the built-in official web
 
 | Entry | URL | Notes |
 | --- | --- | --- |
-| **Official Site & Pricing** | [ai.884864.xyz/en/](https://ai.884864.xyz/en/) | Built-in marketing site, plans, help center & legal pages |
-| **Web Workspace** | [ai.884864.xyz/app/](https://ai.884864.xyz/app/) | Full chat, artifacts, projects, code, teams & settings |
-| **Native Clients** | [ai.884864.xyz/en/download/](https://ai.884864.xyz/en/download/) | Windows, macOS (Apple Silicon & Intel) & Android downloads with SHA-256 |
+| **Official Site & Pricing** | [www.lunariscloud.com/en/](https://www.lunariscloud.com/en/) | Built-in marketing site, plans, help center & legal pages |
+| **Web Workspace** | [www.lunariscloud.com/app/](https://www.lunariscloud.com/app/) | Full chat, artifacts, projects, code, teams & settings |
+| **Native Clients** | [www.lunariscloud.com/en/download/](https://www.lunariscloud.com/en/download/) | Windows, macOS (Apple Silicon & Intel) & Android downloads with SHA-256 |
 | **Test Account** | `test@884864.xyz` / `Hbl888808` | Shared public demo account — please avoid storing private data |
 
 ---
@@ -107,7 +107,7 @@ Most open-source AI projects give you **either** a single-user chat UI **or** a 
   </tr>
 </table>
 
-> **Native Clients & Live Commercial Admin:** Real captures from the deployed macOS Desktop app, Commercial Admin Console, and Android (Kotlin + Jetpack Compose) app — try them live at [ai.884864.xyz/en/download/](https://ai.884864.xyz/en/download/).
+> **Native Clients & Live Commercial Admin:** Real captures from the deployed macOS Desktop app, Commercial Admin Console, and Android (Kotlin + Jetpack Compose) app — try them live at [www.lunariscloud.com/en/download/](https://www.lunariscloud.com/en/download/).
 
 <table>
   <tr>
@@ -267,7 +267,7 @@ Quality checks: `task check`, `npm run typecheck`, `npm run i18n:check`.
 
 ## Verification & Security Notes
 
-Lunaris is actively deployed and tested in production-like setups (including the live demo at [ai.884864.xyz](https://ai.884864.xyz)), while continuing to harden platform coverage as a pre-release open-source project:
+Lunaris is actively deployed and tested in production-like setups (including the live demo at [www.lunariscloud.com](https://www.lunariscloud.com)), while continuing to harden platform coverage as a pre-release open-source project:
 
 - **Automated & Integration Verification**: Go backend unit/HTTP suites against PostgreSQL, database schema migrations (sequential upgrade verified through migration `00106`), `@lunaris/ui` tests, Electron desktop agent & Pi engine tests, Android unit tests, and full bilingual i18n validation.
 - **Provider & Payment Testing**: Native protocol adapters and payment/OAuth integrations are documented transparently in [docs/PROVIDERS.md](docs/PROVIDERS.md) and [docs/PLATFORM-OPERATIONS.zh-CN.md](docs/PLATFORM-OPERATIONS.zh-CN.md). Always verify your own upstream channels and merchant webhooks with test accounts before going live.

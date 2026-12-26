@@ -9,9 +9,9 @@
 
 *不止是一个开源聊天框，更是一套 **100% 开源免费（Apache-2.0）、支持自由商用与品牌白标自部署、无任何商业授权套路** 的完整商业 AI 平台。* 接入任意主流大模型原生协议或 OpenAI 兼容网关，直接拥有属于你自己的白标 AI 商业平台：**多租户团队与知识库、本地/云端编码 Agent、订阅计费与多渠道支付、真实套餐盈亏分析、AI + 人工客服台、次属 AI 运营、风控审核与内置官网**——全部集成在同一套私有部署架构中。
 
-[在线实机演示](https://ai.884864.xyz/) · [进入 Web 工作台](https://ai.884864.xyz/app/) · [下载三端客户端](https://ai.884864.xyz/download/) · [English](README.md) · [快速部署](#快速开始) · [模型协议](docs/PROVIDERS.md) · [API 契约](api/openapi.yaml)
+[在线实机演示](https://www.lunariscloud.com/) · [进入 Web 工作台](https://www.lunariscloud.com/app/) · [下载三端客户端](https://www.lunariscloud.com/download/) · [English](README.md) · [快速部署](#快速开始) · [模型协议](docs/PROVIDERS.md) · [API 契约](api/openapi.yaml)
 
-[![在线演示](https://img.shields.io/badge/%E5%AE%9E%E6%9C%BA%E6%BC%94%E7%A4%BA-ai.884864.xyz-C95E38?style=flat-square)](https://ai.884864.xyz/)
+[![在线演示](https://img.shields.io/badge/%E5%AE%9E%E6%9C%BA%E6%BC%94%E7%A4%BA-www.lunariscloud.com-C95E38?style=flat-square)](https://www.lunariscloud.com/)
 [![License](https://img.shields.io/badge/License-Apache--2.0-2563EB?style=flat-square)](LICENSE)
 [![后端](https://img.shields.io/badge/%E5%90%8E%E7%AB%AF-Go%20%2B%20PostgreSQL-00ADD8?style=flat-square)](server/)
 [![网页端](https://img.shields.io/badge/%E7%BD%91%E9%A1%B5%E7%AB%AF-React%20%2B%20TypeScript-61DAFB?style=flat-square)](packages/ui/)
@@ -38,9 +38,9 @@
 
 | 入口 | 地址 | 说明 |
 | --- | --- | --- |
-| **官网与套餐页** | [ai.884864.xyz](https://ai.884864.xyz/) | 内置品牌官网、个人/团队套餐对比、帮助中心与合规协议页 |
-| **Web 工作台** | [ai.884864.xyz/app/](https://ai.884864.xyz/app/) | 完整体验对话、Artifacts、项目、Code、团队与个人设置 |
-| **客户端下载** | [ai.884864.xyz/download/](https://ai.884864.xyz/download/) | Windows、macOS（Apple Silicon & Intel）、Android 原生包与 SHA-256 校验 |
+| **官网与套餐页** | [www.lunariscloud.com](https://www.lunariscloud.com/) | 内置品牌官网、个人/团队套餐对比、帮助中心与合规协议页 |
+| **Web 工作台** | [www.lunariscloud.com/app/](https://www.lunariscloud.com/app/) | 完整体验对话、Artifacts、项目、Code、团队与个人设置 |
+| **客户端下载** | [www.lunariscloud.com/download/](https://www.lunariscloud.com/download/) | Windows、macOS（Apple Silicon & Intel）、Android 原生包与 SHA-256 校验 |
 | **测试账号** | `test@884864.xyz` / `Hbl888808` | 公开演示账号，数据共享，请勿存放隐私内容 |
 
 ---
@@ -107,7 +107,7 @@
   </tr>
 </table>
 
-> **原生客户端与商业管理后台实机截图**：以下均截取自真实运行的 macOS 桌面端、商业管理后台与 Android 原生端，可前往 [ai.884864.xyz/download/](https://ai.884864.xyz/download/) 直接下载体验。
+> **原生客户端与商业管理后台实机截图**：以下均截取自真实运行的 macOS 桌面端、商业管理后台与 Android 原生端，可前往 [www.lunariscloud.com/download/](https://www.lunariscloud.com/download/) 直接下载体验。
 
 <table>
   <tr>
@@ -271,7 +271,7 @@ npm ci && npm run web                                  # 启动前端：http://l
 
 ## 验证状态与安全提示
 
-Lunaris 已在实际环境中完整部署运行（在线实机演示：[ai.884864.xyz](https://ai.884864.xyz/)），同时作为持续演进的开源发行版本，我们保持透明的工程说明：
+Lunaris 已在实际环境中完整部署运行（在线实机演示：[www.lunariscloud.com](https://www.lunariscloud.com/)），同时作为持续演进的开源发行版本，我们保持透明的工程说明：
 
 - **自动化与集成验证**：覆盖 Go 后端及 PostgreSQL 全量接口测试、数据库迁移连续升级（已验证至 `00106`）、`@lunaris/ui` 单测、Electron 桌面端本地 Agent 与真实 Pi 引擎契约测试、Android 单测，以及双语文案完整性校验。
 - **模型厂商与第三方接入说明**：各原生模型协议与运营/支付集成的测试范围透明记录在 [docs/PROVIDERS.md](docs/PROVIDERS.md) 与 [docs/PLATFORM-OPERATIONS.zh-CN.md](docs/PLATFORM-OPERATIONS.zh-CN.md)。对外正式运营前，请务必用你自己的上游 Key 与测试商户完成联调验证。
