@@ -150,7 +150,6 @@ fun ModelSheet(
     val c = LunarisTheme.colors
     val cur = models.firstOrNull { it.id == current }
     val efforts = cur?.efforts.orEmpty()
-    var pickingModel by remember { mutableStateOf(cur == null || efforts.isEmpty()) }
     var query by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
     var batch by remember { mutableIntStateOf(30) }
@@ -162,8 +161,8 @@ fun ModelSheet(
         byId[current]?.let { picked[it.id] = it }
         recent.mapNotNull { byId[it] }.forEach { picked.putIfAbsent(it.id, it) }
         models.filter { it.featured }.forEach { picked.putIfAbsent(it.id, it) }
-        if (models.none { it.featured }) models.groupBy { it.vendorLabel.ifBlank { tr("其它") } }.values.forEach { g -> g.take(2).forEach { picked.putIfAbsent(it.id, it) } }
-        picked.values.take(12).toList()
+        if (models.none { it.featured }) models.groupBy { it.vendorLabel.ifBlank { tr("其它") } }.values.forEach { g -> g.take(1).forEach { picked.putIfAbsent(it.id, it) } }
+        picked.values.take(6).toList()
     }
     val commonImages = remember(imageModels, imageModel, recentImages) {
         val byId = imageModels.associateBy { it.id }
@@ -171,8 +170,8 @@ fun ModelSheet(
         byId[imageModel]?.let { picked[it.id] = it }
         recentImages.mapNotNull { byId[it] }.forEach { picked.putIfAbsent(it.id, it) }
         imageModels.filter { it.featured }.forEach { picked.putIfAbsent(it.id, it) }
-        if (picked.size < 3) imageModels.filter { !it.locked }.forEach { picked.putIfAbsent(it.id, it) }
-        picked.values.take(5).toList()
+        if (picked.size < 2) imageModels.filter { !it.locked }.forEach { picked.putIfAbsent(it.id, it) }
+        picked.values.take(3).toList()
     }
 
     @Composable
@@ -189,7 +188,7 @@ fun ModelSheet(
             badge = m.promo?.badge?.takeIf { it.isNotBlank() },
         ) {
             onPick(m.id)
-            if (m.efforts.isNotEmpty()) pickingModel = false else onDismiss()
+            onDismiss()
         }
     }
     @Composable
@@ -206,142 +205,81 @@ fun ModelSheet(
     val canEffort = cur != null && efforts.isNotEmpty()
     val reduce = app.lunaris.ui.components.LocalReduceMotion.current
 
+    // 单层紧凑模型选择器（仿 Claude 移动端）：顶部内联紧凑思考档位分段条 + 精选常用模型列表，避免整屏占满或两级来回跳转
     LunarisSheet(onDismiss) {
-        AnimatedContent(
-            targetState = pickingModel || !canEffort,
-            transitionSpec = {
-                if (reduce) {
-                    ContentTransform(
-                        fadeIn(tween(100)),
-                        fadeOut(tween(80)),
-                        sizeTransform = SizeTransform(clip = true) { _, _ -> snap() },
-                    )
-                } else {
-                    val ease = app.lunaris.ui.theme.Motion.easeOut
-                    val fwd = targetState
-                    val slideIn = slideInHorizontally(tween<IntOffset>(200, easing = ease)) { if (fwd) it / 8 else -it / 8 }
-                    val slideOut = slideOutHorizontally(tween<IntOffset>(150, easing = ease)) { if (fwd) -it / 8 else it / 8 }
-                    ContentTransform(
-                        targetContentEnter = fadeIn(tween(170, easing = ease)) + slideIn,
-                        initialContentExit = fadeOut(tween(120, easing = ease)) + slideOut,
-                        sizeTransform = SizeTransform(clip = true) { _, _ -> tween(220, easing = ease) },
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(tr("选择模型"), style = MaterialTheme.typography.titleMedium, color = c.text)
+                if (cur != null) {
+                    Text(
+                        cur.displayName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.text3,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 12.dp),
                     )
                 }
-            },
-            label = "modelSheetView",
-        ) { showList ->
-            if (!showList && cur != null) {
-                val activeEffort = cur.effectiveEffort(effort)
-                val activeLabel = if (activeEffort == AUTO_EFFORT) tr("自动") else cur.effortName(activeEffort).let { n -> if (n == activeEffort) effortLabel(activeEffort) else n }
-                Column(Modifier.fillMaxWidth()) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s2),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(activeLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = c.accent)
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { pickingModel = true }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(cur.displayName, style = MaterialTheme.typography.bodyMedium, color = c.text2)
-                            cur.promo?.badge?.takeIf { it.isNotBlank() }?.let { PromoBadge(it, compact = true) }
-                            Icon(Icons.Outlined.ChevronRight, tr("切换模型"), Modifier.size(16.dp), tint = c.text3)
-                        }
-                    }
-                    Spacer(Modifier.height(Space.s2))
-                    EffortSlider(cur, effort, onEffort)
-                    if (activeEffort == AUTO_EFFORT) {
-                        Text(
-                            tr("按问题难度自动选择思考深度"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.text3,
-                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = Space.s1),
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s3), horizontalArrangement = Arrangement.End) {
-                        Pill(tr("完成"), onDismiss, selected = true)
-                    }
-                }
+            }
+            if (canEffort && cur != null) {
+                Spacer(Modifier.height(8.dp))
+                EffortSlider(cur, effort, onEffort)
+            }
+            if (models.isEmpty()) Text(if (locked.isEmpty()) tr("尚未配置模型，请联系管理员") else tr("当前账号还不能使用下面的模型"), color = c.text2, modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp))
+            if (models.size + imageModels.size > 10) {
+                Field(query, { query = it; batch = 30 }, tr("搜索模型"), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
             } else {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.s4), verticalAlignment = Alignment.CenterVertically) {
-                        if (canEffort) {
-                            Row(
-                                Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { pickingModel = false }
-                                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(Icons.Outlined.ChevronLeft, tr("返回思考强度"), Modifier.size(18.dp), tint = c.text2)
-                                Text(tr("思考强度"), style = MaterialTheme.typography.labelLarge, color = c.text2)
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Text(tr("切换模型"), style = MaterialTheme.typography.labelLarge, color = c.text3, modifier = Modifier.padding(end = Space.s2))
-                        } else {
-                            SectionLabel(tr("选择模型"), Modifier.weight(1f))
+                Spacer(Modifier.height(6.dp))
+            }
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                if (searching) {
+                    val q = query.trim()
+                    val hit = models.filter { it.displayName.contains(q, true) || it.id.contains(q, true) || it.vendorLabel.contains(q, true) }
+                    val hitImg = imageModels.filter { it.label.contains(q, true) || it.id.contains(q, true) || it.vendorLabel.contains(q, true) }
+                    val hitLocked = locked.filter { it.displayName.contains(q, true) || it.id.contains(q, true) }
+                    hit.forEach { ChatRow(it) }
+                    if (hitImg.isNotEmpty()) { SectionLabel(tr("图像生成"), Modifier.padding(start = 16.dp, top = 8.dp)); hitImg.forEach { ImageRow(it) } }
+                    hitLocked.forEach { LockedRow(it) }
+                    if (hit.isEmpty() && hitImg.isEmpty() && hitLocked.isEmpty()) Text(tr("没有匹配的模型"), color = c.text3, modifier = Modifier.padding(18.dp))
+                } else {
+                    common.forEach { ChatRow(it) }
+                    val moreChat = models.filter { m -> common.none { it.id == m.id } }
+                    val moreImages = imageModels.filter { m -> commonImages.none { it.id == m.id } }
+                    if (moreChat.isNotEmpty() || commonImages.isNotEmpty() || moreImages.isNotEmpty() || locked.isNotEmpty()) {
+                        val rot by animateFloatAsState(if (expanded) 180f else 0f, tween(if (reduce) 0 else app.lunaris.ui.theme.Motion.durFast, easing = app.lunaris.ui.theme.Motion.easeOut), label = "moreChevron")
+                        Row(
+                            Modifier.fillMaxWidth().defaultMinSize(minHeight = 42.dp).clickable { expanded = !expanded }.padding(horizontal = 18.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(tr("更多模型"), style = MaterialTheme.typography.labelLarge, color = c.text2, modifier = Modifier.weight(1f))
+                            Icon(Icons.Outlined.ExpandMore, if (expanded) tr("收起") else tr("展开"), Modifier.size(18.dp).graphicsLayer { rotationZ = rot }, tint = c.text3)
                         }
-                    }
-                    if (models.isEmpty()) Text(if (locked.isEmpty()) tr("尚未配置模型，请联系管理员") else tr("当前账号还不能使用下面的模型"), color = c.text2, modifier = Modifier.padding(Space.s6))
-                    if (models.size + imageModels.size > 8) {
-                        Field(query, { query = it; batch = 30 }, tr("搜索模型"), Modifier.fillMaxWidth().padding(horizontal = Space.s4, vertical = Space.s2))
-                    }
-                    Column(Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
-                        if (searching) {
-                            val q = query.trim()
-                            val hit = models.filter { it.displayName.contains(q, true) || it.id.contains(q, true) || it.vendorLabel.contains(q, true) }
-                            val hitImg = imageModels.filter { it.label.contains(q, true) || it.id.contains(q, true) || it.vendorLabel.contains(q, true) }
-                            val hitLocked = locked.filter { it.displayName.contains(q, true) || it.id.contains(q, true) }
-                            hit.forEach { ChatRow(it) }
-                            if (hitImg.isNotEmpty()) { SectionLabel(tr("图像生成"), Modifier.padding(start = Space.s4, top = Space.s3)); hitImg.forEach { ImageRow(it) } }
-                            hitLocked.forEach { LockedRow(it) }
-                            if (hit.isEmpty() && hitImg.isEmpty() && hitLocked.isEmpty()) Text(tr("没有匹配的模型"), color = c.text3, modifier = Modifier.padding(Space.s6))
-                        } else {
-                            common.forEach { ChatRow(it) }
-                            if (commonImages.isNotEmpty()) {
-                                SectionLabel(tr("图像生成（对话里画图时使用）"), Modifier.padding(start = Space.s4, top = Space.s3))
-                                commonImages.forEach { ImageRow(it) }
-                            }
-                            val moreChat = models.filter { m -> common.none { it.id == m.id } }
-                            val moreImages = imageModels.filter { m -> commonImages.none { it.id == m.id } }
-                            if (moreChat.isNotEmpty() || moreImages.isNotEmpty() || locked.isNotEmpty()) {
-                                val rot by animateFloatAsState(if (expanded) 180f else 0f, tween(if (reduce) 0 else app.lunaris.ui.theme.Motion.durFast, easing = app.lunaris.ui.theme.Motion.easeOut), label = "moreChevron")
-                                Row(
-                                    Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).clickable { expanded = !expanded }.padding(horizontal = Space.s6, vertical = Space.s3),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(tr("更多模型"), style = MaterialTheme.typography.titleMedium, color = c.text2, modifier = Modifier.weight(1f))
-                                    Icon(Icons.Outlined.ExpandMore, if (expanded) tr("收起") else tr("展开"), Modifier.graphicsLayer { rotationZ = rot }, tint = c.text3)
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = if (reduce) fadeIn(tween(120)) else expandVertically(tween(app.lunaris.ui.theme.Motion.durNormal, easing = app.lunaris.ui.theme.Motion.easeOut)) + fadeIn(tween(app.lunaris.ui.theme.Motion.durFast)),
+                            exit = if (reduce) fadeOut(tween(100)) else shrinkVertically(tween(app.lunaris.ui.theme.Motion.durFast, easing = app.lunaris.ui.theme.Motion.easeOut)) + fadeOut(tween(app.lunaris.ui.theme.Motion.durFast)),
+                        ) {
+                            Column {
+                                val groups = moreChat.groupBy { tr(it.vendorLabel.ifBlank { "其它" }) }
+                                    .toList().sortedBy { (k, _) -> vendorOrder.indexOf(k).let { if (it < 0) vendorOrder.size else it } }
+                                var shown = 0
+                                for ((label, list) in groups) {
+                                    if (shown >= batch) break
+                                    SectionLabel(label, Modifier.padding(start = 16.dp, top = 6.dp))
+                                    for (m in list) { if (shown >= batch) break; ChatRow(m); shown++ }
                                 }
-                                AnimatedVisibility(
-                                    visible = expanded,
-                                    enter = if (reduce) fadeIn(tween(120)) else expandVertically(tween(app.lunaris.ui.theme.Motion.durNormal, easing = app.lunaris.ui.theme.Motion.easeOut)) + fadeIn(tween(app.lunaris.ui.theme.Motion.durFast)),
-                                    exit = if (reduce) fadeOut(tween(100)) else shrinkVertically(tween(app.lunaris.ui.theme.Motion.durFast, easing = app.lunaris.ui.theme.Motion.easeOut)) + fadeOut(tween(app.lunaris.ui.theme.Motion.durFast)),
-                                ) {
-                                    Column {
-                                        val groups = moreChat.groupBy { tr(it.vendorLabel.ifBlank { "其它" }) }
-                                            .toList().sortedBy { (k, _) -> vendorOrder.indexOf(k).let { if (it < 0) vendorOrder.size else it } }
-                                        var shown = 0
-                                        for ((label, list) in groups) {
-                                            if (shown >= batch) break
-                                            SectionLabel(label, Modifier.padding(start = Space.s4, top = Space.s2))
-                                            for (m in list) { if (shown >= batch) break; ChatRow(m); shown++ }
-                                        }
-                                        if (shown < moreChat.size) TextButton({ batch += 30 }, Modifier.padding(horizontal = Space.s4)) { Text(tr("显示更多（还有 {0} 个）", moreChat.size - shown), color = c.accent) }
-                                        if (moreImages.isNotEmpty()) { SectionLabel(tr("更多图像模型"), Modifier.padding(start = Space.s4, top = Space.s2)); moreImages.forEach { ImageRow(it) } }
-                                        locked.forEach { LockedRow(it) }
-                                    }
+                                if (shown < moreChat.size) TextButton({ batch += 30 }, Modifier.padding(horizontal = 14.dp)) { Text(tr("显示更多（还有 {0} 个）", moreChat.size - shown), color = c.accent) }
+                                if (commonImages.isNotEmpty() || moreImages.isNotEmpty()) {
+                                    SectionLabel(tr("图像生成（对话里画图时使用）"), Modifier.padding(start = 16.dp, top = 8.dp))
+                                    (commonImages + moreImages).forEach { ImageRow(it) }
                                 }
+                                locked.forEach { LockedRow(it) }
                             }
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.s6, vertical = Space.s3), horizontalArrangement = Arrangement.End) {
-                        Pill(tr("完成"), onDismiss, selected = true)
                     }
                 }
             }
@@ -360,14 +298,19 @@ private fun PickRow(
 ) {
     val c = LunarisTheme.colors
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = !locked, onClick = onClick).padding(horizontal = Space.s6, vertical = Space.s3),
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !locked, onClick = onClick)
+            .background(if (selected) c.accent.copy(alpha = 0.06f) else Color.Transparent)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                     color = if (locked) c.text3 else c.text,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -375,10 +318,10 @@ private fun PickRow(
                 )
                 if (!badge.isNullOrBlank()) PromoBadge(badge, compact = true)
             }
-            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.labelSmall, color = c.text3)
+            if (!subtitle.isNullOrEmpty()) Text(subtitle, style = MaterialTheme.typography.labelSmall, color = c.text3, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        if (locked) Icon(Icons.Outlined.Lock, tr("未解锁"), Modifier.size(18.dp), tint = c.text3)
-        else if (selected) Icon(Icons.Outlined.Check, tr("当前"), tint = c.accent)
+        if (locked) Icon(Icons.Outlined.Lock, tr("未解锁"), Modifier.size(16.dp), tint = c.text3)
+        else if (selected) Icon(Icons.Outlined.Check, tr("当前"), Modifier.size(18.dp), tint = c.accent)
     }
 }
 
@@ -492,7 +435,7 @@ private fun SandboxedWebView(html: String, height: androidx.compose.ui.unit.Dp =
     )
 }
 
-/** 胶囊式思考强度滑块：1:1 跟手连续拖拽 + 过档触感反馈 + 松手平滑吸档。 */
+/** 紧凑分段式思考强度选择器（替代原先 38dp 过粗滑块）。 */
 @Composable
 private fun EffortSlider(model: ModelInfo?, effort: String, onEffort: (String) -> Unit) {
     val c = LunarisTheme.colors
@@ -501,137 +444,40 @@ private fun EffortSlider(model: ModelInfo?, effort: String, onEffort: (String) -
     if (stops.size < 2) return
     val haptic = LocalHapticFeedback.current
     val hapticsOn = app.lunaris.ui.components.LocalHaptics.current
-    val reduce = app.lunaris.ui.components.LocalReduceMotion.current
     fun label(e: String) = if (e == AUTO_EFFORT) tr("自动") else model.effortName(e).let { n -> if (n == e) effortLabel(e) else n }
     val selected = stops.indexOf(model.effectiveEffort(effort)).coerceAtLeast(0)
 
-    // 用 rememberUpdatedState 避免把 selected 放进 pointerInput key 导致拖过一档就中断手势
-    val curSelected by rememberUpdatedState(selected)
-    val curOnEffort by rememberUpdatedState(onEffort)
-    val curHapticsOn by rememberUpdatedState(hapticsOn)
-    var dragRatio by remember(stops) { mutableStateOf<Float?>(null) }
-
-    val targetRatio = dragRatio ?: (selected.toFloat() / (stops.size - 1).toFloat())
-    val animatedRatio by animateFloatAsState(
-        targetValue = targetRatio,
-        animationSpec = tween(if (reduce || dragRatio != null) 0 else 150, easing = app.lunaris.ui.theme.Motion.easeOut),
-        label = "effortRatio",
-    )
-    val ratio = dragRatio ?: animatedRatio
-
-    Column(Modifier.padding(horizontal = Space.s6, vertical = Space.s1)) {
-        val trackH = 38.dp
-        val thumbSize = 30.dp
-        val inset = 4.dp
-        val density = LocalDensity.current
-
-        BoxWithConstraints(
-            Modifier
-                .fillMaxWidth()
-                .height(trackH)
-                .clip(CircleShape)
-                .background(c.text.copy(alpha = 0.09f))
-                .pointerInput(stops) {
-                    val half = with(density) { (trackH / 2).toPx() }
-                    fun ratioOf(x: Float): Float {
-                        val usable = (size.width - half * 2f).coerceAtLeast(1f)
-                        return ((x - half) / usable).coerceIn(0f, 1f)
-                    }
-                    fun commitRatio(r: Float) {
-                        val idx = (r * (stops.size - 1)).roundToInt().coerceIn(0, stops.lastIndex)
-                        if (idx != curSelected) {
-                            if (curHapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            curOnEffort(stops[idx])
-                        }
-                    }
-                    detectTapGestures { offset ->
-                        commitRatio(ratioOf(offset.x))
-                    }
-                }
-                .pointerInput(stops) {
-                    val half = with(density) { (trackH / 2).toPx() }
-                    fun ratioOf(x: Float): Float {
-                        val usable = (size.width - half * 2f).coerceAtLeast(1f)
-                        return ((x - half) / usable).coerceIn(0f, 1f)
-                    }
-                    fun commitRatio(r: Float) {
-                        val idx = (r * (stops.size - 1)).roundToInt().coerceIn(0, stops.lastIndex)
-                        if (idx != curSelected) {
-                            if (curHapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            curOnEffort(stops[idx])
-                        }
-                    }
-                    detectHorizontalDragGestures(
-                        onDragStart = { offset ->
-                            val r = ratioOf(offset.x)
-                            dragRatio = r
-                            commitRatio(r)
-                        },
-                        onDragEnd = { dragRatio = null },
-                        onDragCancel = { dragRatio = null },
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            val r = ratioOf(change.position.x)
-                            dragRatio = r
-                            commitRatio(r)
-                        },
-                    )
-                },
-        ) {
-            val usableDp = (maxWidth - trackH).coerceAtLeast(0.dp)
-            // 左侧强调色填充条
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(CircleShape)
+            .background(c.subtle)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        stops.forEachIndexed { i, e ->
+            val on = i == selected
             Box(
                 Modifier
-                    .fillMaxHeight()
-                    .width(trackH + usableDp * ratio)
+                    .weight(1f)
+                    .height(30.dp)
                     .clip(CircleShape)
-                    .background(c.accent),
-            )
-            // 轨道圆点刻度
-            stops.forEachIndexed { i, _ ->
-                if (i != selected) {
-                    val st = i.toFloat() / (stops.size - 1).toFloat()
-                    val dotX = (trackH / 2) + usableDp * st - 2.5.dp
-                    Box(
-                        Modifier
-                            .offset(x = dotX, y = (trackH - 5.dp) / 2)
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(if (st < ratio) Color.White.copy(alpha = 0.65f) else c.text3.copy(alpha = 0.45f)),
-                    )
-                }
-            }
-            // 纯白圆形滑块拇指
-            Box(
-                Modifier
-                    .offset(x = inset + usableDp * ratio, y = inset)
-                    .size(thumbSize)
-                    .shadow(3.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(Color.White),
-            )
-        }
-
-        Row(Modifier.fillMaxWidth().padding(top = Space.s1), horizontalArrangement = Arrangement.SpaceBetween) {
-            stops.forEachIndexed { i, e ->
-                Box(
-                    Modifier
-                        .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            if (i != selected && hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onEffort(e)
-                        }
-                        .padding(horizontal = Space.s1),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label(e),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (i == selected) c.text else c.text3,
-                    )
-                }
+                    .background(if (on) c.surface else Color.Transparent)
+                    .clickable {
+                        if (!on && hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onEffort(e)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(e),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                    color = if (on) c.accent else c.text2,
+                    maxLines = 1,
+                )
             }
         }
     }

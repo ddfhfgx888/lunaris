@@ -121,7 +121,7 @@ fun AddSheet(
     LunarisSheet(onDismiss, containerColor = c.bg) {
         Column(Modifier.padding(horizontal = Space.s4)) {
             // 顶部栏固定，标题与返回键柔和过渡，不生硬跳变
-            Box(Modifier.fillMaxWidth().height(46.dp)) {
+            Box(Modifier.fillMaxWidth().height(50.dp)) {
                 androidx.compose.animation.AnimatedContent(
                     targetState = page == AddPage.Main,
                     transitionSpec = {
@@ -374,17 +374,17 @@ private fun RowScope.Tile(icon: ImageVector, label: String, onClick: () -> Unit)
         Modifier
             .weight(1f)
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(c.surface)
-            .border(0.5.dp, c.line, RoundedCornerShape(16.dp))
-            .padding(vertical = 13.dp),
+            .border(0.5.dp, c.line, RoundedCornerShape(18.dp))
+            .padding(vertical = 15.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(19.dp), tint = c.text)
+        Box(Modifier.size(46.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = c.text)
         }
-        Text(label, style = MaterialTheme.typography.labelMedium, color = c.text)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text)
     }
 }
 
@@ -394,8 +394,8 @@ private fun Group(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(0.5.dp, c.line, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .border(0.5.dp, c.line, RoundedCornerShape(18.dp))
             .background(c.line),
         verticalArrangement = Arrangement.spacedBy(0.5.dp),
     ) { content() }
@@ -409,17 +409,17 @@ private fun SheetRow(icon: ImageVector, title: String, subtitle: String?, onClic
             .fillMaxWidth()
             .background(c.surface)
             .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
-            .defaultMinSize(minHeight = 48.dp)
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .defaultMinSize(minHeight = 54.dp)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(17.dp), tint = c.text2)
+        Box(Modifier.size(36.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(19.dp), tint = c.text2)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp), color = c.text, maxLines = 1)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp), color = c.text3, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 1)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.text3, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         trailing()
     }
@@ -430,19 +430,19 @@ private fun Toggle(on: Boolean, onChange: () -> Unit) {
     Switch(
         checked = on,
         onCheckedChange = { onChange() },
-        modifier = Modifier.scale(0.82f),
+        modifier = Modifier.scale(0.88f),
         colors = SwitchDefaults.colors(checkedTrackColor = LunarisTheme.colors.accent),
     )
 }
 
 @Composable
 private fun Check() {
-    Icon(Icons.Outlined.Check, tr("当前"), Modifier.size(18.dp), tint = LunarisTheme.colors.accent)
+    Icon(Icons.Outlined.Check, tr("当前"), Modifier.size(20.dp), tint = LunarisTheme.colors.accent)
 }
 
 @Composable
 private fun Chevron() {
-    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = LunarisTheme.colors.text3)
+    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(19.dp), tint = LunarisTheme.colors.text3)
 }
 
 /** Code 会话的权限模式。 */

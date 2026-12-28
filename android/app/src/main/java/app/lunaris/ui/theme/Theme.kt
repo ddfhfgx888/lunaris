@@ -124,23 +124,24 @@ val Mono = FontFamily.Monospace
 fun displayFont(text: String): FontFamily = if (text.all { it.code < 128 }) Serif else Sans
 
 /**
- * 精致克制的移动端排版层级（参照 Claude 移动端）：
- * 正文使用清晰轻盈的 Regular (400 / 15sp)，标题与按钮适度收紧字号与字重，避免安卓中文渲染过粗臃肿。
+ * 参照 Claude 移动端的平衡排版层级：
+ * 保持舒适易读的字号与留白比例，同时采用轻盈克制的字重（正文 Regular 400、标题 Medium/SemiBold 520–600），
+ * 既不显得“老大粗”，也不显局促过小。
  */
 private fun typography(body: FontFamily) = Typography(
-    displaySmall = TextStyle(fontFamily = body, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight(400), letterSpacing = (-0.015).em),
-    headlineLarge = TextStyle(fontFamily = body, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight(600), letterSpacing = (-0.02).em),
-    headlineMedium = TextStyle(fontFamily = body, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight(600), letterSpacing = (-0.015).em),
-    headlineSmall = TextStyle(fontFamily = body, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight(600), letterSpacing = (-0.01).em),
-    titleLarge = TextStyle(fontFamily = body, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight(600), letterSpacing = (-0.01).em),
-    titleMedium = TextStyle(fontFamily = body, fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight(560)),
-    titleSmall = TextStyle(fontFamily = body, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight(540)),
-    bodyLarge = TextStyle(fontFamily = body, fontSize = 15.sp, lineHeight = 23.sp, fontWeight = FontWeight(400)),
-    bodyMedium = TextStyle(fontFamily = body, fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight(400)),
-    bodySmall = TextStyle(fontFamily = body, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight(400), letterSpacing = 0.01.em),
-    labelLarge = TextStyle(fontFamily = body, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight(560)),
-    labelMedium = TextStyle(fontFamily = body, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight(500)),
-    labelSmall = TextStyle(fontFamily = body, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight(450), letterSpacing = 0.01.em),
+    displaySmall = TextStyle(fontFamily = body, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight(400), letterSpacing = (-0.015).em),
+    headlineLarge = TextStyle(fontFamily = body, fontSize = 25.sp, lineHeight = 32.sp, fontWeight = FontWeight(600), letterSpacing = (-0.02).em),
+    headlineMedium = TextStyle(fontFamily = body, fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight(600), letterSpacing = (-0.015).em),
+    headlineSmall = TextStyle(fontFamily = body, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight(600), letterSpacing = (-0.01).em),
+    titleLarge = TextStyle(fontFamily = body, fontSize = 18.5.sp, lineHeight = 24.sp, fontWeight = FontWeight(560), letterSpacing = (-0.01).em),
+    titleMedium = TextStyle(fontFamily = body, fontSize = 16.5.sp, lineHeight = 22.sp, fontWeight = FontWeight(520)),
+    titleSmall = TextStyle(fontFamily = body, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(500)),
+    bodyLarge = TextStyle(fontFamily = body, fontSize = 15.5.sp, lineHeight = 24.sp, fontWeight = FontWeight(400)),
+    bodyMedium = TextStyle(fontFamily = body, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight(400)),
+    bodySmall = TextStyle(fontFamily = body, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight(400), letterSpacing = 0.01.em),
+    labelLarge = TextStyle(fontFamily = body, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(520)),
+    labelMedium = TextStyle(fontFamily = body, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight(480)),
+    labelSmall = TextStyle(fontFamily = body, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight(450), letterSpacing = 0.01.em),
 )
 
 val LocalLunarisColors = staticCompositionLocalOf { lightColors(null) }

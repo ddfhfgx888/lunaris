@@ -65,13 +65,13 @@ fun PrimaryButton(
     val alpha by animateFloatAsState(if (enabled) 1f else 0.35f, tween(if (reduce) 0 else Motion.durFast, easing = Motion.easeOut), label = "primaryAlpha")
     Box(
         modifier
-            .defaultMinSize(minWidth = 112.dp)
-            .height(44.dp)
+            .defaultMinSize(minWidth = 120.dp)
+            .height(48.dp)
             .pressable(enabled = enabled && !loading, onClick = onClick)
             .alpha(alpha)
             .clip(CircleShape)
             .background(c.ink)
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 22.dp)
             .semantics { role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
@@ -104,13 +104,13 @@ fun SecondaryButton(
     val alpha by animateFloatAsState(if (enabled) 1f else 0.35f, tween(if (reduce) 0 else Motion.durFast, easing = Motion.easeOut), label = "secondaryAlpha")
     Box(
         modifier
-            .defaultMinSize(minWidth = 112.dp)
-            .height(44.dp)
+            .defaultMinSize(minWidth = 120.dp)
+            .height(48.dp)
             .pressable(enabled = enabled && !loading, onClick = onClick)
             .alpha(alpha)
             .clip(CircleShape)
             .background(c.subtle)
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 22.dp)
             .semantics { role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
@@ -134,16 +134,16 @@ fun AccentButton(text: String, icon: ImageVector?, onClick: () -> Unit, modifier
     val c = LunarisTheme.colors
     Row(
         modifier
-            .height(42.dp)
+            .height(44.dp)
             .pressable(onClick = onClick)
             .clip(CircleShape)
             .background(c.accent)
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 20.dp)
             .semantics { role = Role.Button },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = c.onAccent)
+        if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = c.onAccent)
         Text(text, color = c.onAccent, style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -166,18 +166,18 @@ fun Pill(
     val iconFg by animateColorAsState(if (selected) c.accent else c.text2, tween(dur, easing = Motion.easeOut), label = "pillIcon")
     Row(
         modifier
-            .defaultMinSize(minHeight = 34.dp)
+            .defaultMinSize(minHeight = 36.dp)
             .pressable(onClick = onClick)
             .clip(CircleShape)
             .background(bg)
             .semantics { role = Role.Button }
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(15.dp), tint = iconFg)
+        if (icon != null) Icon(icon, null, Modifier.size(16.dp), tint = iconFg)
         Text(text, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        if (trailing != null) Icon(trailing, null, Modifier.size(14.dp), tint = if (selected) c.accent.copy(alpha = 0.78f) else c.text3)
+        if (trailing != null) Icon(trailing, null, Modifier.size(15.dp), tint = if (selected) c.accent.copy(alpha = 0.78f) else c.text3)
     }
 }
 
@@ -221,13 +221,13 @@ fun IconButton44(icon: ImageVector, label: String, onClick: () -> Unit, modifier
 fun ActionIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(36.dp)
+            .size(40.dp)
             .pressable(onClick = onClick)
             .clip(CircleShape)
             .semantics { contentDescription = label; role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = LunarisTheme.colors.text2)
+        Icon(icon, null, Modifier.size(18.dp), tint = LunarisTheme.colors.text2)
     }
 }
 
@@ -256,9 +256,9 @@ fun Field(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 46.dp)
-                    .card(RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .defaultMinSize(minHeight = 48.dp)
+                    .card(RoundedCornerShape(13.dp))
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) Text(placeholder, color = c.text3, style = MaterialTheme.typography.bodyLarge)
@@ -328,13 +328,13 @@ fun GroupRow(
                     onClick()
                 } else Modifier
             )
-            .defaultMinSize(minHeight = 50.dp)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .defaultMinSize(minHeight = 54.dp)
+            .padding(horizontal = 15.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(19.dp), tint = iconTint)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = iconTint)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, color = tint, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
             if (subtitle != null) Text(subtitle, color = c.text3, style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }

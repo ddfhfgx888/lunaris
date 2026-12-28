@@ -588,7 +588,7 @@ fun ChatScreen(
                     .statusBarsPadding()
                     .padding(horizontal = Space.s1, vertical = Space.s1),
             ) {
-                Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (onBackToProject != null) IconButton44(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回项目"), onBackToProject, tint = c.text)
                     else IconButton44(LunarisIcons.MenuShort, tr("打开侧边栏"), {
                         focus.clearFocus(force = true)
@@ -901,8 +901,8 @@ private fun EmptyState(
                 greeting,
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFamily = displayFont(greeting),
-                    fontSize = if (compact) 22.sp else 26.sp,
-                    lineHeight = if (compact) 30.sp else 34.sp,
+                    fontSize = if (compact) 25.sp else 29.sp,
+                    lineHeight = if (compact) 33.sp else 38.sp,
                     fontWeight = androidx.compose.ui.text.font.FontWeight(400),
                     letterSpacing = (-0.01).em,
                 ),
@@ -986,7 +986,7 @@ private fun ModeSwitch(mode: String, onMode: (String) -> Unit) {
     val c = LunarisTheme.colors
     val reduce = app.lunaris.ui.components.LocalReduceMotion.current
     val dur = if (reduce) 0 else 200
-    val tabW = 64.dp
+    val tabW = 70.dp
     val thumbOffset by animateDpAsState(
         targetValue = if (mode == "code") tabW else 0.dp,
         animationSpec = tween(dur, easing = app.lunaris.ui.theme.Motion.easeOut),
@@ -997,13 +997,13 @@ private fun ModeSwitch(mode: String, onMode: (String) -> Unit) {
             .clip(CircleShape)
             .background(c.subtle)
             .border(0.5.dp, c.line, CircleShape)
-            .padding(2.5.dp),
+            .padding(3.dp),
     ) {
         Box(
             Modifier
                 .graphicsLayer { translationX = thumbOffset.toPx() }
                 .width(tabW)
-                .height(30.dp)
+                .height(34.dp)
                 .clip(CircleShape)
                 .background(c.surface),
         )
@@ -1014,12 +1014,12 @@ private fun ModeSwitch(mode: String, onMode: (String) -> Unit) {
                 Box(
                     Modifier
                         .width(tabW)
-                        .height(30.dp)
+                        .height(34.dp)
                         .pressable { onMode(key) }
                         .clip(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = fg)
+                    Text(label, style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp), color = fg)
                 }
             }
         }
@@ -1030,14 +1030,14 @@ private fun ModeSwitch(mode: String, onMode: (String) -> Unit) {
 private fun RoundIcon(icon: ImageVector, label: String, bg: Color, tint: Color, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(36.dp)
+            .size(40.dp)
             .pressable(enabled = enabled, onClick = onClick)
             .clip(CircleShape)
             .background(bg)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = tint)
+        Icon(icon, null, Modifier.size(20.dp), tint = tint)
     }
 }
 
@@ -1097,8 +1097,8 @@ private fun Composer(
         }
         if (!micAvailable) return
         if (state.transcribing) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(16.dp), color = c.text2, strokeWidth = 1.8.dp)
+            Box(Modifier.size(40.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = c.text2, strokeWidth = 1.8.dp)
             }
         } else {
             RoundIcon(
@@ -1121,7 +1121,7 @@ private fun Composer(
         val tint by animateColorAsState(targetTint, tween(dur, easing = app.lunaris.ui.theme.Motion.easeOut), label = "sendTint")
         Box(
             Modifier
-                .size(36.dp)
+                .size(40.dp)
                 .pressable(enabled = state.busy || canSend) {
                     if (state.busy) onStop()
                     else {
@@ -1144,7 +1144,7 @@ private fun Composer(
                 },
                 label = "sendIcon",
             ) { isBusy ->
-                Icon(if (isBusy) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward, null, Modifier.size(18.dp), tint = tint)
+                Icon(if (isBusy) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward, null, Modifier.size(20.dp), tint = tint)
             }
         }
     }
@@ -1155,16 +1155,16 @@ private fun Composer(
         Modifier
             .fillMaxWidth()
             .widthIn(max = 720.dp)
-            .card(RoundedCornerShape(24.dp), elevation = 2.dp)
+            .card(RoundedCornerShape(26.dp), elevation = 2.dp)
             .then(
                 if (state.temporary) Modifier.drawBehind {
                     drawRoundRect(
-                        dashColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
+                        dashColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx()),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 8f))),
                     )
                 } else Modifier,
             )
-            .padding(horizontal = 7.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 7.dp)
             .then(
                 if (reduceMotion) Modifier
                 else Modifier.animateContentSize(tween(app.lunaris.ui.theme.Motion.durNormal, easing = app.lunaris.ui.theme.Motion.easeOut)),
@@ -1227,10 +1227,10 @@ private fun Composer(
             LaunchedEffect(input.isEmpty()) { if (input.isEmpty()) big = false }   // 发送 / 清空后恢复
             val dpTween = tween<androidx.compose.ui.unit.Dp>(if (reduceMotion) 0 else app.lunaris.ui.theme.Motion.durNormal, easing = app.lunaris.ui.theme.Motion.easeOut)
             val capH by androidx.compose.animation.core.animateDpAsState(if (big) screenH * 0.6f else screenH * 0.4f, dpTween, label = "composerCap")
-            val minH by androidx.compose.animation.core.animateDpAsState(if (big) screenH * 0.6f else 36.dp, dpTween, label = "composerMin")
+            val minH by androidx.compose.animation.core.animateDpAsState(if (big) screenH * 0.6f else 40.dp, dpTween, label = "composerMin")
             val inputScroll = androidx.compose.foundation.rememberScrollState()
             val showToggle = input.count { it == '\n' } >= 2 || input.length > 120 || big
-            Box(Modifier.weight(1f).heightIn(min = minH, max = capH).padding(horizontal = 8.dp, vertical = 7.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.weight(1f).heightIn(min = minH, max = capH).padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
                 BasicTextField(
                     value = input,
                     onValueChange = onInput,
@@ -1274,19 +1274,19 @@ private fun Composer(
                 Box(Modifier.weight(1f)) {
                     Row(
                         Modifier
-                            .height(32.dp)
+                            .height(36.dp)
                             .pressable(onClick = onModel)
                             .clip(CircleShape)
                             .background(c.subtle)
                             .border(0.5.dp, c.line, CircleShape)
-                            .padding(horizontal = 11.dp)
+                            .padding(horizontal = 12.dp)
                             .semantics { contentDescription = tr("选择模型") },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Text(modelLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Text(modelLabel, style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (effortTag.isNotEmpty()) Text(effortTag, style = MaterialTheme.typography.labelSmall, color = c.text3, maxLines = 1)
-                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = c.text3)
+                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(15.dp), tint = c.text3)
                     }
                 }
                 MicButton()
@@ -1360,15 +1360,15 @@ private fun Sidebar(
                 Modifier
                     .fillMaxWidth()
                     .pressable(onLongClick = { menuFor = item }, onLongClickLabel = tr("对话操作"), onClick = { onOpen(item.id) })
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(rowBg)
-                    .heightIn(min = 40.dp)
-                    .padding(horizontal = 11.dp),
+                    .heightIn(min = 46.dp)
+                    .padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
             ) {
-                Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(15.dp), tint = c.text3) }
-                Text(item.title.ifBlank { tr("新对话") }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp), color = c.text)
+                Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(17.dp), tint = c.text3) }
+                Text(item.title.ifBlank { tr("新对话") }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = c.text)
             }
             DropdownMenu(menuFor?.id == item.id, { menuFor = null }, containerColor = c.surface) {
                 DropdownMenuItem({ Text(if (item.pinned) tr("取消置顶") else tr("置顶")) }, { menuFor = null; onPin(item) })
@@ -1389,12 +1389,12 @@ private fun Sidebar(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(brand, Modifier.weight(1f), style = MaterialTheme.typography.displaySmall.copy(fontFamily = displayFont(brand), fontSize = 23.sp, lineHeight = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(500)), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(brand, Modifier.weight(1f), style = MaterialTheme.typography.displaySmall.copy(fontFamily = displayFont(brand), fontSize = 26.sp, lineHeight = 33.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(450)), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(
-                Modifier.size(40.dp).clip(CircleShape).clickable { searching = !searching; if (!searching) query = "" }.semantics { contentDescription = tr("搜索对话") },
+                Modifier.size(44.dp).clip(CircleShape).clickable { searching = !searching; if (!searching) query = "" }.semantics { contentDescription = tr("搜索对话") },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = c.text2) }
+            ) { Icon(Icons.Outlined.Search, null, Modifier.size(22.dp), tint = c.text2) }
         }
         if (!searching && activeOrg != null) {
             val wsTitle = if (activeOrg.type == "personal") tr("个人空间") else activeOrg.name
@@ -1437,49 +1437,49 @@ private fun Sidebar(
                         Modifier
                             .fillMaxWidth()
                             .pressable { onNavigate(n.dest) }
-                            .clip(RoundedCornerShape(10.dp))
-                            .heightIn(min = 40.dp)
-                            .padding(horizontal = 11.dp),
+                            .clip(RoundedCornerShape(12.dp))
+                            .heightIn(min = 46.dp)
+                            .padding(horizontal = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
                     ) {
-                        Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Icon(n.icon, null, Modifier.size(18.dp), tint = c.text2) }
-                        Text(n.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp), color = c.text)
+                        Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(n.icon, null, Modifier.size(19.dp), tint = c.text2) }
+                        Text(n.label, style = MaterialTheme.typography.bodyLarge, color = c.text)
                     }
                 }
                 item(key = "nav-more") {
                     Box {
                         Row(
-                            Modifier.fillMaxWidth().pressable { more = true }.clip(RoundedCornerShape(10.dp)).heightIn(min = 40.dp).padding(horizontal = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            Modifier.fillMaxWidth().pressable { more = true }.clip(RoundedCornerShape(12.dp)).heightIn(min = 46.dp).padding(horizontal = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
                         ) {
-                            Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.MoreHoriz, null, Modifier.size(18.dp), tint = c.text2) }
-                            Text(tr("更多"), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp), color = c.text)
+                            Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.MoreHoriz, null, Modifier.size(20.dp), tint = c.text2) }
+                            Text(tr("更多"), style = MaterialTheme.typography.bodyLarge, color = c.text)
                         }
                         DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = c.surface, shape = RoundedCornerShape(16.dp)) {
                             secondary.forEach { entry ->
                                 DropdownMenuItem(
                                     text = { Text(entry.label, color = c.text, style = MaterialTheme.typography.bodyMedium) },
-                                    leadingIcon = { Icon(entry.icon, null, Modifier.size(18.dp), tint = c.text2) },
+                                    leadingIcon = { Icon(entry.icon, null, Modifier.size(19.dp), tint = c.text2) },
                                     onClick = { more = false; onNavigate(entry.dest) },
                                 )
                             }
                         }
                     }
                 }
-                item { HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), thickness = 0.5.dp, color = c.line) }
+                item { HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 12.dp), thickness = 0.5.dp, color = c.line) }
             }
             if (pinned.isNotEmpty()) {
-                item(key = "h-pinned") { Text(tr("已置顶"), Modifier.padding(start = 11.dp, top = 6.dp, bottom = 4.dp), color = c.text3, style = MaterialTheme.typography.labelSmall) }
+                item(key = "h-pinned") { Text(tr("已置顶"), Modifier.padding(start = 13.dp, top = 6.dp, bottom = 5.dp), color = c.text3, style = MaterialTheme.typography.labelSmall) }
                 items(pinned, key = { "p-" + it.id }) { ChatRow(it) }
             }
             if (recent.isNotEmpty()) {
-                item(key = "h-recent") { Text(tr("最近使用"), Modifier.padding(start = 11.dp, top = 10.dp, bottom = 4.dp), color = c.text3, style = MaterialTheme.typography.labelSmall) }
+                item(key = "h-recent") { Text(tr("最近使用"), Modifier.padding(start = 13.dp, top = 12.dp, bottom = 5.dp), color = c.text3, style = MaterialTheme.typography.labelSmall) }
                 items(recent, key = { "r-" + it.id }) { ChatRow(it) }
             }
             item { Spacer(Modifier.height(14.dp)) }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             val avSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val avPressed by avSrc.collectIsPressedAsState()
             val avReduce = app.lunaris.ui.components.LocalReduceMotion.current
@@ -1490,7 +1490,7 @@ private fun Sidebar(
             )
             Box(
                 Modifier
-                    .size(38.dp)
+                    .size(42.dp)
                     .graphicsLayer { scaleX = avScale; scaleY = avScale }
                     .clip(CircleShape)
                     .combinedClickable(
@@ -1504,22 +1504,22 @@ private fun Sidebar(
                     .semantics { contentDescription = tr("设置") },
                 contentAlignment = Alignment.Center,
             ) {
-                app.lunaris.ui.Avatar(avatarUrl, email.firstOrNull()?.uppercase() ?: "?", 38.dp)
+                app.lunaris.ui.Avatar(avatarUrl, email.firstOrNull()?.uppercase() ?: "?", 42.dp)
             }
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier
-                    .height(38.dp)
+                    .height(42.dp)
                     .pressable(onClick = onNew)
                     .clip(CircleShape)
                     .background(c.ink)
-                    .padding(horizontal = 18.dp)
+                    .padding(horizontal = 20.dp)
                     .semantics { contentDescription = tr("新建会话") },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(17.dp), tint = c.onInk)
-                Text(tr("新建会话"), style = MaterialTheme.typography.labelMedium, color = c.onInk, maxLines = 1, softWrap = false)
+                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp), tint = c.onInk)
+                Text(tr("新建会话"), style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.5.sp), color = c.onInk, maxLines = 1, softWrap = false)
             }
         }
     }
