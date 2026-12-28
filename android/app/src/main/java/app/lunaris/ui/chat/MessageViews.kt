@@ -174,8 +174,8 @@ fun UserMessage(
                     style = MaterialTheme.typography.bodyLarge,
                     color = c.text,
                     modifier = Modifier
-                        .widthIn(max = 560.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .widthIn(max = 540.dp)
+                        .clip(RoundedCornerShape(18.dp))
                         .background(c.bubble)
                         .combinedClickable(
                             indication = null,
@@ -187,7 +187,7 @@ fun UserMessage(
                             },
                             onLongClickLabel = tr("消息操作"),
                         )
-                        .padding(horizontal = 18.dp, vertical = 11.dp),
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                 )
                 DropdownMenu(menu, { menu = false }, containerColor = c.surface) {
                     DropdownMenuItem({ Text(tr("复制")) }, { copy(m.content.text); menu = false })
@@ -579,8 +579,8 @@ internal fun rememberCopier(): (String) -> Unit {
 @Composable
 private fun chatMarkdownTypography(): com.mikepenz.markdown.model.MarkdownTypography {
     val body = MaterialTheme.typography.bodyLarge
-    fun h(size: Int) = body.copy(fontSize = size.sp, lineHeight = (size + 8).sp, fontWeight = FontWeight.SemiBold)
-    return markdownTypography(h1 = h(22), h2 = h(19), h3 = h(17), h4 = h(16), h5 = h(16), h6 = h(16))
+    fun h(size: Int) = body.copy(fontSize = size.sp, lineHeight = (size + 7).sp, fontWeight = FontWeight.SemiBold)
+    return markdownTypography(h1 = h(19), h2 = h(17), h3 = h(16), h4 = h(15), h5 = h(15), h6 = h(15))
 }
 
 /** 对话里由画图工具生成的图片：取一次详情，进行中每 2 秒刷新，完成后按真实比例清晰显示，点开提供保存、分享、再生成与删除。 */

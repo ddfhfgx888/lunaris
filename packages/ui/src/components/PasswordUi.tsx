@@ -1,8 +1,9 @@
 // 修改密码相关界面：设置里的“安全”面板、管理员重置后的强制改密页、管理端“重置密码”弹窗。
 import { tr } from '../i18n';
 import { copyText } from '../lib/copy';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError, setTokens } from '../lib/api';
+import { ShieldCheck } from 'lucide-react';
 import { Button } from './Button';
 import { Brand } from './AuthView';
 import { Modal, cx, fieldCls, fieldStyle } from './ui';
@@ -61,6 +62,142 @@ export function ChangePasswordForm({ onDone, forced = false, noPassword = false 
   );
 }
 
+type TwoFAStatus = { enabled: boolean; backupCodesRemaining: number };
+type TwoFASetup = { secret: string; issuer: string; uri: string };
+
+/** 两步验证（TOTP 2FA）：绑定身份验证器 + 一次性备用恢复码 */
+function TwoFactorSection() {
+  const [status, setStatus] = useState<TwoFAStatus | null>(null);
+  const [setup, setSetup] = useState<TwoFASetup | null>(null);
+  const [code, setCode] = useState('');
+  const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [disabling, setDisabling] = useState(false);
+  const [disablePw, setDisablePw] = useState('');
+  const [disableCode, setDisableCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copied, setCopied] = useState('');
+
+  async function loadStatus() {
+    try { setStatus(await api<TwoFAStatus>('/me/2fa')); } catch { /* 忽略 */ }
+  }
+  useEffect(() => { void loadStatus(); }, []);
+
+  async function startSetup() {
+    setBusy(true); setMsg(null); setBackupCodes(null);
+    try {
+      setSetup(await api<TwoFASetup>('/me/2fa/setup', 'POST', {}));
+      setCode('');
+    } catch (e) { setMsg({ ok: false, text: errText(e) }); }
+    finally { setBusy(false); }
+  }
+
+  async function confirmEnable(e: React.FormEvent) {
+    e.preventDefault();
+    if (!code.trim()) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api<{ enabled: boolean; backupCodes: string[]; backupCodesRemaining: number }>('/me/2fa/enable', 'POST', { code: code.trim() });
+      setStatus({ enabled: r.enabled, backupCodesRemaining: r.backupCodesRemaining });
+      setBackupCodes(r.backupCodes);
+      setSetup(null); setCode('');
+      setMsg({ ok: true, text: tr('两步验证已开启，请立即妥善保存下方一次性恢复码。') });
+    } catch (x) { setMsg({ ok: false, text: errText(x) }); }
+    finally { setBusy(false); }
+  }
+
+  async function confirmDisable(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api<TwoFAStatus>('/me/2fa/disable', 'POST', { password: disablePw, code: disableCode.trim() });
+      setStatus(r); setDisabling(false); setDisablePw(''); setDisableCode(''); setBackupCodes(null);
+      setMsg({ ok: true, text: tr('两步验证已关闭。') });
+    } catch (x) { setMsg({ ok: false, text: errText(x) }); }
+    finally { setBusy(false); }
+  }
+
+  async function copy(label: string, text: string) {
+    if (await copyText(text)) { setCopied(label); setTimeout(() => setCopied(''), 2000); }
+  }
+
+  const fmtSecret = (s: string) => s.replace(/(.{4})/g, '$1 ').trim();
+
+  return (
+    <div className="mt-7 pt-6 border-t border-[var(--lx-border)] max-w-xl">
+      <div className="flex items-center justify-between gap-3 mb-1">
+        <div className="flex items-center gap-2">
+          <ShieldCheck size={17} className="text-[var(--lx-accent)]" />
+          <h3 className="text-[16px] font-semibold">{tr('两步验证（2FA）')}</h3>
+        </div>
+        {status && (
+          <span className={cx('px-2 py-0.5 rounded-full text-[12px] font-medium', status.enabled ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-[var(--lx-hover)] text-[var(--lx-text-2)]')}>
+            {status.enabled ? tr('已开启') : tr('未开启')}
+          </span>
+        )}
+      </div>
+      <p className="text-[13px] text-[var(--lx-text-2)] mb-3">
+        {tr('开启后，密码登录时需要输入身份验证器（Google Authenticator、Microsoft Authenticator、1Password 等）生成的 6 位动态验证码，并自动提升账号信任分。')}
+      </p>
+
+      {msg && <div role="alert" className={cx('text-[13px] mb-3', msg.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--lx-danger)]')}>{msg.text}</div>}
+
+      {backupCodes && backupCodes.length > 0 && (
+        <div className="mb-4 rounded-xl border border-[var(--lx-border)] bg-[var(--lx-hover)]/60 p-3.5">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[13px] font-medium">{tr('一次性备用恢复码（仅显示这一次）')}</span>
+            <Button size="sm" onClick={() => void copy('backup', backupCodes.join('\n'))}>
+              {copied === 'backup' ? tr('已复制') : tr('复制全部')}
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono text-[13px]">
+            {backupCodes.map(c => <code key={c} className="rounded bg-[var(--lx-surface)] border border-[var(--lx-border)] px-2 py-1 text-center select-all">{c}</code>)}
+          </div>
+        </div>
+      )}
+
+      {!status ? null : status.enabled ? (
+        <div className="flex flex-col gap-3">
+          <div className="text-[13px] text-[var(--lx-text-2)]">
+            {tr('当前剩余 {0} 个一次性备用恢复码。', status.backupCodesRemaining)}
+          </div>
+          {!disabling ? (
+            <div><Button onClick={() => { setDisabling(true); setMsg(null); }}>{tr('关闭两步验证')}</Button></div>
+          ) : (
+            <form onSubmit={confirmDisable} className="flex flex-col gap-2.5 max-w-sm rounded-xl border border-[var(--lx-border)] p-3.5">
+              <div className="text-[13px] font-medium">{tr('输入 6 位动态验证码、恢复码或当前登录密码以关闭')}</div>
+              <input className={fieldCls} style={{ ...fieldStyle, height: 38 }} placeholder={tr('6 位动态验证码或恢复码（选填）')} value={disableCode} onChange={e => setDisableCode(e.target.value)} />
+              <input className={fieldCls} style={{ ...fieldStyle, height: 38 }} type="password" placeholder={tr('或输入当前登录密码（选填）')} value={disablePw} onChange={e => setDisablePw(e.target.value)} />
+              <div className="flex gap-2">
+                <Button variant="danger" type="submit" disabled={busy || (!disableCode.trim() && !disablePw)}>{tr('确认关闭')}</Button>
+                <Button type="button" onClick={() => { setDisabling(false); setDisablePw(''); setDisableCode(''); }}>{tr('取消')}</Button>
+              </div>
+            </form>
+          )}
+        </div>
+      ) : !setup ? (
+        <div><Button variant="primary" onClick={() => void startSetup()} disabled={busy}>{tr('开启两步验证')}</Button></div>
+      ) : (
+        <form onSubmit={confirmEnable} className="flex flex-col gap-3 rounded-xl border border-[var(--lx-border)] p-4 bg-[var(--lx-surface)]">
+          <div className="text-[13.5px] font-medium">{tr('第 1 步：在身份验证器中添加账号')}</div>
+          <p className="text-[12.5px] text-[var(--lx-text-2)]">{tr('打开验证器应用，选择“输入设置密钥”（基于时间 TOTP，30 秒刷新），填入下方密钥或直接打开配置链接：')}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <code className="px-2.5 py-1.5 rounded-lg bg-[var(--lx-hover)] border border-[var(--lx-border)] font-mono text-[13.5px] tracking-wider select-all">{fmtSecret(setup.secret)}</code>
+            <Button size="sm" type="button" onClick={() => void copy('secret', setup.secret)}>{copied === 'secret' ? tr('已复制') : tr('复制密钥')}</Button>
+            <a href={setup.uri} className="text-[12.5px] text-[var(--lx-accent)] underline underline-offset-2">{tr('在本地验证器中打开')}</a>
+          </div>
+          <div className="text-[13.5px] font-medium mt-1">{tr('第 2 步：输入 6 位动态验证码完成验证')}</div>
+          <div className="flex gap-2 max-w-xs">
+            <input className={fieldCls} style={{ ...fieldStyle, height: 38 }} inputMode="numeric" maxLength={6} placeholder={tr('6 位数字验证码')} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} required />
+            <Button variant="primary" type="submit" disabled={busy || code.length < 6}>{tr('验证并开启')}</Button>
+          </div>
+          <div><Button size="sm" type="button" onClick={() => { setSetup(null); setCode(''); }}>{tr('取消')}</Button></div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 /** 设置里“账号”页底部的安全区块 */
 export function SecurityPanel() {
   const { data, reload } = useIdentities();
@@ -68,6 +205,7 @@ export function SecurityPanel() {
   return (
     <div>
       <LoginMethods data={data} reload={reload} />
+      <TwoFactorSection />
       <h3 className="text-[16px] font-semibold mt-7 mb-1">{noPw ? tr('设置密码') : tr('修改密码')}</h3>
       <p className="text-[13px] text-[var(--lx-text-2)] mb-3">{noPw ? tr('设置后可以用邮箱和密码登录；') : tr('修改后，')}{tr('你在其他设备上的登录会全部退出。')}</p>
       <ChangePasswordForm key={noPw ? 'set' : 'change'} noPassword={noPw} onDone={reload} />

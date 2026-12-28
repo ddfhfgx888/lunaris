@@ -12,6 +12,9 @@ class VoiceRecorder(private val context: Context) {
 
     val isRecording: Boolean get() = recorder != null
 
+    /** 当前麦克风音量峰值（0..32767），用于 Live 语音光球律动与静音自动断句。 */
+    fun maxAmplitude(): Int = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+
     fun start() {
         val f = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
         @Suppress("DEPRECATION")

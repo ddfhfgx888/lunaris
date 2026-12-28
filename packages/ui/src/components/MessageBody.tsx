@@ -2,10 +2,10 @@ import { tr } from '../i18n';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { GenerationInline, type Generation } from './Gallery';
-import { AlertTriangle, Check, FileCode2, Globe, Image as ImageIcon, ChevronRight, Wrench } from 'lucide-react';
+import { AlertTriangle, BookmarkCheck, Check, FileCode2, Globe, Image as ImageIcon, ChevronRight, RotateCcw, Wrench } from 'lucide-react';
 import { splitArtifacts, type Artifact } from '../lib/artifacts';
 import type { Msg } from '../lib/tree';
-import { getHost } from '../lib/api';
+import { api, getHost } from '../lib/api';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { Button } from './Button';
 import { Markdown } from './Markdown';
@@ -61,9 +61,80 @@ function stepText(s: NonNullable<Msg['content']['steps']>[number]) {
   if (s.name === 'spawn_thread') { const a = (s.args ?? {}) as { title?: string }; return a.title ? tr('派出子线程：{0}', a.title) : tr('派出子线程'); }
   const a = (s.args ?? {}) as { query?: string; content?: string; command?: string; name?: string; path?: string };
   const detail = a.query ?? a.command ?? a.path ?? a.name ?? a.content ?? ''; // 写文件时显示路径，不是内容
-  const memorySaved = s.name === 'memory_save' && !s.running && !s.error && ['已更新记忆。','已保存。'].includes(s.output ?? ''); // i18n-ignore server tool results
+  const memorySaved = s.name === 'memory_save' && !s.running && !s.error && /^(已更新记忆。|已保存。)/.test(s.output ?? ''); // i18n-ignore server tool results
   const name = memorySaved ? tr('已更新记忆') : s.name === 'web_search' && !s.running && !s.error ? tr('已联网搜索') : s.name === 'generate_image' ? (s.running ? tr('正在生成图片…') : s.error ? tr('生成图片') : tr('已生成图片')) : nameOf(s);
   return `${name}${detail ? `${tr('：')}${detail}` : ''}`;
+}
+
+function isMemorySavedStep(s: NonNullable<Msg['content']['steps']>[number]) {
+  return s.name === 'memory_save' && !s.running && !s.error && /^(已更新记忆。|已保存。)/.test(s.output ?? ''); // i18n-ignore server tool results
+}
+
+function extractMemoryId(output?: string): string | null {
+  const m = /\[memory_id=([0-9a-f-]+)\]/i.exec(output ?? '');
+  return m ? m[1] : null;
+}
+
+function MemoryNoticeCard({ step }: { step: NonNullable<Msg['content']['steps']>[number] }) {
+  const args = (step.args ?? {}) as { content?: string; previous?: string };
+  const content = (args.content ?? '').trim();
+  const previous = (args.previous ?? '').trim();
+  const [state, setState] = useState<'saved' | 'undoing' | 'undone' | 'err'>('saved');
+  const [errMsg, setErrMsg] = useState('');
+
+  async function undo() {
+    setState('undoing'); setErrMsg('');
+    try {
+      let id = extractMemoryId(step.output);
+      if (!id && content) {
+        const res = await api<{ data: { id: string; content: string }[] }>('/memories');
+        id = (res.data ?? []).find(x => x.content.trim() === content)?.id ?? null;
+      }
+      if (!id) throw new Error(tr('未找到对应记忆，可能已被修改或删除'));
+      if (previous) {
+        await api(`/memories/${encodeURIComponent(id)}`, 'PATCH', { content: previous });
+      } else {
+        await api(`/memories/${encodeURIComponent(id)}`, 'DELETE');
+      }
+      setState('undone');
+    } catch (e) {
+      setState('err');
+      setErrMsg(e instanceof Error ? e.message : tr('撤销失败'));
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-[var(--lx-border)] bg-[var(--lx-card)] px-3.5 py-2.5 text-sm max-w-xl">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--lx-text)]">
+          <BookmarkCheck size={14} className="text-[var(--lx-accent)] shrink-0" />
+          {state === 'undone' ? tr('已撤销记忆改动') : previous ? tr('已更新记忆') : tr('已保存记忆')}
+        </span>
+        {state !== 'undone' && (
+          <button
+            type="button"
+            disabled={state === 'undoing'}
+            onClick={() => void undo()}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)] disabled:opacity-50"
+          >
+            <RotateCcw size={12} />
+            {state === 'undoing' ? tr('撤销中…') : tr('撤销')}
+          </button>
+        )}
+      </div>
+      {content && (
+        <div className={cx('mt-1 text-[13px] text-[var(--lx-text-2)] break-words', state === 'undone' && 'line-through opacity-60')}>
+          {content}
+        </div>
+      )}
+      {previous && state !== 'undone' && (
+        <div className="mt-1 text-[11.5px] text-[var(--lx-text-3)] break-words">
+          {tr('原记忆：{0}', previous)}
+        </div>
+      )}
+      {state === 'err' && errMsg && <div className="mt-1 text-xs text-[var(--lx-danger)]">{errMsg}</div>}
+    </div>
+  );
 }
 
 /** 步骤里的报错是给模型看的中文原文，常见的几种按界面语言显示 */
@@ -147,6 +218,9 @@ export function MessageBody({ m, onOpenArtifact, onOpenThread, activeArtifact, o
         <ol className="flex flex-col gap-1.5" aria-label={tr('工具步骤')}>
           {visibleSteps.map(s => (
             <li key={s.id} className="flex flex-col gap-2">
+              {isMemorySavedStep(s) ? (
+                <MemoryNoticeCard step={s} />
+              ) : (
               <div className="flex flex-wrap items-start gap-x-2 gap-y-0.5 min-w-0 text-sm text-[var(--lx-text-2)]">
                 <span aria-hidden className="shrink-0 h-5 inline-flex items-center">
                   {s.error ? <AlertTriangle size={14} className="text-[var(--lx-warning)]" /> : s.running ? <ThinkingMark size={15} /> : s.name === 'web_search' || s.name === 'web_fetch' ? <Globe size={14} /> : <Check size={14} />}
@@ -166,6 +240,7 @@ export function MessageBody({ m, onOpenArtifact, onOpenThread, activeArtifact, o
                   return <span className="text-xs leading-5 text-[var(--lx-text-3)] min-w-0 max-w-full break-words">{summary}</span>;
                 })()}
               </div>
+              )}
               {s.link && !s.error && <LinkCardView link={s.link} />}
               {s.confirming && (
                 <div role="alertdialog" aria-label={tr('需要确认')} className="lx-pop p-4 flex flex-col gap-3 max-w-md" style={{ borderRadius: 'var(--lx-radius-card)' }}>

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/lunaris-ai/lunaris/server/internal/gateway"
 )
 
@@ -132,25 +133,27 @@ var memorySaveTool = serverTool{
 			return deny, nil
 		}
 		if prev := strings.TrimSpace(a.Previous); prev != "" {
-			result, err := env.s.DB.Exec(ctx, `UPDATE memories SET content=$4,edited_at=now() WHERE user_id=$1 AND project_id IS NOT DISTINCT FROM $2::uuid AND content=$3 AND (SELECT count(*) FROM memories WHERE user_id=$1 AND project_id IS NOT DISTINCT FROM $2::uuid AND content=$3)=1`, env.userID, env.projectID, prev, content)
+			var updatedID string
+			err := env.s.DB.QueryRow(ctx, `UPDATE memories SET content=$4,edited_at=now() WHERE user_id=$1 AND project_id IS NOT DISTINCT FROM $2::uuid AND content=$3 AND (SELECT count(*) FROM memories WHERE user_id=$1 AND project_id IS NOT DISTINCT FROM $2::uuid AND content=$3)=1 RETURNING id::text`, env.userID, env.projectID, prev, content).Scan(&updatedID)
 			if err != nil {
+				if err == pgx.ErrNoRows {
+					return "没有唯一匹配的旧记忆，未修改。请让用户在记忆设置中确认。", nil
+				}
 				return "", err
 			}
-			if result.RowsAffected() == 0 {
-				return "没有唯一匹配的旧记忆，未修改。请让用户在记忆设置中确认。", nil
-			}
-			return "已更新记忆。", nil
+			return "已更新记忆。[memory_id=" + updatedID + "]", nil
 		}
 		var n int
 		_ = env.s.DB.QueryRow(ctx, `SELECT count(*) FROM memories WHERE user_id=$1`, env.userID).Scan(&n)
 		if n >= 200 {
 			return "", fmt.Errorf("记忆已达上限（200 条），请让用户在设置中清理")
 		}
-		_, err := env.s.DB.Exec(ctx, `INSERT INTO memories (user_id, project_id, content) VALUES ($1,$2,$3)`, env.userID, env.projectID, content)
+		var savedID string
+		err := env.s.DB.QueryRow(ctx, `INSERT INTO memories (user_id, project_id, content) VALUES ($1,$2,$3) RETURNING id::text`, env.userID, env.projectID, content).Scan(&savedID)
 		if err != nil {
 			return "", err
 		}
-		return "已保存。", nil
+		return "已保存。[memory_id=" + savedID + "]", nil
 	},
 }
 

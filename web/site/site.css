@@ -329,6 +329,25 @@ span.no { color: var(--ink-2); }
 .guide summary{cursor:pointer;font-weight:500;list-style:none;display:flex;justify-content:space-between;gap:16px}.guide summary::after{content:'+';font:400 23px/1.25 Inter;color:var(--ink-2)}.guide details[open] summary::after{content:'−'}.guide details p{margin-top:12px}
 .guide p{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink-2)}
 .guide .btn{margin:36px 16px 0 0}
+.help-chips{display:flex;flex-wrap:wrap;gap:10px;margin:-14px 0 26px}
+.help-chip{padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink-2);font-size:.875rem;cursor:pointer;transition:border-color .15s,color .15s}
+.help-chip:hover{border-color:var(--ink);color:var(--ink)}
+.help-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.help-fab-wrap{position:fixed;right:clamp(16px,3vw,32px);bottom:clamp(16px,3vw,32px);z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+.help-fab{display:inline-flex;align-items:center;gap:10px;height:58px;padding:0 22px;border-radius:999px;border:1px solid var(--line);background:var(--ink);color:var(--ground);font-size:1rem;font-weight:550;cursor:pointer;box-shadow:0 12px 32px rgb(0 0 0 / .18);transition:transform .16s var(--ease)}
+.help-fab:hover{transform:translateY(-2px)}
+.help-drawer{width:min(420px,calc(100vw - 28px));height:min(620px,calc(100vh - 110px));display:flex;flex-direction:column;border-radius:20px;border:1px solid var(--line);background:var(--raised);box-shadow:0 20px 56px rgb(0 0 0 / .22);overflow:hidden}
+.help-drawer[hidden]{display:none}
+.help-drawer-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line);background:var(--ground)}
+.help-drawer-head b{display:block;font-size:1rem}
+.help-drawer-head small{display:block;color:var(--ink-2);font-size:.8rem;margin-top:2px}
+.help-drawer-close{border:0;background:transparent;color:var(--ink-2);font-size:24px;line-height:1;padding:2px 6px;cursor:pointer}
+.help-drawer-quick{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--ground)}
+.help-drawer-quick button{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--ink);font-size:.8rem;cursor:pointer}
+.help-drawer-quick button:hover{border-color:var(--ink)}
+.help-drawer-body{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
+.help-drawer-hint{padding:24px;text-align:center;color:var(--ink-2);font-size:.9rem}
+.help-drawer-frame{width:100%;height:100%;border:0;background:var(--raised)}
 
 /* Keep product examples prominent, with the same quiet surface as the editor. */
 :root:not([data-theme=dark]){--ground:#faf9f6;--raised:#fffefa;--sunk:#f0efe9;--ink:#252522;--ink-2:#62615b;--line:#dfded7;--glass:rgb(250 249 246 / .94)}

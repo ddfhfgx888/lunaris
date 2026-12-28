@@ -117,16 +117,31 @@ function TurnstileCard({ init, onSaved }: P<'turnstile'>) {
   const d = useDraft({ provider:init.provider || 'turnstile', enabled: init.enabled, siteKey: init.siteKey, failOpen: init.failOpen, secret: '' });
   const { saving, err, save } = useSave('/platform/auth-settings/turnstile', onSaved);
   const f = d.v!;
+  const siteKeyHelp = f.provider === 'aliyun'
+    ? tr('阿里云格式：Prefix:SceneId（在阿里云验证码 2.0 控制台获取身份标与场景 ID）。')
+    : f.provider === 'tencent'
+      ? tr('腾讯云格式：CaptchaAppId（天御验证码控制台中的数字应用 ID）。')
+      : tr('公开的 Site Key，在对应验证服务控制台取得。');
+  const secretKeyHelp = f.provider === 'aliyun'
+    ? tr('阿里云格式：AccessKeyId:AccessKeySecret，加密保存。')
+    : f.provider === 'tencent'
+      ? tr('腾讯云格式：SecretId:SecretKey:AppSecretKey，加密保存。')
+      : tr('Secret Key，加密保存。');
   return (
-    <Section title={tr('人机验证')} description={tr('启用后，登录、注册、发送验证码和找回密码都要先通过验证。')} actions={<State on={init.enabled && init.secretKeySet && !!init.siteKey} />}>
+    <Section title={tr('人机验证')} description={tr('启用后，登录、注册、发送验证码和找回密码都要先通过验证。支持国内外主流验证服务。')} actions={<State on={init.enabled && init.secretKeySet && !!init.siteKey} />}>
       <form className="flex flex-col gap-4 max-w-3xl" onSubmit={e => { e.preventDefault(); void save({ provider:f.provider, enabled: f.enabled, siteKey: f.siteKey, failOpen: f.failOpen, ...(f.secret ? { secretKey: f.secret } : {}) }, () => d.set({ secret: '' })); }}>
-        <Field label={tr('验证服务')}><select className="bg-transparent p-2 border rounded" value={f.provider} onChange={e=>d.set({provider:e.target.value,secret:'',siteKey:''})}>
-          <option value="turnstile">Cloudflare Turnstile</option><option value="recaptcha">Google reCAPTCHA v2</option><option value="hcaptcha">hCaptcha</option><option value="smartcaptcha">Yandex SmartCaptcha</option>
-        </select></Field>
+        <Field label={tr('验证服务')}><Select value={f.provider} onChange={e=>d.set({provider:e.target.value,secret:'',siteKey:''})} options={[
+          ['turnstile', 'Cloudflare Turnstile'],
+          ['aliyun', tr('阿里云验证码 2.0')],
+          ['tencent', tr('腾讯云天御验证码 TCaptcha')],
+          ['recaptcha', 'Google reCAPTCHA v2'],
+          ['hcaptcha', 'hCaptcha'],
+          ['smartcaptcha', 'Yandex SmartCaptcha'],
+        ]} /></Field>
         <CheckRow label={tr('启用人机验证')} checked={f.enabled} onChange={enabled => d.set({ enabled })} />
         <FieldGrid>
-          <Field label={tr('站点密钥')} help={tr('公开的 Site Key，在对应验证服务控制台取得。')}><TextInput value={f.siteKey} onChange={e => d.set({ siteKey: e.target.value })} autoComplete="off" /></Field>
-          <Field label={tr('私钥')} help={tr('Secret Key，加密保存。')}><TextInput type="password" value={f.secret} onChange={e => d.set({ secret: e.target.value })} autoComplete="new-password" placeholder={secretHint(init.secretKeySet && (init.provider || 'turnstile')===f.provider)} /></Field>
+          <Field label={tr('站点密钥')} help={siteKeyHelp}><TextInput value={f.siteKey} onChange={e => d.set({ siteKey: e.target.value })} autoComplete="off" /></Field>
+          <Field label={tr('私钥')} help={secretKeyHelp}><TextInput type="password" value={f.secret} onChange={e => d.set({ secret: e.target.value })} autoComplete="new-password" placeholder={secretHint(init.secretKeySet && (init.provider || 'turnstile')===f.provider)} /></Field>
         </FieldGrid>
         <CheckRow label={tr('验证服务无法访问时仍允许登录')} help={tr('更方便，但那段时间没有防护。不勾选时会拒绝登录和注册。')} checked={f.failOpen} onChange={failOpen => d.set({ failOpen })} />
         {err && <Banner tone="danger">{err}</Banner>}

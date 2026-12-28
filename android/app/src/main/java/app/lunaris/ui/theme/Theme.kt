@@ -116,31 +116,31 @@ private fun variable(res: Int, vararg weights: Int) = FontFamily(
     weights.map { w -> Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w))) },
 )
 
-private val Sans = variable(R.font.inter_variable, 400, 500, 540, 560, 620, 650, 700)
-val Serif = variable(R.font.newsreader_variable, 400, 500, 540, 620, 650, 700)
+private val Sans = variable(R.font.inter_variable, 400, 450, 500, 540, 560, 600, 650, 700)
+val Serif = variable(R.font.newsreader_variable, 400, 450, 500, 540, 600, 700)
 val Mono = FontFamily.Monospace
 
 /** 大标题字体：纯西文用衬线（Claude 的品牌感），含中文时用系统无衬线（避免回退成宋体）。 */
 fun displayFont(text: String): FontFamily = if (text.all { it.code < 128 }) Serif else Sans
 
 /**
- * 字重整体比系统默认加重一档（正文 Medium、标题 SemiBold / Bold），中文在 Noto Sans CJK 上更接近 Claude 应用里的观感。
- * 字体族：Inter + Source Serif 4（见上），与共享令牌里 font.serif 的首选项一致。
+ * 精致克制的移动端排版层级（参照 Claude 移动端）：
+ * 正文使用清晰轻盈的 Regular (400 / 15sp)，标题与按钮适度收紧字号与字重，避免安卓中文渲染过粗臃肿。
  */
 private fun typography(body: FontFamily) = Typography(
-    displaySmall = TextStyle(fontFamily = body, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight(500)),
-    headlineLarge = TextStyle(fontFamily = body, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight(700)),
-    headlineMedium = TextStyle(fontFamily = body, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight(700)),
-    headlineSmall = TextStyle(fontFamily = body, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight(700), letterSpacing = (-0.01).em),
-    titleLarge = TextStyle(fontFamily = body, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight(700)),
-    titleMedium = TextStyle(fontFamily = body, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight(620)),
-    titleSmall = TextStyle(fontFamily = body, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight(620)),
-    bodyLarge = TextStyle(fontFamily = body, fontSize = 16.sp, lineHeight = 26.sp, fontWeight = FontWeight(500)),
-    bodyMedium = TextStyle(fontFamily = body, fontSize = 14.sp, lineHeight = 21.sp, fontWeight = FontWeight(500)),
-    labelLarge = TextStyle(fontFamily = body, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight(700)),
-    labelMedium = TextStyle(fontFamily = body, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight(620)),
-    labelSmall = TextStyle(fontFamily = body, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight(500), letterSpacing = 0.01.em),
-    bodySmall = TextStyle(fontFamily = body, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight(500), letterSpacing = 0.01.em),
+    displaySmall = TextStyle(fontFamily = body, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight(400), letterSpacing = (-0.015).em),
+    headlineLarge = TextStyle(fontFamily = body, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight(600), letterSpacing = (-0.02).em),
+    headlineMedium = TextStyle(fontFamily = body, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight(600), letterSpacing = (-0.015).em),
+    headlineSmall = TextStyle(fontFamily = body, fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight(600), letterSpacing = (-0.01).em),
+    titleLarge = TextStyle(fontFamily = body, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight(600), letterSpacing = (-0.01).em),
+    titleMedium = TextStyle(fontFamily = body, fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight(560)),
+    titleSmall = TextStyle(fontFamily = body, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight(540)),
+    bodyLarge = TextStyle(fontFamily = body, fontSize = 15.sp, lineHeight = 23.sp, fontWeight = FontWeight(400)),
+    bodyMedium = TextStyle(fontFamily = body, fontSize = 13.5.sp, lineHeight = 19.sp, fontWeight = FontWeight(400)),
+    bodySmall = TextStyle(fontFamily = body, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight(400), letterSpacing = 0.01.em),
+    labelLarge = TextStyle(fontFamily = body, fontSize = 14.5.sp, lineHeight = 19.sp, fontWeight = FontWeight(560)),
+    labelMedium = TextStyle(fontFamily = body, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight(500)),
+    labelSmall = TextStyle(fontFamily = body, fontSize = 11.5.sp, lineHeight = 15.sp, fontWeight = FontWeight(450), letterSpacing = 0.01.em),
 )
 
 val LocalLunarisColors = staticCompositionLocalOf { lightColors(null) }

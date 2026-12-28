@@ -4,8 +4,9 @@ import { AdminProtection } from './AdminProtection';
 import { tr } from '../i18n';
 import { useState } from 'react';
 import { api } from '../lib/api';
-import { useSubPage } from '../lib/adminNav';
-import { confirmAction, Loaded, runAction, Section, SwitchRow, Tabs, useData } from './AdminUi';
+import { useAdminNav, useSubPage } from '../lib/adminNav';
+import { Banner, confirmAction, Loaded, runAction, Section, SwitchRow, Tabs, useData } from './AdminUi';
+import { Button } from './Button';
 import { AuthSettingsCards } from './AdminAuth';
 import { BillingSettingsCard } from './AdminBilling';
 import { cx } from './ui';
@@ -28,14 +29,14 @@ function Registration({ value, onSaved }: { value: string; onSaved: () => void }
     setBusy('');
   };
   return (
-    <div role="radiogroup" aria-label={tr('注册方式')} className="grid gap-2 sm:grid-cols-2 max-w-3xl">
+    <div role="radiogroup" aria-label={tr('注册方式')} className="grid gap-3 sm:grid-cols-2 max-w-3xl">
       {REG.map(([v, label, help]) => (
         <button key={v} type="button" role="radio" aria-checked={v === value} disabled={!!busy} onClick={() => pick(v, label, help)}
-          className={cx('text-left rounded-lg border px-3.5 py-2.5 transition-colors duration-150', v === value ? 'border-[var(--lx-accent)] bg-[color-mix(in_srgb,var(--lx-accent)_6%,var(--lx-surface))]' : 'border-[var(--lx-border)] hover:bg-[var(--lx-hover)]')}>
-          <span className="flex items-center gap-2 text-sm font-medium">
+          className={cx('text-left rounded-xl border px-4 py-3 transition-all duration-150', v === value ? 'border-[var(--lx-accent)] bg-[color-mix(in_srgb,var(--lx-accent)_7%,var(--lx-surface))] shadow-[0_1px_3px_rgba(0,0,0,0.04)]' : 'border-[var(--lx-border)] bg-[var(--lx-bg)] hover:bg-[var(--lx-hover)]')}>
+          <span className="flex items-center gap-2 text-sm font-semibold">
             <span aria-hidden className={cx('h-3.5 w-3.5 rounded-full border shrink-0', v === value ? 'border-[4.5px] border-[var(--lx-accent)]' : 'border-[var(--lx-border-strong)]')} />{label}
           </span>
-          <span className="block text-xs text-[var(--lx-text-2)] mt-0.5 pl-[22px] leading-relaxed">{help}</span>
+          <span className="block text-xs text-[var(--lx-text-2)] mt-1 pl-[22px] leading-relaxed">{help}</span>
         </button>
       ))}
     </div>
@@ -51,12 +52,20 @@ const TOGGLES = [
 ] as const;
 
 export function SettingsAdmin() {
-  const [tab, setTab] = useSubPage(['signup', 'email', 'chat', 'billing','protection'] as const);
+  const nav = useAdminNav();
+  const [tab, setTab] = useSubPage(['signup', 'email', 'chat', 'billing', 'protection'] as const);
   const state = useData<Cfg>('/platform/settings');
   const toggle = async (key: string, field: string, v: boolean) => { if (await runAction(() => api(`/platform/settings/${key}`, 'PUT', { [field]: v }), tr('已保存'))) state.reload(); };
   return (
     <>
-      <Tabs label={tr('设置分类')} value={tab} onChange={setTab} items={[{id:'protection', label:tr('风控与权限')},{ id: 'signup', label: tr('注册与登录') }, { id: 'email', label: tr('邮件') }, { id: 'chat', label: tr('对话与安全') }, { id: 'billing', label: tr('计费') }]} />
+      <Banner
+        tone="info"
+        title={tr('风控与使用权限值已升级为独立一级菜单')}
+        action={<Button size="sm" variant="primary" onClick={() => nav.goto('protection')}>{tr('前往风控与权限值')}</Button>}
+      >
+        {tr('可在左侧「风控与权限」菜单中查看并修改每位用户的风控分值、使用权限分值、隐式额度系数与加权打分模型。')}
+      </Banner>
+      <Tabs label={tr('设置分类')} value={tab === 'protection' ? 'signup' : tab} onChange={setTab} items={[{ id: 'signup', label: tr('注册与登录') }, { id: 'email', label: tr('邮件') }, { id: 'chat', label: tr('对话与安全') }, { id: 'billing', label: tr('计费') }]} />
       {tab === 'protection' && <AdminProtection/>}
       {tab === 'signup' && <>
         <Section title={tr('注册方式')}><Loaded state={state} lines={3}>{d => <Registration value={d.registration ?? 'closed'} onSaved={state.reload} />}</Loaded></Section>
@@ -67,7 +76,11 @@ export function SettingsAdmin() {
         <Section title={tr('对话与安全')} description={tr('开关点了立即对所有用户生效。')}>
           <Loaded state={state}>{d => (
             <div className="flex flex-col gap-3 max-w-3xl">
-              {TOGGLES.map(([key, field, label, help]) => <SwitchRow key={key} label={label} help={help} checked={d[key]?.[field] !== false} onChange={v => toggle(key, field, v)} />)}
+              {TOGGLES.map(([key, field, label, help]) => (
+                <div key={key} className="rounded-xl border border-[var(--lx-border)] bg-[var(--lx-bg)] px-4 py-3">
+                  <SwitchRow label={label} help={help} checked={d[key]?.[field] !== false} onChange={v => toggle(key, field, v)} />
+                </div>
+              ))}
             </div>
           )}</Loaded>
         </Section>

@@ -1,7 +1,7 @@
 {
   "name": "lunaris-desktop",
   "private": true,
-  "version": "0.2.33",
+  "version": "0.2.37",
   "description": "Lunaris 桌面端（Windows / macOS Electron 壳 + 共用界面包 @lunaris/ui）",
   "main": "dist-electron/main.cjs",
   "type": "module",

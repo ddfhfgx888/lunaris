@@ -6,9 +6,10 @@ import { api, ApiError, apiRaw, apiUpload, getHost, hostPlatform, isDesktopPlatf
 import { billingOn, money } from '../lib/money';
 import { getAppearance, setAppearance } from '../lib/appearance';
 import { Button } from './Button';
-import { PlanCompare, PlanPanel } from './PlanPanel';
-import { PurchaseSection, purchaseLedgerText } from './PurchasePanel';
-import { SEARCH_MODE_LABEL, SEARCH_MODES, TIER_NAME, usePlan, type SearchMode } from '../lib/plan';
+import { PlanPanel } from './PlanPanel';
+import { PaymentMethodsCard } from './SubscriptionPage';
+import { purchaseLedgerText } from './PurchasePanel';
+import { openUpgrade, SEARCH_MODE_LABEL, SEARCH_MODES, TIER_NAME, usePlan, type SearchMode } from '../lib/plan';
 import { openSpaces, openTeamSettings, useApi, type TeamBillingState } from '../lib/team';
 import { PERMISSIONS } from './Code';
 import type { Theme } from './Sidebar';
@@ -328,95 +329,42 @@ function TeamBillingCard() {
   );
 }
 
-function RecurringPanel(){
-  const {data:r}=useApi<{enabled:boolean;portal:boolean;status:string;cancelAtEnd:boolean;paidUntil?:string;offers:{name:string;price:string}[]}>('/billing/recurring');
-  const {plan}=usePlan();
-  const [busy,set]=useState(false);
-  const [err,error]=useState(false);
-  if(!r?.enabled)return null;
-  async function open(price?:string){
-    set(true);error(false);
-    try{const result=await api<{url:string}>('/billing/recurring','POST',{portal:!price,price});
-      getHost().openExternal(result.url);
-    }catch{error(true)}finally{set(false)}
-  }
-  return <div className="py-4 border-b border-[var(--lx-border)]">
-    <h3 className="font-medium">{tr('自动续订')}</h3>
-    <p className="my-2 text-sm text-[var(--lx-text-2)]">{r.portal?(r.cancelAtEnd?tr('已安排到期停止续订'):r.status==='active'?tr('已开启自动续订'):r.status==='canceled'?tr('已取消自动续订'):tr('请前往账单门户核对付款状态')):plan?.endsAt?tr('当前套餐到期后可开通自动续订。'):tr('在 Stripe 确认价格、周期和付款方式后才会订阅。')}</p>
-    <div className="flex gap-2 flex-wrap">
-    {r.portal&&<Button disabled={busy} onClick={()=>open()}>{tr('付款方式与取消续订')}</Button>}
-    {!plan?.endsAt&&['','expired','pending','incomplete_expired','canceled'].includes(r.status)&&r.offers.map(o=><Button key={o.price} disabled={busy} variant="primary" onClick={()=>open(o.price)}>{tr('订阅 {0}',o.name)}</Button>)}
-    </div>
-    {err&&<p role="alert" className="text-sm text-[var(--lx-danger)]">{tr('无法打开付款页面，请刷新并检查是否有未完成的订阅。')}</p>}
-  </div>;
-}
-
-function PersonalBilling({ onChanged, focus }: { onChanged: () => void; focus?: 'buy' | 'redeem' }) {
+function PersonalBilling({ onChanged }: { onChanged: () => void; focus?: 'buy' | 'redeem' }) {
   const [hist, setHist] = useState<{ ledger: Ledger[]; redemptions: Redemption[] } | null>(null);
-  const [code, setCode] = useState('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [gifts,setGifts]=useState<{kind:string;amount:number;code:string;expires:string}[]>([]);
-  const redeemInput = useRef<HTMLInputElement>(null);
   const load = useCallback(() => {
-    api<{gifts:typeof gifts}>('/me/gifts').then(x=>setGifts(x.gifts)).catch(()=>setGifts([]));
     api<{ ledger: Ledger[]; redemptions: Redemption[] }>('/billing/history?limit=50').then(setHist).catch(() => setHist({ ledger: [], redemptions: [] }));
   }, []);
   useEffect(load, [load]);
-  const goRedeem = useCallback(() => {
-    document.getElementById('lx-redeem')?.scrollIntoView({ behavior: isReducedMotion() ? 'auto' : 'smooth', block: 'start' });
-    setTimeout(() => redeemInput.current?.focus({ preventScroll: true }), isReducedMotion() ? 50 : 350);
-  }, []);
-  // 从“升级套餐”/ 限额提示进来：滚到购买或兑换码
-  useEffect(() => {
-    if (!focus) return;
-    const t = setTimeout(() => (focus === 'redeem' ? goRedeem() : document.getElementById('lx-buy')?.scrollIntoView({ block: 'start' })), 120);
-    return () => clearTimeout(t);
-  }, [focus, goRedeem]);
-  async function redeem(e: React.FormEvent) {
-    e.preventDefault(); setMsg(null);
-    try {
-      const r = await api<any>('/redeem', 'POST', { code });
-      const kind = r.kind ?? r.type;
-      // effect 是服务端给的中文效果说明，优先直接展示；没有时按类型拼
-      setMsg({ ok: true, text: r.effect || (kind === 'credits' ? tr('已到账 {0} 额外用量积分', money(r.amount ?? r.credits)) : kind === 'reset' ? tr('已重置 5 小时与 7 天配额窗口') : tr('已开通套餐「{0}」，到期 {1}', r.plan, new Date(r.endsAt).toLocaleDateString(locale))) });
-      setCode(''); load(); onChanged();
-    } catch (x) { setMsg({ ok: false, text: failMsg(x) }); }
-  }
   const kindText: Record<string, string> = { redeem: tr('兑换'), usage: tr('额外用量消耗'), admin_adjust: tr('管理员调整'), plan_grant: tr('套餐赠送'), invite_reward: tr('邀请奖励'), ...purchaseLedgerText };
   return (
-    <div>
-      <section id="lx-buy" className="scroll-mt-4" aria-label={tr('套餐与购买')}>
-        <H>{tr('套餐对比与购买')}</H>
-        <RecurringPanel/>
-        <PlanCompare />
-        <PurchaseSection onPaid={() => { load(); onChanged(); }} onRedeem={goRedeem} />
-      </section>
-      <section id="lx-redeem" className="scroll-mt-4" aria-label={tr('兑换码')}>
-        <H>{tr('兑换码')}</H>
-        <p className="text-[13px] text-[var(--lx-text-2)]">{tr('支持三类：套餐激活码（开通某档套餐）、额外用量积分码（给额外用量积分充值）、重置卡（立即重置 5 小时与 7 天配额窗口，不重置图片额度）。')}</p>
-        {gifts.map(g=><button key={g.code} className="block text-sm py-2 hover:underline" type="button" onClick={()=>{setCode(g.code);goRedeem()}}>{g.kind==='credits'?tr('充值卡')+' · '+money(g.amount):tr('额度重置卡')} · {tr('{0} 到期',new Date(g.expires).toLocaleDateString(locale))} · {tr('填入兑换码')}</button>)}
-        <form onSubmit={redeem} className="flex gap-2 mt-2">
-          <input ref={redeemInput} placeholder={tr('输入兑换码')} aria-label={tr('兑换码')} value={code} onChange={e => setCode(e.target.value)} required className={fieldCls} style={{ ...fieldStyle, height: 38 }} />
-          <Button variant="primary" type="submit" className="shrink-0">{tr('兑换')}</Button>
-        </form>
-        <Note m={msg} />
-      </section>
-      <H>{tr('当前套餐与用量')}</H>
-      <PlanPanel />
-      <H>{tr('账单记录')}</H>
-      {hist?.ledger.length === 0 && <Empty>{tr('暂无记录')}</Empty>}
-      <table className="w-full text-sm"><tbody>
-        {hist?.ledger.map(r => (
-          <tr key={r.id} className="border-t border-[var(--lx-border)]">
-            <td className="py-2 text-[var(--lx-text-2)] whitespace-nowrap">{new Date(r.createdAt).toLocaleString(locale, { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-            <td className="py-2 px-3">{kindText[r.reason] ?? r.reason}</td>
-            <td className={cx('py-2 text-right', (r.amount ?? r.delta) > 0 && 'text-[var(--lx-success)]')}>{(r.amount ?? r.delta) > 0 ? '+' : ''}{money(r.amount ?? r.delta)}</td>
-          </tr>))}
-      </tbody></table>
-      {(hist?.redemptions.length ?? 0) > 0 && <>
-        <H>{tr('兑换记录')}</H>
-        {hist!.redemptions.map((r, i) => <div key={i} className="text-sm py-2 border-t border-[var(--lx-border)] flex"><span className="flex-1">{r.batchName || tr('兑换码')} · {(r.kind ?? r.type) === 'plan' ? tr('套餐「{0}」', r.plan) : (r.kind ?? r.type) === 'reset' ? tr('重置卡') : tr('{0} 额外用量积分', money(r.amount ?? r.credits))}</span><span className="text-[var(--lx-text-2)]">{new Date(r.redeemedAt).toLocaleDateString(locale)}</span></div>)}
-      </>}
+    <div className="flex flex-col gap-5">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <H>{tr('当前套餐与用量')}</H>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={() => openUpgrade('buy')}>{tr('升级 / 续费套餐')}</Button>
+            <Button size="sm" onClick={() => openUpgrade('redeem')}>{tr('使用兑换码')}</Button>
+          </div>
+        </div>
+        <PlanPanel />
+      </div>
+      <PaymentMethodsCard onOpenSubscription={() => { onChanged(); openUpgrade('buy'); }} />
+      <div>
+        <H>{tr('账单记录')}</H>
+        {hist?.ledger.length === 0 && <Empty>{tr('暂无记录')}</Empty>}
+        <table className="w-full text-sm"><tbody>
+          {hist?.ledger.map(r => (
+            <tr key={r.id} className="border-t border-[var(--lx-border)]">
+              <td className="py-2 text-[var(--lx-text-2)] whitespace-nowrap">{new Date(r.createdAt).toLocaleString(locale, { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+              <td className="py-2 px-3">{kindText[r.reason] ?? r.reason}</td>
+              <td className={cx('py-2 text-right', (r.amount ?? r.delta) > 0 && 'text-[var(--lx-success)]')}>{(r.amount ?? r.delta) > 0 ? '+' : ''}{money(r.amount ?? r.delta)}</td>
+            </tr>))}
+        </tbody></table>
+        {(hist?.redemptions.length ?? 0) > 0 && <>
+          <H>{tr('兑换记录')}</H>
+          {hist!.redemptions.map((r, i) => <div key={i} className="text-sm py-2 border-t border-[var(--lx-border)] flex"><span className="flex-1">{r.batchName || tr('兑换码')} · {(r.kind ?? r.type) === 'plan' ? tr('套餐「{0}」', r.plan) : (r.kind ?? r.type) === 'reset' ? tr('重置卡') : tr('{0} 额外用量积分', money(r.amount ?? r.credits))}</span><span className="text-[var(--lx-text-2)]">{new Date(r.redeemedAt).toLocaleDateString(locale)}</span></div>)}
+        </>}
+      </div>
     </div>
   );
 }

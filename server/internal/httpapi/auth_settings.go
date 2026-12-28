@@ -315,7 +315,7 @@ func (s *Server) putAuthSetting(w http.ResponseWriter, r *http.Request) {
 			in.Provider = ""
 		}
 		switch in.Provider {
-		case "", "recaptcha", "hcaptcha", "smartcaptcha":
+		case "", "recaptcha", "hcaptcha", "smartcaptcha", "aliyun", "tencent":
 		default:
 			writeErr(w, 400, "setting.invalid", "未知验证服务")
 			return

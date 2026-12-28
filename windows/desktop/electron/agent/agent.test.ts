@@ -9,6 +9,7 @@ import { unifiedDiff } from './diff.ts';
 import { McpHost, exposedName, forgetModes, parseMcpServers, resolveCommand, setRuntimeDir } from './mcp.ts';
 import { installRuntime, parseChecksum, runtimeUrls } from './runtimes.ts';
 import { isHighRiskPath, resolvePath } from './policy.ts';
+import { setBrowserController, setComputerController } from './tools.ts';
 import type { ConfirmAnswer, ConfirmRequest, Policy, ToolCall } from './types.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -35,6 +36,33 @@ describe('本地 Agent', () => {
     assert.equal(asked[0].alwaysAsk,true);
     for(const s of ['file:///etc','http://example.com','https://user:pass@example.com'])assert.equal((await read(s)).ok,false);
     assert.equal(asked.length,1);
+  });
+
+  it('browser_control 与 computer_use 即使在 Turbo 模式下也必须明确确认并正确派发', async () => {
+    const asked: ConfirmRequest[] = [];
+    const seenBrowser: string[] = [];
+    const seenComputer: string[] = [];
+    setBrowserController(async req => {
+      seenBrowser.push(`${req.action}:${req.url ?? req.selector ?? ''}`);
+      return `browser:${req.action}:ok`;
+    });
+    setComputerController(async req => {
+      seenComputer.push(`${req.action}:${req.x ?? ''},${req.y ?? ''}`);
+      return `computer:${req.action}:ok`;
+    });
+
+    const a = agentWith('once', asked);
+    const r1 = await a.execute({ ...call('browser_control', { action: 'navigate', url: 'https://www.lunariscloud.com' }), policy: { mode: 'turbo' } }, sig());
+    assert.equal(r1.ok, true);
+    assert.match(r1.text, /browser:navigate:ok/);
+    assert.equal(asked[0].alwaysAsk, true);
+    assert.deepEqual(seenBrowser, ['navigate:https://www.lunariscloud.com']);
+
+    const r2 = await a.execute({ ...call('computer_use', { action: 'mouse_click', x: 320, y: 240, button: 'left' }), policy: { mode: 'turbo' } }, sig());
+    assert.equal(r2.ok, true);
+    assert.match(r2.text, /computer:mouse_click:ok/);
+    assert.equal(asked[1].alwaysAsk, true);
+    assert.deepEqual(seenComputer, ['mouse_click:320,240']);
   });
 
   it('路径越界一律拒绝', () => {

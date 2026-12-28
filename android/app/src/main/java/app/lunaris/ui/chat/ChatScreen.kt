@@ -214,6 +214,7 @@ fun ChatScreen(
     var summarySheet by remember { mutableStateOf(false) }
     var shareSheet by remember { mutableStateOf(false) }
     var topActionsMenu by remember { mutableStateOf(false) }
+    var liveOpen by remember { mutableStateOf(false) }
     var openAnnouncementId by remember { mutableStateOf<String?>(null) }
     var autoShownAnnouncementIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
 
@@ -235,10 +236,17 @@ fun ChatScreen(
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, drawer) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-                scope.launch { drawer.snapTo(DrawerValue.Closed) }
-            }
+            // 不要在 ON_STOP 期间（Compose 帧时钟暂停）调用 drawer.snapTo，避免从其他应用返回后抽屉/手势状态卡死。
             if (e == androidx.lifecycle.Lifecycle.Event.ON_START) vm.refreshModels()
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                topActionsMenu = false
+                addSheet = false
+                modelSheet = false
+                focus.clearFocus(force = true)
+                if (drawer.currentValue != DrawerValue.Closed || drawer.targetValue != DrawerValue.Closed || drawer.isAnimationRunning) {
+                    scope.launch { runCatching { drawer.snapTo(DrawerValue.Closed) } }
+                }
+            }
         }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
@@ -267,7 +275,7 @@ fun ChatScreen(
 
     // 语音听写：录音 → 上传识别 → 把文字追加到输入框
     val speech = remember { SpeechPlayer(context) }
-    DisposableEffect(Unit) { onDispose { speech.stop() } }
+    DisposableEffect(Unit) { onDispose { speech.release() } }
     val recorder = remember { VoiceRecorder(context) }
     var recording by remember { mutableStateOf(false) }
     var voiceTurn by remember { mutableStateOf(false) }
@@ -289,7 +297,7 @@ fun ChatScreen(
             val last = state.path.lastOrNull()
             val sessionId = voiceSession
             if (last?.role == "assistant" && state.path.dropLast(1).lastOrNull()?.content?.text == prompt && last.content.text.isNotBlank()) {
-                vm.speak(last.content.text) { if (voiceSession == sessionId) speech.play(it) }
+                vm.speak(last.content.text, onAudio = { if (voiceSession == sessionId) speech.play(it) }, onFallback = { if (voiceSession == sessionId) speech.speakLocal(it) })
             }
         }
     }
@@ -547,7 +555,7 @@ fun ChatScreen(
                                             onRegenerate = m.parentId?.let { { vm.regenerate(m) } },
                                             onOpenArtifact = { artifactId = it.identifier },
                                             onApprove = vm::approve,
-                                            onSpeak = if (session.boot.speechConfigured && plan.has("speech")) ({ t -> vm.speak(t) { b -> speech.play(b) } }) else null,
+                                            onSpeak = if (plan.has("speech")) ({ t -> vm.speak(t, onAudio = { b -> speech.play(b) }, onFallback = { speech.speakLocal(it) }) }) else null,
                                             onRegenerateImage = vm::prefillImage,
                                         )
                                     }
@@ -580,9 +588,18 @@ fun ChatScreen(
                     .statusBarsPadding()
                     .padding(horizontal = Space.s1, vertical = Space.s1),
             ) {
-                Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (onBackToProject != null) IconButton44(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回项目"), onBackToProject, tint = c.text)
-                    else IconButton44(LunarisIcons.MenuShort, tr("打开侧边栏"), { scope.launch { drawer.open() } }, tint = c.text)
+                    else IconButton44(LunarisIcons.MenuShort, tr("打开侧边栏"), {
+                        focus.clearFocus(force = true)
+                        scope.launch {
+                            if (drawer.isOpen) {
+                                runCatching { drawer.close() }.onFailure { runCatching { drawer.snapTo(DrawerValue.Closed) } }
+                            } else {
+                                runCatching { drawer.open() }.onFailure { runCatching { drawer.snapTo(DrawerValue.Open) } }
+                            }
+                        }
+                    }, tint = c.text)
                     val headerKey = when {
                         state.empty && onBackToProject == null -> "mode"
                         state.temporary -> "temp"
@@ -699,8 +716,12 @@ fun ChatScreen(
                     micAvailable = session.boot.transcribeConfigured && plan.has("transcribe"),
                     recording = recording,
                     onMic = { if (!recording) voiceTurn = false; onMic() },
-                    onVoice = if (session.boot.speechConfigured && plan.has("speech") && input.isBlank()) ({
-                        speech.stop(); voiceSession++; voiceTurn = true; onMic()
+                    realtime = {},
+                    onVoice = if (state.mode == "chat" && state.model.isNotBlank() && !state.img.on) ({
+                        speech.stop()
+                        recorder.cancel()
+                        recording = false
+                        liveOpen = true
                     }) else null,
                     onCancelMic = { recorder.cancel(); recording = false },
                     onPlus = { addSheet = true },
@@ -720,6 +741,16 @@ fun ChatScreen(
         }
     }
 
+    if (liveOpen) {
+        LiveVoiceDialog(
+            state = state,
+            vm = vm,
+            speech = speech,
+            transcribeAvailable = session.boot.transcribeConfigured && plan.has("transcribe"),
+            realtimeModel = "",
+            onClose = { liveOpen = false },
+        )
+    }
     if (modelSheet) ModelSheet(state.models, state.model, state.effort, vm::selectModel, vm::setEffort, locked = state.lockedModels, imageModels = state.imageModels, imageModel = state.defaults["image"]?.model.orEmpty(), onImageModel = { vm.setDefaultModel("image", it); vm.rememberImageModel(it) }, recent = state.recentModels, recentImages = state.recentImages) { modelSheet = false }
     if (addSheet) {
         AddSheet(
@@ -870,10 +901,10 @@ private fun EmptyState(
                 greeting,
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontFamily = displayFont(greeting),
-                    fontSize = if (compact) 25.sp else 31.sp,
-                    lineHeight = if (compact) 33.sp else 39.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight(540),
-                    letterSpacing = if (compact) 0.01.em else 0.015.em,
+                    fontSize = if (compact) 22.sp else 26.sp,
+                    lineHeight = if (compact) 30.sp else 34.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight(400),
+                    letterSpacing = (-0.01).em,
                 ),
                 color = c.text,
                 textAlign = TextAlign.Center,
@@ -955,18 +986,24 @@ private fun ModeSwitch(mode: String, onMode: (String) -> Unit) {
     val c = LunarisTheme.colors
     val reduce = app.lunaris.ui.components.LocalReduceMotion.current
     val dur = if (reduce) 0 else 200
-    val tabW = 76.dp
+    val tabW = 64.dp
     val thumbOffset by animateDpAsState(
         targetValue = if (mode == "code") tabW else 0.dp,
         animationSpec = tween(dur, easing = app.lunaris.ui.theme.Motion.easeOut),
         label = "modeThumb",
     )
-    Box(Modifier.clip(CircleShape).background(c.subtle).padding(3.dp)) {
+    Box(
+        Modifier
+            .clip(CircleShape)
+            .background(c.subtle)
+            .border(0.5.dp, c.line, CircleShape)
+            .padding(2.5.dp),
+    ) {
         Box(
             Modifier
                 .graphicsLayer { translationX = thumbOffset.toPx() }
                 .width(tabW)
-                .height(36.dp)
+                .height(30.dp)
                 .clip(CircleShape)
                 .background(c.surface),
         )
@@ -977,12 +1014,12 @@ private fun ModeSwitch(mode: String, onMode: (String) -> Unit) {
                 Box(
                     Modifier
                         .width(tabW)
-                        .height(36.dp)
+                        .height(30.dp)
                         .pressable { onMode(key) }
                         .clip(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = fg)
                 }
             }
         }
@@ -993,14 +1030,14 @@ private fun ModeSwitch(mode: String, onMode: (String) -> Unit) {
 private fun RoundIcon(icon: ImageVector, label: String, bg: Color, tint: Color, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(36.dp)
             .pressable(enabled = enabled, onClick = onClick)
             .clip(CircleShape)
             .background(bg)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = tint)
+        Icon(icon, null, Modifier.size(18.dp), tint = tint)
     }
 }
 
@@ -1017,6 +1054,7 @@ private fun Composer(
     micAvailable: Boolean,
     recording: Boolean,
     onMic: () -> Unit,
+    realtime: @Composable () -> Unit,
     onVoice: (() -> Unit)?,
     onCancelMic: () -> Unit = {},
     onPlus: () -> Unit,
@@ -1052,20 +1090,22 @@ private fun Composer(
 
     @Composable
     fun MicButton() {
-        if (!micAvailable || state.busy) return
-        if (onVoice != null && !recording && !state.transcribing && !state.img.on && state.files.isEmpty() && state.model.isNotBlank()) {
-            RoundIcon(Icons.Outlined.GraphicEq, tr("语音对话，结束录音后发送并朗读"), c.subtle, c.text, onClick = onVoice)
+        if (!state.busy && !recording && !state.transcribing) realtime()
+        if (state.busy) return
+        if (onVoice != null && !recording && !state.transcribing && !state.img.on && state.model.isNotBlank()) {
+            RoundIcon(Icons.Outlined.GraphicEq, tr("实时语音对话（Live）"), c.accent.copy(alpha = 0.12f), c.accent, onClick = onVoice)
         }
+        if (!micAvailable) return
         if (state.transcribing) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = c.text2, strokeWidth = 2.dp)
+            Box(Modifier.size(36.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = c.text2, strokeWidth = 1.8.dp)
             }
         } else {
             RoundIcon(
                 if (recording) Icons.Outlined.Stop else Icons.Outlined.Mic,
                 if (recording) tr("停止录音") else tr("语音听写"),
-                if (recording) c.danger.copy(alpha = 0.15f) else c.subtle,
-                if (recording) c.danger else c.text,
+                if (recording) c.danger.copy(alpha = 0.14f) else Color.Transparent,
+                if (recording) c.danger else c.text2,
                 onClick = onMic,
             )
         }
@@ -1081,7 +1121,7 @@ private fun Composer(
         val tint by animateColorAsState(targetTint, tween(dur, easing = app.lunaris.ui.theme.Motion.easeOut), label = "sendTint")
         Box(
             Modifier
-                .size(44.dp)
+                .size(36.dp)
                 .pressable(enabled = state.busy || canSend) {
                     if (state.busy) onStop()
                     else {
@@ -1104,7 +1144,7 @@ private fun Composer(
                 },
                 label = "sendIcon",
             ) { isBusy ->
-                Icon(if (isBusy) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward, null, Modifier.size(22.dp), tint = tint)
+                Icon(if (isBusy) Icons.Outlined.Stop else Icons.Outlined.ArrowUpward, null, Modifier.size(18.dp), tint = tint)
             }
         }
     }
@@ -1115,16 +1155,16 @@ private fun Composer(
         Modifier
             .fillMaxWidth()
             .widthIn(max = 720.dp)
-            .card(RoundedCornerShape(30.dp), elevation = 4.dp)
+            .card(RoundedCornerShape(24.dp), elevation = 2.dp)
             .then(
                 if (state.temporary) Modifier.drawBehind {
                     drawRoundRect(
-                        dashColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(30.dp.toPx()),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
+                        dashColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 8f))),
                     )
                 } else Modifier,
             )
-            .padding(8.dp)
+            .padding(horizontal = 7.dp, vertical = 6.dp)
             .then(
                 if (reduceMotion) Modifier
                 else Modifier.animateContentSize(tween(app.lunaris.ui.theme.Motion.durNormal, easing = app.lunaris.ui.theme.Motion.easeOut)),
@@ -1180,23 +1220,23 @@ private fun Composer(
         ) {
             ImageOptionsRow(state, onImageOpts)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!expanded) RoundIcon(Icons.Outlined.Add, tr("添加附件与工具"), c.subtle, c.text, onClick = onPlus)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!expanded) RoundIcon(Icons.Outlined.Add, tr("添加附件与工具"), Color.Transparent, c.text2, onClick = onPlus)
             val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
             var big by remember { mutableStateOf(false) }
             LaunchedEffect(input.isEmpty()) { if (input.isEmpty()) big = false }   // 发送 / 清空后恢复
             val dpTween = tween<androidx.compose.ui.unit.Dp>(if (reduceMotion) 0 else app.lunaris.ui.theme.Motion.durNormal, easing = app.lunaris.ui.theme.Motion.easeOut)
             val capH by androidx.compose.animation.core.animateDpAsState(if (big) screenH * 0.6f else screenH * 0.4f, dpTween, label = "composerCap")
-            val minH by androidx.compose.animation.core.animateDpAsState(if (big) screenH * 0.6f else 44.dp, dpTween, label = "composerMin")
+            val minH by androidx.compose.animation.core.animateDpAsState(if (big) screenH * 0.6f else 36.dp, dpTween, label = "composerMin")
             val inputScroll = androidx.compose.foundation.rememberScrollState()
             val showToggle = input.count { it == '\n' } >= 2 || input.length > 120 || big
-            Box(Modifier.weight(1f).heightIn(min = minH, max = capH).padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.TopStart) {
+            Box(Modifier.weight(1f).heightIn(min = minH, max = capH).padding(horizontal = 8.dp, vertical = 7.dp), contentAlignment = Alignment.CenterStart) {
                 BasicTextField(
                     value = input,
                     onValueChange = onInput,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.text),
                     cursorBrush = SolidColor(c.accent),
-                    modifier = Modifier.fillMaxWidth().then(if (showToggle) Modifier.padding(end = 36.dp) else Modifier).verticalScroll(inputScroll).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = tr("消息") },
+                    modifier = Modifier.fillMaxWidth().then(if (showToggle) Modifier.padding(end = 34.dp) else Modifier).verticalScroll(inputScroll).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = tr("消息") },
                     decorationBox = { inner ->
                         Box {
                             if (input.isEmpty()) {
@@ -1211,9 +1251,9 @@ private fun Composer(
                 )
                 if (showToggle) {
                     Box(
-                        Modifier.align(Alignment.TopEnd).size(40.dp).pressable { big = !big }.clip(CircleShape).semantics { contentDescription = if (big) tr("收起输入框") else tr("放大输入框") },
+                        Modifier.align(Alignment.TopEnd).size(34.dp).pressable { big = !big }.clip(CircleShape).semantics { contentDescription = if (big) tr("收起输入框") else tr("放大输入框") },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(if (big) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess, null, Modifier.size(18.dp), tint = c.text3) }
+                    ) { Icon(if (big) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess, null, Modifier.size(16.dp), tint = c.text3) }
                 }
             }
             if (!expanded) {
@@ -1226,26 +1266,27 @@ private fun Composer(
             enter = if (reduceMotion) fadeIn(tween(80)) else expandVertically(tween(180, easing = app.lunaris.ui.theme.Motion.easeOut)) + fadeIn(tween(150)),
             exit = if (reduceMotion) fadeOut(tween(60)) else shrinkVertically(tween(140, easing = app.lunaris.ui.theme.Motion.easeOut)) + fadeOut(tween(100)),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoundIcon(Icons.Outlined.Add, tr("添加附件与工具"), c.subtle, c.text, onClick = onPlus)
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                RoundIcon(Icons.Outlined.Add, tr("添加附件与工具"), Color.Transparent, c.text2, onClick = onPlus)
                 val model = state.currentModel
                 val modelLabel = model?.displayName ?: tr("选择模型")
                 val effortTag = if (model != null && model.efforts.isNotEmpty()) model.effectiveEffort(state.effort).let { e -> model.effortName(e).let { n -> if (n == e) effortLabel(n) else n } } else ""
                 Box(Modifier.weight(1f)) {
                     Row(
                         Modifier
-                            .height(44.dp)
+                            .height(32.dp)
                             .pressable(onClick = onModel)
                             .clip(CircleShape)
                             .background(c.subtle)
-                            .padding(horizontal = 14.dp)
+                            .border(0.5.dp, c.line, CircleShape)
+                            .padding(horizontal = 11.dp)
                             .semantics { contentDescription = tr("选择模型") },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(modelLabel, style = MaterialTheme.typography.labelMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (effortTag.isNotEmpty()) Text(effortTag, style = MaterialTheme.typography.labelMedium, color = c.text2, maxLines = 1)
-                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = c.text3)
+                        Text(modelLabel, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (effortTag.isNotEmpty()) Text(effortTag, style = MaterialTheme.typography.labelSmall, color = c.text3, maxLines = 1)
+                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = c.text3)
                     }
                 }
                 MicButton()
@@ -1319,15 +1360,15 @@ private fun Sidebar(
                 Modifier
                     .fillMaxWidth()
                     .pressable(onLongClick = { menuFor = item }, onLongClickLabel = tr("对话操作"), onClick = { onOpen(item.id) })
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(rowBg)
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 14.dp),
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(18.dp), tint = c.text3) }
-                Text(item.title.ifBlank { tr("新对话") }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 24.sp), color = c.text)
+                Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(15.dp), tint = c.text3) }
+                Text(item.title.ifBlank { tr("新对话") }, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp), color = c.text)
             }
             DropdownMenu(menuFor?.id == item.id, { menuFor = null }, containerColor = c.surface) {
                 DropdownMenuItem({ Text(if (item.pinned) tr("取消置顶") else tr("置顶")) }, { menuFor = null; onPin(item) })
@@ -1348,12 +1389,12 @@ private fun Sidebar(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(brand, Modifier.weight(1f), style = MaterialTheme.typography.displaySmall.copy(fontFamily = displayFont(brand), fontSize = 32.sp, lineHeight = 40.sp), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(brand, Modifier.weight(1f), style = MaterialTheme.typography.displaySmall.copy(fontFamily = displayFont(brand), fontSize = 23.sp, lineHeight = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight(500)), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(
-                Modifier.size(48.dp).clip(CircleShape).clickable { searching = !searching; if (!searching) query = "" }.semantics { contentDescription = tr("搜索对话") },
+                Modifier.size(40.dp).clip(CircleShape).clickable { searching = !searching; if (!searching) query = "" }.semantics { contentDescription = tr("搜索对话") },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Search, null, Modifier.size(26.dp), tint = c.text) }
+            ) { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = c.text2) }
         }
         if (!searching && activeOrg != null) {
             val wsTitle = if (activeOrg.type == "personal") tr("个人空间") else activeOrg.name
@@ -1396,49 +1437,49 @@ private fun Sidebar(
                         Modifier
                             .fillMaxWidth()
                             .pressable { onNavigate(n.dest) }
-                            .clip(RoundedCornerShape(14.dp))
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 14.dp),
+                            .clip(RoundedCornerShape(10.dp))
+                            .heightIn(min = 40.dp)
+                            .padding(horizontal = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { Icon(n.icon, null, Modifier.size(22.dp), tint = c.text2) }
-                        Text(n.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = c.text)
+                        Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Icon(n.icon, null, Modifier.size(18.dp), tint = c.text2) }
+                        Text(n.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp), color = c.text)
                     }
                 }
                 item(key = "nav-more") {
                     Box {
                         Row(
-                            Modifier.fillMaxWidth().pressable { more = true }.heightIn(min = 48.dp).padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
+                            Modifier.fillMaxWidth().pressable { more = true }.clip(RoundedCornerShape(10.dp)).heightIn(min = 40.dp).padding(horizontal = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Icon(Icons.Outlined.MoreHoriz, null, Modifier.size(24.dp), tint = c.text2)
-                            Text(tr("更多"), color = c.text, fontSize = 16.sp)
+                            Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.MoreHoriz, null, Modifier.size(18.dp), tint = c.text2) }
+                            Text(tr("更多"), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp), color = c.text)
                         }
-                        DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = c.surface, shape = RoundedCornerShape(18.dp)) {
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = c.surface, shape = RoundedCornerShape(16.dp)) {
                             secondary.forEach { entry ->
                                 DropdownMenuItem(
-                                    text = { Text(entry.label, color = c.text) },
-                                    leadingIcon = { Icon(entry.icon, null, Modifier.size(20.dp), tint = c.text2) },
+                                    text = { Text(entry.label, color = c.text, style = MaterialTheme.typography.bodyMedium) },
+                                    leadingIcon = { Icon(entry.icon, null, Modifier.size(18.dp), tint = c.text2) },
                                     onClick = { more = false; onNavigate(entry.dest) },
                                 )
                             }
                         }
                     }
                 }
-                item { HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 14.dp), thickness = 0.5.dp, color = c.line) }
+                item { HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), thickness = 0.5.dp, color = c.line) }
             }
             if (pinned.isNotEmpty()) {
-                item(key = "h-pinned") { Text(tr("已置顶"), Modifier.padding(start = 14.dp, top = 8.dp, bottom = 6.dp), color = c.text3, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp)) }
+                item(key = "h-pinned") { Text(tr("已置顶"), Modifier.padding(start = 11.dp, top = 6.dp, bottom = 4.dp), color = c.text3, style = MaterialTheme.typography.labelSmall) }
                 items(pinned, key = { "p-" + it.id }) { ChatRow(it) }
             }
             if (recent.isNotEmpty()) {
-                item(key = "h-recent") { Text(tr("最近使用"), Modifier.padding(start = 14.dp, top = 14.dp, bottom = 6.dp), color = c.text3, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp)) }
+                item(key = "h-recent") { Text(tr("最近使用"), Modifier.padding(start = 11.dp, top = 10.dp, bottom = 4.dp), color = c.text3, style = MaterialTheme.typography.labelSmall) }
                 items(recent, key = { "r-" + it.id }) { ChatRow(it) }
             }
-            item { Spacer(Modifier.height(16.dp)) }
+            item { Spacer(Modifier.height(14.dp)) }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val avSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val avPressed by avSrc.collectIsPressedAsState()
             val avReduce = app.lunaris.ui.components.LocalReduceMotion.current
@@ -1449,7 +1490,7 @@ private fun Sidebar(
             )
             Box(
                 Modifier
-                    .size(48.dp)
+                    .size(38.dp)
                     .graphicsLayer { scaleX = avScale; scaleY = avScale }
                     .clip(CircleShape)
                     .combinedClickable(
@@ -1463,22 +1504,22 @@ private fun Sidebar(
                     .semantics { contentDescription = tr("设置") },
                 contentAlignment = Alignment.Center,
             ) {
-                app.lunaris.ui.Avatar(avatarUrl, email.firstOrNull()?.uppercase() ?: "?", 48.dp)
+                app.lunaris.ui.Avatar(avatarUrl, email.firstOrNull()?.uppercase() ?: "?", 38.dp)
             }
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier
-                    .height(48.dp)
+                    .height(38.dp)
                     .pressable(onClick = onNew)
                     .clip(CircleShape)
                     .background(c.ink)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 18.dp)
                     .semantics { contentDescription = tr("新建会话") },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(22.dp), tint = c.onInk)
-                Text(tr("新建会话"), style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp), color = c.onInk, maxLines = 1, softWrap = false)
+                Icon(Icons.Outlined.Add, null, Modifier.size(17.dp), tint = c.onInk)
+                Text(tr("新建会话"), style = MaterialTheme.typography.labelMedium, color = c.onInk, maxLines = 1, softWrap = false)
             }
         }
     }

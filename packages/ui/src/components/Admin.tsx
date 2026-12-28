@@ -2,9 +2,9 @@ import {AdminOperator} from './AdminOperator';
 import { LanguageSelect } from './LanguageSelect';
 import { lang, locale, tr } from '../i18n';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BarChart3, Blocks, Cpu, CreditCard, LayoutDashboard, Sliders, Users } from 'lucide-react';
+import { BarChart3, Blocks, Cpu, CreditCard, ExternalLink, Headphones, LayoutDashboard, ShieldAlert, Sliders, Users } from 'lucide-react';
 import { AdminNavContext, confirmDiscard, formatAdminTarget, hasUnsaved, parseAdminHash, parseAdminTarget, type AdminLocation, type AdminNav } from '../lib/adminNav';
-import { ReviewQueue } from './AdminProtection';
+import { AdminProtection, ReviewQueue } from './AdminProtection';
 import { AuditAdmin, OrgsAdmin, SystemAdmin, UsersAdmin } from './AdminOps';
 import { SubscriptionsAdmin } from './AdminSubs';
 import { BillingAdmin } from './AdminBilling';
@@ -45,11 +45,14 @@ const NAV_GROUPS: readonly ConsoleNavGroup[] = [
   { id: 'people', label: tr('用户与团队'), icon: <Users size={16} />, items: [
     { id: 'users', label: tr('用户'), description: tr('查找用户，查看套餐与用量，处理账号问题。'), keywords: 'password account member credits' },
     { id: 'orgs', label: tr('团队'), description: tr('团队的套餐、席位与额度，以及新团队的默认设置。'), keywords: 'organization team seat trial' },
-    { id: 'support', label: tr('客服'), description: tr('工单、客服账号、快捷回复和 AI 客服。'), keywords: 'agent ticket' },
-    { id:'review',label:tr('账号审核'),description:tr('通过或拒绝待审核的注册申请。'),keywords:'approval' },
+    { id: 'support', label: tr('客服与工单'), description: tr('工单一览、客服账号与权限、快捷回复、AI 客服与独立客服工作台入口。'), keywords: 'agent ticket desk support' },
     { id: 'ops', label: tr('客户运营'), description: tr('找出即将到期、流失或有价值的客户，并跟进。'), keywords: 'crm churn' },
     { id: 'announcements', label: tr('公告'), description: tr('在用户端显示的通知与活动。'), keywords: 'banner notice' },
     { id: 'invites', label: tr('邀请'), description: tr('邀请码、邀请奖励与邀请记录。'), keywords: 'referral invitation' },
+  ] },
+  { id: 'security-group', label: tr('风控与权限'), icon: <ShieldAlert size={16} />, items: [
+    { id: 'protection', label: tr('风控与权限值'), description: tr('多维加权风控分、使用权限分、逐用户分值查看与修改、隐式额度调控与下单风控。'), keywords: 'risk score trust quota protection permissions' },
+    { id: 'review', label: tr('账号审核'), description: tr('通过或拒绝待审核的注册申请。'), keywords: 'approval review' },
   ] },
   { id: 'sales', label: tr('套餐与订单'), icon: <CreditCard size={16} />, items: [
     { id: 'plans', label: plural(tr('套餐'), 'Plans'), description: tr('每档套餐的价格、额度与可用功能，以及官网上怎么展示。'), keywords: 'plan price quota website seat' },
@@ -90,7 +93,7 @@ const PAGES = new Set(NAV_GROUPS.flatMap(g => g.items.map(i => i.id)));
 
 /** 旧版页面名与分区名，仍可作为 goto / initialTab 的目标 */
 const ALIASES: Record<string, string> = {
-  routegroups: 'routing', system: 'status', analytics: 'overview', ai: 'models', commerce: 'plans', community: 'users', capabilities: 'search',
+  routegroups: 'routing', system: 'status', analytics: 'overview', ai: 'models', commerce: 'plans', community: 'users', capabilities: 'search', risk: 'protection',
 };
 function resolve(target: string): AdminLocation | null {
   const l = parseAdminTarget(target);
@@ -181,6 +184,7 @@ export function Admin({ onBack, onAddChannel, brandName, onBrandUpdated, initial
 
   const pages: Record<string, () => ReactNode> = {
     overview: () => <OverviewAdmin goto={goto} />,
+    protection: () => <AdminProtection />,
     operator:()=> <AdminOperator/>, review:()=> <ReviewQueue/>, users: () => <UsersAdmin />, orgs: () => <OrgsAdmin />, support: () => <AdminSupport />, ops: () => <CustomerOpsAdmin />,
     announcements: () => <AnnouncementsAdmin />, invites: () => <InvitesAdmin />,
     plans: () => <PlansAdmin />, subs: () => <SubscriptionsAdmin />, payments: () => <PaymentsAdmin />,
@@ -200,7 +204,21 @@ export function Admin({ onBack, onAddChannel, brandName, onBrandUpdated, initial
         tab={loc.page}
         onTab={id => { if (id !== loc.page || loc.sub || Object.keys(loc.params).length) goto(id); }}
         onBack={leave}
-        footer={<LanguageSelect scope="admin" className="w-full h-8 px-2 rounded-full text-[13px] bg-transparent text-[var(--lx-text-2)]" />}
+        footer={
+          <div className="flex flex-col gap-1">
+            <a
+              href="/app/support-desk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center gap-2.5 h-8.5 px-2.5 rounded-lg text-[13px] font-medium text-[var(--lx-link)] bg-[color-mix(in_srgb,var(--lx-link)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--lx-link)_14%,transparent)] transition-colors"
+            >
+              <Headphones size={15} className="shrink-0" />
+              <span className="truncate flex-1">{tr('独立客服工作台')}</span>
+              <ExternalLink size={12} className="shrink-0 opacity-70" />
+            </a>
+            <LanguageSelect scope="admin" className="w-full h-8 px-2 rounded-full text-[13px] bg-transparent text-[var(--lx-text-2)]" />
+          </div>
+        }
       >
         <Fragment key={visit}>{pages[loc.page]?.()}</Fragment>
       </ConsoleShell>

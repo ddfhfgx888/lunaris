@@ -83,15 +83,51 @@
 
   // ---------- 品牌 ----------
 
-  $('[data-help-search]')?.addEventListener('input',e=>{
-    const query=e.target.value.trim().toLowerCase();
-    let found=false;
-    for(const item of $$('.guide details')) {
-      item.hidden=!item.textContent.toLowerCase().includes(query);
-      if(!item.hidden) found=true;
+  const helpSearch = $('[data-help-search]');
+  const filterHelp = q => {
+    const query = (q || '').trim().toLowerCase();
+    let found = false;
+    for (const item of $$('.guide details')) {
+      item.hidden = !item.textContent.toLowerCase().includes(query);
+      if (!item.hidden) found = true;
     }
-    $('[data-no-help]').hidden=found;
+    const empty = $('[data-no-help]');
+    if (empty) empty.hidden = found;
+  };
+  helpSearch?.addEventListener('input', e => filterHelp(e.target.value));
+  for (const chip of $$('[data-help-chip]')) chip.addEventListener('click', () => {
+    if (!helpSearch) return;
+    helpSearch.value = chip.dataset.helpChip || '';
+    filterHelp(helpSearch.value);
+    helpSearch.focus();
   });
+  const helpBubble = $('[data-help-bubble]');
+  const helpDrawer = $('[data-help-drawer]');
+  const helpFrameBox = $('[data-help-frame-box]');
+  let helpFrameLoaded = false;
+  const openHelpDrawer = on => {
+    if (!helpDrawer || !helpBubble) return;
+    helpDrawer.hidden = !on;
+    helpBubble.setAttribute('aria-expanded', String(on));
+    if (on && helpFrameBox && !helpFrameLoaded) {
+      helpFrameLoaded = true;
+      const frame = h('iframe', {
+        src: '/app/?support=1&embed=1',
+        title: t('在线客服对话', 'Support chat'),
+        class: 'help-drawer-frame',
+        loading: 'lazy',
+      });
+      helpFrameBox.replaceChildren(frame);
+    }
+  };
+  helpBubble?.addEventListener('click', () => openHelpDrawer(helpDrawer?.hidden !== false));
+  $('[data-help-close]')?.addEventListener('click', () => openHelpDrawer(false));
+  $('[data-open-support]')?.addEventListener('click', e => {
+    if (!helpDrawer) return;
+    e.preventDefault();
+    openHelpDrawer(true);
+  });
+  for (const preset of $$('[data-help-preset]')) preset.addEventListener('click', () => openHelpDrawer(true));
   get('/branding').then(b => {
     const policy=$('[data-policy]');
     if(policy){

@@ -569,12 +569,11 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
     }
 
     /** 朗读一段回复：向服务端合成 MP3，成功后交给播放器。 */
-
-    fun speak(text: String, onAudio: (ByteArray) -> Unit) {
+    fun speak(text: String, onAudio: (ByteArray) -> Unit, onFallback: ((String) -> Unit)? = null) {
         viewModelScope.launch {
             runCatching { api.speech(text.trim().take(4000)) }
-                .onSuccess { b -> runCatching { onAudio(b) }.onFailure { _state.update { it.copy(error = tr("这段语音无法播放")) } } }
-                .onFailure { e -> _state.update { it.copy(error = e.userMessage()) } }
+                .onSuccess { b -> runCatching { onAudio(b) }.onFailure { if (onFallback != null) onFallback(text) else _state.update { it.copy(error = tr("这段语音无法播放")) } } }
+                .onFailure { e -> if (onFallback != null) onFallback(text) else _state.update { it.copy(error = e.userMessage()) } }
         }
     }
 

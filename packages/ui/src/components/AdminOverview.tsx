@@ -2,7 +2,7 @@
 // 数据来自 GET /platform/revenue/overview（服务端缓存 30 秒）；订单待处理数来自订单列表的 total。
 import { lang, tr } from '../i18n';
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Headphones, RefreshCw, ShieldAlert, Sparkles, Upload, Users } from 'lucide-react';
 import { api } from '../lib/api';
 import { CostCoverageDialog } from './AdminCostCoverage';
 import type { Metrics } from './AdminRevenue';
@@ -103,6 +103,29 @@ export function OverviewAdmin({ goto }: { goto: (tab: string) => void }) {
         const fail = d.failures24h.requests ? d.failures24h.failed / d.failures24h.requests : null;
         return (
           <>
+            <section aria-label={tr('快捷工作台')} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {([
+                [tr('风控与权限值'), tr('查看与调整用户分值'), <ShieldAlert key="p" size={16} className="text-[var(--lx-accent)]" />, () => goto('protection')],
+                [tr('独立客服工作台'), tr('进入 /app/support-desk'), <Headphones key="s" size={16} className="text-[var(--lx-link)]" />, () => window.open('/app/support-desk', '_blank')],
+                [tr('用户管理'), tr('套餐、额度与账号'), <Users key="u" size={16} className="text-[var(--lx-success)]" />, () => goto('users')],
+                [tr('次属 AI 运营'), tr('自主运营策略与记录'), <Sparkles key="o" size={16} className="text-[var(--lx-warning)]" />, () => goto('operator')],
+                [tr('客户端版本'), tr('三端更新与发布'), <Upload key="r" size={16} className="text-[var(--lx-text-2)]" />, () => goto('releases')],
+              ] as const).map(([label, desc, icon, onClick]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={onClick}
+                  className="group text-left rounded-xl border border-[var(--lx-border)] bg-[var(--lx-surface)] px-3.5 py-3 hover:border-[var(--lx-border-strong)] hover:bg-[var(--lx-hover)] transition-all shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+                >
+                  <div className="flex items-center gap-2 text-[13.5px] font-semibold">
+                    {icon}
+                    <span className="truncate">{label}</span>
+                  </div>
+                  <div className="text-xs text-[var(--lx-text-2)] mt-1 truncate">{desc}</div>
+                </button>
+              ))}
+            </section>
+
             <section aria-label={tr('需要处理')} className="flex flex-col gap-2">
               {urgent.length === 0 && <Banner tone="success" title={tr('没有需要处理的问题。')}>{fail != null && tr('近 24 小时 {0} 次请求，失败率 {1}。', count(d.failures24h.requests), percent(fail))}</Banner>}
               {urgent.map(i => <Banner key={i.key} tone={i.level === 'danger' ? 'danger' : 'warning'} title={i.title} action={<Button size="sm" onClick={i.go}>{i.text}</Button>}>{i.detail}</Banner>)}

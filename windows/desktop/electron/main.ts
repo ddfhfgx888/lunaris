@@ -12,7 +12,8 @@ import { installRuntime, runtimeStatus } from './agent/runtimes.ts';
 import { syncSkills } from './skills.ts';
 import { readLocalImportFolder, readLocalImportSource, scanLocalImportSources, type LocalImportSource } from './importer.ts';
 import { closeReader, readPublicPage } from './reader.ts';
-import { BUILTIN, setOpenExternal, setPageReader } from './agent/tools.ts';
+import { closeBrowserControl, controlBrowser, runComputerUse } from './browserControl.ts';
+import { BUILTIN, setBrowserController, setComputerController, setOpenExternal, setPageReader } from './agent/tools.ts';
 import type { ConfirmAnswer, ConfirmRequest, ToolCall, ToolSpec } from './agent/types.ts';
 import { Api, type FetchSink } from './api.ts';
 import { runAutomation } from './automation.ts';
@@ -646,6 +647,7 @@ app.on('activate', () => { if (!win) createWindow(); else win.focus(); });
 app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 let quitAfterPi = false;
 app.on('before-quit', e => {
+  closeBrowserControl();
   saveSettings(settings); void mcp.dispose(); void conn?.stop();
   if (quitAfterPi || !pi?.active) { pi?.killAll(); return; }
   // 高级编码：先同步结束所有 Pi 进程树，再等撤销代理令牌的请求发完（最多 3 秒），否则令牌会一直有效到过期
@@ -662,6 +664,8 @@ app.whenReady().then(() => {
   if (process.env.LUNARIS_THEME === 'dark' || process.env.LUNARIS_THEME === 'light') nativeTheme.themeSource = process.env.LUNARIS_THEME;
   setRuntimeDir(path.join(app.getPath('userData'), 'runtimes'));
   setPageReader(readPublicPage);
+  setBrowserController(controlBrowser);
+  setComputerController(runComputerUse);
   setOpenExternal(url => shell.openExternal(url));
   Api.client = `${isMac ? 'Lunaris-macOS' : 'Lunaris-Windows'}/${app.getVersion()}`;
   api = new Api(() => settings.serverUrl, {

@@ -55,7 +55,7 @@ export function PanelShell({ title, onClose, actions, children, wide }: { title:
   );
 }
 
-export function ThreadsPanel({ projectId, activeId, onOpen, onClose, refreshKey }: { projectId: string; activeId: string | null; onOpen: (id: string) => void; onClose: () => void; refreshKey: number }) {
+export function ThreadsPanel({ projectId, activeId, onOpen, onClose, refreshKey, onSwarmPrompt }: { projectId: string; activeId: string | null; onOpen: (id: string) => void; onClose: () => void; refreshKey: number; onSwarmPrompt?: (prompt: string) => void }) {
   const [list, setList] = useState<Thread[] | null>(null);
   const [q, setQ] = useState('');
   const [searching, setSearching] = useState(false);
@@ -126,7 +126,7 @@ export function ThreadsPanel({ projectId, activeId, onOpen, onClose, refreshKey 
   };
 
   return (
-    <PanelShell title={tr('子线程')} onClose={onClose} actions={<>
+    <PanelShell title={tr('蜂群协同 · 子线程')} onClose={onClose} actions={<>
       <IconButton label={tr('搜索')} onClick={() => setSearching(!searching)}><Search size={16} /></IconButton>
       <Popover align="right" width="w-40" trigger={({ open, toggle }) => <IconButton label={tr('筛选')} aria-expanded={open} onClick={toggle}><Filter size={16} /></IconButton>}>
         {close => (
@@ -136,6 +136,44 @@ export function ThreadsPanel({ projectId, activeId, onOpen, onClose, refreshKey 
         )}
       </Popover>
     </>}>
+      {/* 蜂群协同总览条 */}
+      <div className="mx-4 mb-3 rounded-xl border border-[var(--lx-border)] bg-[var(--lx-card)] p-3">
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-lg bg-[var(--lx-surface)] py-1.5">
+            <div className="text-[15px] font-semibold text-[#4F9D69] tabular-nums">{(list ?? []).filter(t => t.status === 'running').length}</div>
+            <div className="text-[11px] text-[var(--lx-text-2)]">{tr('执行中')}</div>
+          </div>
+          <div className="rounded-lg bg-[var(--lx-surface)] py-1.5">
+            <div className="text-[15px] font-semibold text-[var(--lx-accent)] tabular-nums">{(list ?? []).filter(t => t.status === 'waiting').length}</div>
+            <div className="text-[11px] text-[var(--lx-text-2)]">{tr('待决策')}</div>
+          </div>
+          <div className="rounded-lg bg-[var(--lx-surface)] py-1.5">
+            <div className="text-[15px] font-semibold text-[var(--lx-text)] tabular-nums">{(list ?? []).filter(t => t.status === 'idle' || t.status === 'resolved').length}</div>
+            <div className="text-[11px] text-[var(--lx-text-2)]">{tr('已完成')}</div>
+          </div>
+        </div>
+        {onSwarmPrompt && (
+          <div className="mt-2.5 flex gap-2">
+            <Button
+              size="sm"
+              className="flex-1"
+              onClick={() => onSwarmPrompt(tr('请将以下复杂目标拆解为多个独立子任务，使用 spawn_thread 并行派发给多个子智能体协同执行，并在完成后汇总结果：\n'))}
+            >
+              <Plus size={13} className="mr-1" />{tr('并行派生子任务')}
+            </Button>
+            {(list?.length ?? 0) > 0 && (
+              <Button
+                size="sm"
+                variant="primary"
+                className="flex-1"
+                onClick={() => onSwarmPrompt(tr('请使用 list_threads 和 thread_result 汇总当前项目所有子线程的产出与结论，指出未决风险并给出统一的最终方案。'))}
+              >
+                {tr('汇总全部结果')}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       {searching && <div className="px-4 pb-2"><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={tr('搜索子线程')} aria-label={tr('搜索子线程')} className="w-full h-9 px-3 rounded-lg border border-[var(--lx-border)] bg-[var(--lx-surface)] outline-none text-[14px]" /></div>}
       {list && list.length === 0 && (
         <div className="h-full min-h-[320px] grid place-items-center px-6 text-center text-[14px] text-[var(--lx-text-2)]">

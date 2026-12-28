@@ -280,6 +280,17 @@ function LunarisAppInner({ host }: LunarisAppProps) {
   }
 
   if (new URLSearchParams(location.search).get('support') === '1') {
+    const embed = new URLSearchParams(location.search).get('embed') === '1';
+    if (embed) {
+      return (
+        <main className="min-h-full overflow-auto bg-[var(--lx-bg)] p-3">
+          {(!boot.support?.enabled || (!me && !boot.support.guestEnabled)) && (
+            <p className="text-center text-sm text-[var(--lx-text-2)] py-6">{tr('请登录后联系支持，或查看帮助中心的其他联系方式。')}</p>
+          )}
+          <SupportWidget isLoggedIn={!!me} config={boot.support} brandName={brand} source="help" />
+        </main>
+      );
+    }
     return <main className="min-h-full overflow-auto py-5 text-center"><div className="mb-5"><h1 className="text-2xl">{brand}</h1>
       {(!boot.support?.enabled || (!me && !boot.support.guestEnabled)) && <p>{tr('请登录后联系支持，或查看帮助中心的其他联系方式。')}</p>}
       <a href="/help/">{tr('帮助')}</a> · <a href="/app/">{tr('打开应用')}</a></div>
@@ -375,7 +386,6 @@ function LunarisAppInner({ host }: LunarisAppProps) {
         onAdmin={() => setView('admin')} onConsole={() => { setTeamNav(undefined); setView('console'); }}
         onSwitchOrg={goSpace}
         onLogout={() => { void signOutAccount(me.id); }} />
-      <SupportWidget isLoggedIn={true} config={boot.support} brandName={brand} source="app" />
       {teamLayer}
     </PlanRefreshCtx.Provider></PlanCtx.Provider>
   );

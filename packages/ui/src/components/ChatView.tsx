@@ -37,6 +37,8 @@ import type { Generation } from './Gallery';
 import { DEFAULTS_EVENT, ImageOptionsPopover, currentImageModel, notifyDefaultsChanged, imgParams, loadImgOpts, optsFromGeneration, saveImgOpts, useImageModels, type ImgOpts } from './ImageGen';
 import { SearchModal } from './SearchModal';
 import { Settings } from './Settings';
+import { SubscriptionPage } from './SubscriptionPage';
+import { playSpeech, type SpeechHandle } from '../voice/speech';
 import { defaultFocus, type Focus } from './SettingsPanels';
 import { Sidebar, type ChatItem, type CodeInfo, type Mode, type Page, type Theme } from './Sidebar';
 import { IconButton, IncognitoIcon, MenuItem, Popover, cx } from './ui';
@@ -238,6 +240,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   const [chatProject, setChatProject] = useState<string | null>(null);
   const [chatAssistant, setChatAssistant] = useState<string | null>(null);
   const [settings, setSettings] = useState<{ tab?: string; n?: number } | null>(null);
+  const [subPage, setSubPage] = useState<{ focus: 'buy' | 'redeem'; n: number } | null>(null);
   const [panel, setPanel] = useState<string | null>(null); // 打开的 artifact identifier
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -635,7 +638,12 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     catch (e) { setError(e instanceof ApiError ? e.message : tr('分享失败')); }
   }
 
+  const speechHandleRef = useRef<SpeechHandle | null>(null);
   async function speak(id: string, text: string) {
+    if (speechHandleRef.current) {
+      speechHandleRef.current.stop();
+      speechHandleRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.audio.pause();
       URL.revokeObjectURL(audioRef.current.url);
@@ -644,19 +652,14 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     if (speakingId === id) { setSpeakingId(''); return; }
     setSpeakingId(id);
     try {
-      const r = await apiRaw('/speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text.slice(0, 4000), voice: prefs.get('voice', 'alloy') }) });
-      if (!r.ok) throw new ApiError(r.status, 'speech', (await r.json().catch(() => ({}))).message ?? tr('朗读失败'));
-      const url = URL.createObjectURL(await r.blob());
-      const au = new Audio(url);
-      audioRef.current = { audio: au, url };
-      const clear = () => {
-        if (audioRef.current?.audio === au) audioRef.current = null;
-        URL.revokeObjectURL(url);
-        setSpeakingId(cur => (cur === id ? '' : cur));
-      };
-      au.onended = clear;
-      au.onerror = clear;
-      await au.play();
+      const handle = await playSpeech(text.slice(0, 4000), {
+        voice: prefs.get('voice', 'alloy'),
+        onEnd: () => {
+          speechHandleRef.current = null;
+          setSpeakingId(cur => (cur === id ? '' : cur));
+        },
+      });
+      speechHandleRef.current = handle;
     } catch (e) {
       setSpeakingId('');
       setError(e instanceof ApiError ? e.message : tr('朗读失败'));
@@ -738,12 +741,16 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     if (base === 'assistants') { setSettings(null); goPage('assistants'); return; }
     setSettings(s => ({ tab, n: (s?.n ?? 0) + 1 }));
   };
-  // 任何地方 openUpgrade()（侧边栏、账户菜单、限额提示、锁定模型、“+”菜单里套餐不含的功能）→ 设置 → 套餐与账单 → 购买 / 兑换码
+  // 任何地方 openUpgrade()（侧边栏、账户菜单、限额提示、锁定模型、“+”菜单里套餐不含的功能、设置页升级按钮）→ 独立全屏订阅页
   useEffect(() => {
     const on = (e: Event) => {
       // 团队里只有能管理套餐的人可以买；其他人请联系所有者
       if (inTeam) { if (activeOrg!.permissions.includes('billing:manage')) openTeamSettings('billing'); else showToast(tr('团队套餐由所有者管理，请联系所有者。'), 'err'); return; }
-      const f = (e as CustomEvent).detail === 'redeem' ? 'redeem' : 'buy'; setSettings(s => ({ tab: `billing:${f}`, n: (s?.n ?? 0) + 1 })); if (narrow()) setSidebar(false); };
+      const f = (e as CustomEvent).detail === 'redeem' ? 'redeem' : 'buy';
+      setSettings(null);
+      setSubPage(s => ({ focus: f, n: (s?.n ?? 0) + 1 }));
+      if (narrow()) setSidebar(false);
+    };
     window.addEventListener(UPGRADE_EVENT, on);
     return () => window.removeEventListener(UPGRADE_EVENT, on);
   }, [inTeam, activeOrg]);
@@ -758,8 +765,11 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     if (a === 'gallery' || a === 'images') goPage('artifacts', 'images');
     else if (a === 'artifacts') goPage('artifacts', b === 'images' || b === 'design' ? b : 'artifacts');
     else if (a === 'market') goMarket((['persona', 'assistant', 'skill', 'mcp'].includes(b) ? b : 'persona') as MarketTab);
-    else if (a === 'settings') openSettings(b || undefined);
-    else if (a === 'upgrade') openSettings('billing:buy');
+    else if (a === 'settings') {
+      if (b === 'billing:buy' || b === 'billing:redeem') setSubPage(s => ({ focus: b === 'billing:redeem' ? 'redeem' : 'buy', n: (s?.n ?? 0) + 1 }));
+      else openSettings(b || undefined);
+    }
+    else if (a === 'upgrade') setSubPage(s => ({ focus: 'buy', n: (s?.n ?? 0) + 1 }));
     else goPage(a as Page);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const empty = path.length === 0;
@@ -1337,7 +1347,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       </main>
 
       <AnimatePresence>
-        {page === 'chat' && proj && side === 'threads' && <ThreadsPanel key="threads-panel" projectId={proj.id} activeId={chatId} refreshKey={sideKey} onClose={() => setSide(null)} onOpen={id => { open(id).catch(e => setError(e instanceof ApiError ? e.message : tr('打不开子线程'))); if (isNarrow) setSide(null); }} />}
+        {page === 'chat' && proj && side === 'threads' && <ThreadsPanel key="threads-panel" projectId={proj.id} activeId={chatId} refreshKey={sideKey} onClose={() => setSide(null)} onSwarmPrompt={p => { setInput(p); if (isNarrow) setSide(null); }} onOpen={id => { open(id).catch(e => setError(e instanceof ApiError ? e.message : tr('打不开子线程'))); if (isNarrow) setSide(null); }} />}
         {page === 'chat' && proj && side === 'library' && <LibraryPanel key="library-panel" projectId={proj.id} refreshKey={sideKey} onClose={() => setSide(null)} onOpenArtifact={async (cid, ident) => { await open(cid).catch(() => {}); setSide(null); setPanel(ident); }} />}
         {page === 'chat' && panelVersions && <ArtifactPanel key="artifact-panel" versions={panelVersions} onClose={() => setPanel(null)} onShare={chatId && can('artifactShare') ? shareArtifact : undefined} />}
       </AnimatePresence>
@@ -1347,6 +1357,14 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       <AnimatePresence>
         {settings && <Settings key={`settings-${settings.n ?? 0}`} isAdmin={isAdmin} email={email} displayName={profile?.displayName ?? displayName} theme={theme} onTheme={onTheme} focus={focus} onFocus={setFocus} allowAuto={allowAutoApproval} approval={toolApproval} onApproval={setApproval} searchMode={searchPref} onSearchMode={setSearchPref} initialTab={settings.tab} onClose={() => setSettings(null)} onChanged={() => { onRefresh(); loadMeta(); }} onOpenMarket={() => { setSettings(null); goMarket('persona', 'market'); }} projects={projects} onImported={res => { loadChats(); loadMeta(); if (res.firstChatId) { goPage('chat'); void open(res.firstChatId); } else if (res.firstProjectId) { void enterProject(res.firstProjectId); } }} />}
       </AnimatePresence>
+      {subPage && (
+        <SubscriptionPage
+          key={`sub-${subPage.n}`}
+          focus={subPage.focus}
+          onBack={() => setSubPage(null)}
+          onChanged={() => { onRefresh(); loadMeta(); }}
+        />
+      )}
       {searchOpen && <SearchModal chats={chats} onClose={() => setSearchOpen(false)} onNew={newChat}
         onOpenChat={id => open(id)} onOpenArtifact={openArtifact} onOpenProject={() => goPage('projects')} />}
       {summaryOpen && chatId && (

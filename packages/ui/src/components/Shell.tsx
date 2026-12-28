@@ -24,7 +24,7 @@ export type ConsoleNavGroup = {
   items: readonly ConsoleNavItem[];
 };
 
-const itemCls = 'w-full flex items-center gap-2.5 text-left h-8 px-2.5 rounded-lg text-[13.5px] transition-[background-color,color] duration-150 ease-[var(--lx-ease-out)] focus-visible:outline-offset-[-2px]';
+const itemCls = 'w-full flex items-center gap-2.5 text-left h-8.5 px-2.5 rounded-lg text-[13.5px] transition-[background-color,color,box-shadow] duration-150 ease-[var(--lx-ease-out)] focus-visible:outline-offset-[-2px]';
 
 /** 管理类页面（平台控制台、组织控制台）共用的外壳：左侧导航 + 页头 + 主画布 */
 export function ConsoleShell({
@@ -110,33 +110,60 @@ export function ConsoleShell({
   ):current?.label;
 
   const nav = (
-    <aside className="h-full w-[212px] max-w-[86vw] shrink-0 flex flex-col bg-[var(--lx-sidebar)] border-r border-[var(--lx-border)] lx-safe-bottom" aria-label={title}>
-      <div className="px-5 pt-4 pb-3 shrink-0 lx-safe-top">
-        <div className="lx-serif text-[18px] leading-tight tracking-[-0.01em]">{title}</div>
-        {subtitle && <div className="text-xs text-[var(--lx-text-2)] truncate mt-0.5">{subtitle}</div>}
+    <aside className="h-full w-[232px] max-w-[86vw] shrink-0 flex flex-col bg-[var(--lx-sidebar)] border-r border-[var(--lx-border)] lx-safe-bottom" aria-label={title}>
+      <div className="px-4 pt-4 pb-3 shrink-0 lx-safe-top">
+        <div className="flex items-center gap-2">
+          <span aria-hidden className="h-2 w-2 rounded-full bg-[var(--lx-accent)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--lx-accent)_18%,transparent)] shrink-0" />
+          <div className="lx-serif text-[18px] leading-tight tracking-[-0.01em] truncate">{title}</div>
+        </div>
+        {subtitle && <div className="text-xs text-[var(--lx-text-2)] truncate mt-1 pl-4">{subtitle}</div>}
       </div>
       {groups && all.flatMap(g => g.items).length > 8 && (
-        <form className="px-2.5 pb-2 shrink-0 relative" role="search" onSubmit={e => { e.preventDefault(); if (hits[0]) go(hits[0].it.id); }}>
-          <Search size={14} aria-hidden className="absolute left-5 top-[9px] text-[var(--lx-text-2)] pointer-events-none" />
+        <form className="px-3 pb-2.5 shrink-0 relative" role="search" onSubmit={e => { e.preventDefault(); if (hits[0]) go(hits[0].it.id); }}>
+          <Search size={14} aria-hidden className="absolute left-5.5 top-[9px] text-[var(--lx-text-2)] pointer-events-none" />
           <input data-nav-search type="search" value={q} onChange={e => setQ(e.target.value)} aria-label={tr('查找页面')} placeholder={tr('查找页面')} title="Ctrl K"
-            className="w-full h-8 pl-8 pr-2 rounded-full text-[13px] bg-[var(--lx-hover)]" />
+            className="w-full h-8 pl-8 pr-11 rounded-lg border border-[var(--lx-border)] text-[13px] bg-[var(--lx-surface)] focus:border-[var(--lx-accent)] outline-none transition-colors" />
+          {!q && <kbd aria-hidden className="pointer-events-none absolute right-4.5 top-[6px] px-1.5 h-5 inline-flex items-center rounded border border-[var(--lx-border)] bg-[var(--lx-bg)] text-[10px] font-mono text-[var(--lx-text-3)]">⌘K</kbd>}
         </form>
       )}
 
       <nav className="flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3 flex flex-col gap-0.5" aria-label={title}>
         {groups&&!s&&pins.length>0&&<div className="mb-2 pb-2 border-b border-[var(--lx-border)]">
-          <button className={itemCls} type="button" aria-expanded={showPins} onClick={()=>setShowPins(!showPins)}><Star size={15}/>{tr('常用页面')}<ChevronRight className={cx("ml-auto",showPins&&"rotate-90")} size={14}/></button>
-          {showPins&&pins.map(id=>all.flatMap(g=>g.items).find(i=>i.id===id)).map(item=>item&&itemButton(item,false))}
+          <button className={itemCls} type="button" aria-expanded={showPins} onClick={()=>setShowPins(!showPins)}><Star size={15} className="text-[var(--lx-accent)]"/><span className="flex-1 truncate">{tr('常用页面')}</span><ChevronRight className={cx("ml-auto transition-transform duration-150",showPins&&"rotate-90")} size={14}/></button>
+          {showPins&&<div className="mt-0.5 flex flex-col gap-0.5 pl-2">{pins.map(id=>all.flatMap(g=>g.items).find(i=>i.id===id)).map(item=>item&&itemButton(item,false))}</div>}
         </div>}
         {s ? (
           hits.length ? hits.map(({ it, g }) => itemButton({ ...it, icon: undefined }, false, g.label)) : <p className="px-2.5 py-2 text-[13px] text-[var(--lx-text-2)]">{tr('没有匹配的页面')}</p>
         ) : all.map(group => {
           if (!group.label) return <div key={group.id} className="flex flex-col gap-0.5">{group.items.map(it => itemButton(it, false))}</div>;
           const here=group===currentGroup;
-          return <button type="button" key={group.id} aria-current={here?'page':undefined} onClick={()=>go(here?tab:group.items[0].id)}
-            className={cx(itemCls,'h-10',here?'bg-[var(--lx-selected)] text-[var(--lx-text)] font-semibold':'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]')}>
-              <span className={here?'text-[var(--lx-accent)]':''}>{group.icon}</span>{group.label}
-            </button>;
+          return (
+            <div key={group.id} className="flex flex-col gap-0.5">
+              <button type="button" aria-current={here && group.items.length === 1 ? 'page' : undefined} aria-expanded={group.items.length > 1 ? here : undefined} onClick={()=>go(here?tab:group.items[0].id)}
+                className={cx(itemCls,'h-9',here?'bg-[color-mix(in_srgb,var(--lx-accent)_10%,var(--lx-surface))] text-[var(--lx-text)] font-semibold shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--lx-accent)_18%,transparent)]':'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]')}>
+                <span className={cx('shrink-0', here ? 'text-[var(--lx-accent)]' : '')}>{group.icon}</span>
+                <span className="truncate flex-1">{group.label}</span>
+                {group.items.length > 1 && <ChevronRight size={13} className={cx('shrink-0 opacity-60 transition-transform duration-150', here && 'rotate-90 text-[var(--lx-accent)] opacity-100')} />}
+              </button>
+              {here && group.items.length > 1 && (
+                <div className="ml-4 pl-2.5 py-1 border-l border-[var(--lx-border)] flex flex-col gap-0.5">
+                  {group.items.map(it => {
+                    const active = tab === it.id;
+                    return (
+                      <button key={it.id} type="button" onClick={() => go(it.id)} aria-current={active ? 'page' : undefined}
+                        className={cx(
+                          'w-full flex items-center gap-2 text-left h-7.5 px-2.5 rounded-md text-[13px] transition-[background-color,color] duration-150',
+                          active ? 'bg-[var(--lx-selected)] text-[var(--lx-text)] font-medium' : 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]',
+                        )}>
+                        <span aria-hidden className={cx('h-1.5 w-1.5 rounded-full shrink-0 transition-colors', active ? 'bg-[var(--lx-accent)]' : 'bg-transparent')} />
+                        <span className="truncate">{it.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
         })}
       </nav>
 
@@ -182,9 +209,9 @@ export function ConsoleShell({
         <div className="mx-auto max-w-[1280px] px-8 max-lg:px-6 py-7 max-md:px-4 max-md:py-4 flex flex-col gap-5">
 
           <div className="flex gap-3 items-start justify-between max-md:contents">
-          <div className="flex-1 min-w-0"><PageHeader title={pagePicker} description={current?.description} slotRef={setSlot} /></div>
-          {groups&&<button type="button" className="max-lg:hidden shrink-0 flex items-center gap-1.5 rounded-full px-3 h-9 text-xs text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]" onClick={()=>pin(tab)} aria-pressed={pins.includes(tab)}>
-            <Star size={15} fill={pins.includes(tab)?'currentColor':'none'}/>{pins.includes(tab)?tr('取消常用'):tr('添加到常用')}
+          <div className="flex-1 min-w-0"><PageHeader eyebrow={currentGroup?.label ? `${title} / ${currentGroup.label}` : undefined} title={pagePicker} description={current?.description} slotRef={setSlot} /></div>
+          {groups&&<button type="button" className={cx('max-lg:hidden shrink-0 flex items-center gap-1.5 rounded-full border px-3 h-8.5 text-xs transition-colors', pins.includes(tab) ? 'border-[color-mix(in_srgb,var(--lx-accent)_35%,var(--lx-border))] bg-[color-mix(in_srgb,var(--lx-accent)_8%,var(--lx-surface))] text-[var(--lx-text)]' : 'border-[var(--lx-border)] bg-[var(--lx-surface)] text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]')} onClick={()=>pin(tab)} aria-pressed={pins.includes(tab)}>
+            <Star size={14} className={pins.includes(tab) ? 'text-[var(--lx-accent)]' : ''} fill={pins.includes(tab)?'currentColor':'none'}/>{pins.includes(tab)?tr('取消常用'):tr('添加到常用')}
           </button>}
           </div>
           <HeaderSlotContext.Provider value={slot}>{children}</HeaderSlotContext.Provider>

@@ -5,7 +5,7 @@ import { BookOpen, ChevronDown, ChevronRight, Clock, Code2, Download, Ellipsis, 
 import { getHost, hostPlatform, type HostUpdaterState } from '../lib/api';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { Brand } from './AuthView';
-import { isFreePlan, tightestWindow, usePlan } from '../lib/plan';
+import { openUpgrade, isFreePlan, tightestWindow, usePlan } from '../lib/plan';
 import { usePayAvailable } from './PurchasePanel';
 import { billingOn, money } from '../lib/money';
 import type { OrgInfo } from './Console';
@@ -200,7 +200,7 @@ export function Sidebar(p: {
             className="w-full mb-1.5 flex items-center justify-center h-9 rounded-lg bg-[var(--lx-accent)] text-[var(--lx-accent-fg)] text-[13.5px] font-medium transition-transform duration-150 ease-[var(--lx-ease-out)] active:scale-[var(--lx-press-scale)]">{tr('开通团队套餐')}</button>
         )}
         {paid && plan && !team && !isFreePlan(plan) && (
-          <button type="button" onClick={() => p.onSettings('billing')} title={tr('管理订阅与账单')}
+          <button type="button" onClick={() => openUpgrade('buy')} title={tr('管理订阅与账单')}
             className="w-full mb-1.5 flex items-center justify-center gap-1.5 h-8 rounded-full text-[var(--lx-text-2)] text-[13px] font-medium hover:bg-[var(--lx-hover)] transition-[background-color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[var(--lx-press-scale)]"><CreditCard size={15}/>{tr('管理订阅与账单')}</button>
         )}
         <Popover up width="w-[272px]" trigger={({ open, toggle }) => (
@@ -228,8 +228,8 @@ export function Sidebar(p: {
               <MenuItem icon={<SettingsIcon size={17} />} title={tr('设置')} right={<span className="text-xs text-[var(--lx-text-3)]">Ctrl+,</span>} onClick={() => { close(); p.onSettings(); }} />
               <MenuItem icon={<User size={17} />} title={tr('使用情况')} hint={tight ? `${tight.label} ${Math.round(tight.w.percent * 100)}%` : paid && !team ? tr('额外用量积分 {0}', money(p.balance)) : undefined} onClick={() => { close(); p.onSettings('usage'); }} />
               {paid && manageBilling && <MenuItem icon={<CreditCard size={17} />} title={tr('团队套餐与席位')} onClick={() => { close(); openTeamSettings('billing'); }} />}
-              {paid && !team && plan && isFreePlan(plan) && <MenuItem icon={<CreditCard size={17} />} title={tr('套餐与账单')} hint={payOpen===false?tr('暂未开放 · 可用兑换码'):undefined} onClick={()=>{close();p.onSettings('billing')}}/>}
-              <MenuItem icon={<Headphones size={17} />} title={tr('帮助')} onClick={() => { close(); openHelp(); }} />
+              {paid && !team && plan && <MenuItem icon={<CreditCard size={17} />} title={isFreePlan(plan) ? tr('升级订阅') : tr('订阅与方案')} hint={payOpen===false?tr('暂未开放 · 可用兑换码'):undefined} onClick={()=>{close();openUpgrade('buy')}}/>}
+              <MenuItem icon={<Headphones size={17} />} title={tr('帮助与客服')} onClick={() => { close(); openHelp(); }} />
               <MenuItem icon={<Download size={17} />} title={tr('下载客户端')} hint={isWeb ? 'Windows · macOS · Android' : tr('手机 / 其他桌面端')} onClick={() => { close(); p.onSettings('downloads'); }} />
               {updater && (
                 <MenuItem

@@ -51,14 +51,17 @@ export function UpdatePanel(){
   const d=check.data;
   if(!d)return null;
   const labels:Record<string,string>={disabled:tr('未配置宿主机更新服务'),offline:tr('更新服务离线'),current:tr('已是最新版本'),available:tr('有可用更新'),queued:tr('等待升级'),installing:tr('正在升级'),failed:tr('升级检查或执行失败，请查看宿主机日志')};
-  return <Section title={tr('服务端更新')}><div className="flex flex-wrap gap-4 items-center">
-    <strong>{labels[d.state]}</strong><code className="break-all">{d.label}</code>
-    {d.checked>0&&<time>{new Date(d.checked*1000).toLocaleString()}</time>}
-    <button onClick={check.reload}>{tr('刷新')}</button>
-    {d.state==='available'&&<button className="rounded-lg px-3 py-2 bg-[var(--lx-text)] text-[var(--lx-bg)]" onClick={async()=>{
+  const tone = d.state==='current'?'success':d.state==='available'?'warning':d.state==='failed'?'danger':'neutral';
+  return <Section title={tr('服务端更新')} actions={<div className="flex items-center gap-2">
+    <Button size="sm" variant="quiet" onClick={check.reload}>{tr('刷新')}</Button>
+    {d.state==='available'&&<Button size="sm" variant="primary" onClick={async()=>{
       if(!window.confirm(tr('备份后升级到 {0}？服务将短暂中断。',d.label)))return;
       await runAction(()=>api('/platform/updates','POST',{latest:d.latest}),tr('已提交升级任务'));check.reload();
-    }}>{tr('备份并升级')}</button>}
+    }}>{tr('备份并升级')}</Button>}
+  </div>}><div className="flex flex-wrap gap-3 items-center text-sm">
+    <StatusBadge tone={tone}>{labels[d.state] ?? d.state}</StatusBadge>
+    {d.label && <code className="px-2 py-0.5 rounded bg-[var(--lx-hover)] text-xs break-all">{d.label}</code>}
+    {d.checked>0&&<time className="text-xs text-[var(--lx-text-2)]">{new Date(d.checked*1000).toLocaleString()}</time>}
   </div></Section>;
 }
 export function SystemAdmin() {

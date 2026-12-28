@@ -230,6 +230,10 @@ func (s *Server) quotaOf(ctx context.Context, uid string, g effPlan) quotaState 
 	if g.planRow != nil {
 		l5, l7 = g.Limit5hMicro, g.Limit7dMicro
 	}
+	if scale := s.userImplicitQuotaScale(ctx, uid); scale > 0 && scale != 100 {
+		l5 = scaleQuotaMicro(l5, scale)
+		l7 = scaleQuotaMicro(l7, scale)
+	}
 	q := quotaState{Limited: g.planLimited(),
 		W5: s.windowStat(ctx, uid, "5h", window5h, l5, floor), W7: s.windowStat(ctx, uid, "7d", window7d, l7, floor)}
 	q.applyIncrease(boost)

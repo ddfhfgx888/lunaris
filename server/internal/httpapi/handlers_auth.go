@@ -67,6 +67,8 @@ type credentials struct {
 	EmailCode string `json:"emailCode"`
 	// Cloudflare Turnstile 令牌（启用时必填；也可放在 X-Turnstile-Token 头）
 	CfTurnstileToken string `json:"cfTurnstileToken"`
+	// 两步验证码或备用恢复码（开启 TOTP 2FA 后登录必填）
+	TotpCode string `json:"totpCode"`
 }
 
 const roleOwner = "00000000-0000-0000-0000-0000000000a1"
@@ -261,11 +263,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		errLoginLocked.write(w)
 		return
 	}
-	var id, hash, status, role, orgID string
+	var id, hash, status, role, orgID, totpSecretEnc string
+	var totpEnabled bool
+	var totpBackupHashes []string
 	err := s.DB.QueryRow(r.Context(),
 		`SELECT u.id, u.password_hash, u.status, u.platform_role,
-		        `+orgPick+`
-		 FROM users u WHERE u.email=$1`, c.Email).Scan(&id, &hash, &status, &role, &orgID)
+		        `+orgPick+`, u.totp_enabled, u.totp_secret_enc, u.totp_backup_hashes
+		 FROM users u WHERE u.email=$1`, c.Email).Scan(&id, &hash, &status, &role, &orgID, &totpEnabled, &totpSecretEnc, &totpBackupHashes)
 	if err != nil || !auth.VerifyPassword(c.Password, hash) {
 		s.loginFailed(c.Email, ip)
 		writeErr(w, http.StatusUnauthorized, "auth.invalid_credentials", "邮箱或密码错误")
@@ -274,6 +278,17 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if status != "active" {
 		writeErr(w, http.StatusForbidden, "auth."+status, "账号不可用（待审核或已停用）")
 		return
+	}
+	if totpEnabled {
+		if strings.TrimSpace(c.TotpCode) == "" {
+			writeErr(w, http.StatusUnauthorized, "auth.totp_required", "该账号已启用两步验证，请输入 6 位动态验证码或备用恢复码")
+			return
+		}
+		if !s.verifyUserTOTP(r.Context(), id, totpSecretEnc, totpBackupHashes, c.TotpCode) {
+			s.loginFailed(c.Email, ip)
+			writeErr(w, http.StatusUnauthorized, "auth.totp_invalid", "两步验证码或恢复码无效，请重试")
+			return
+		}
 	}
 	tp, err := s.issue(r, id, orgID, role)
 	if err != nil {
@@ -328,7 +343,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	c := claimsOf(r)
 	var email string
 	var name *string
-	err := s.DB.QueryRow(r.Context(), `SELECT email, display_name FROM users WHERE id=$1`, c.UserID).Scan(&email, &name)
+	var totpEnabled bool
+	err := s.DB.QueryRow(r.Context(), `SELECT email, display_name, totp_enabled FROM users WHERE id=$1`, c.UserID).Scan(&email, &name, &totpEnabled)
 	if err == pgx.ErrNoRows {
 		writeErr(w, http.StatusUnauthorized, "auth.invalid_token", "账号不存在")
 		return
@@ -337,6 +353,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	res := map[string]any{
 		"preferences": s.mePrefs(r.Context(), c.UserID, mem, approval), "avatarUrl": s.avatarURLOf(r.Context(), c.UserID),
 		"id": c.UserID, "email": email, "displayName": name, "orgId": c.OrgID, "platformRole": c.PlatformRole,
+		"totpEnabled": totpEnabled,
 		"balance": s.balance(r.Context(), c.UserID), "balanceAmount": amtOf(s.balanceMicro(r.Context(), c.UserID)), "extraCreditsAmount": amtOf(s.balanceMicro(r.Context(), c.UserID)), "currency": s.currencyOf(r.Context()),
 	}
 	if plan, _, ends, ok := s.planFor(r.Context(), c.UserID, c.OrgID); ok {

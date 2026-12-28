@@ -12,14 +12,36 @@ import (
 const protectionKey = "platform.protection"
 
 type benefit struct {
-	Discount       int64 `json:"discount"`
-	Until          int64 `json:"until"`
-	ChatRPM        int   `json:"chatRpm"`
-	PaymentBlocked bool  `json:"paymentBlocked"`
-	ChatBlocked    bool  `json:"chatBlocked"`
+	Discount       int64  `json:"discount"`
+	Until          int64  `json:"until"`
+	ChatRPM        int    `json:"chatRpm"`
+	PaymentBlocked bool   `json:"paymentBlocked"`
+	ChatBlocked    bool   `json:"chatBlocked"`
+	RiskOverride   *int   `json:"riskOverride,omitempty"`
+	TrustOverride  *int   `json:"trustOverride,omitempty"`
+	QuotaScale     int    `json:"quotaScale,omitempty"`
+	Note           string `json:"note,omitempty"`
 }
+
+type scoringConfig struct {
+	UnverifiedRisk    int `json:"unverifiedRisk"`
+	TriggerRiskEach   int `json:"triggerRiskEach"`
+	NewAccountRisk    int `json:"newAccountRisk"`
+	DisabledRisk      int `json:"disabledRisk"`
+	AutoThrottleAt    int `json:"autoThrottleAt"`
+	AutoBlockAt       int `json:"autoBlockAt"`
+	VerifiedTrust     int `json:"verifiedTrust"`
+	AgeTrustPer30d    int `json:"ageTrustPer30d"`
+	PaidTrust         int `json:"paidTrust"`
+	ExpiringSoonBonus int `json:"expiringSoonBonus"`
+	RiskPenaltyRatio  int `json:"riskPenaltyRatio"`
+	HighTrustScale    int `json:"highTrustScale"`
+	LowTrustScale     int `json:"lowTrustScale"`
+}
+
 type protection struct {
 	Benefits            map[string]benefit  `json:"benefits"`
+	Scoring             scoringConfig       `json:"scoring"`
 	MaxOrder            int64               `json:"maxOrder"`
 	MaxDaily            int64               `json:"maxDaily"`
 	PaymentAge          int                 `json:"paymentAge"`
@@ -97,10 +119,14 @@ func (s *Server) protectionSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for id, b := range p.Benefits {
-			if !uuidRe.MatchString(id) || b.Discount < 0 || b.Discount > 90 || b.ChatRPM < 0 || b.ChatRPM > 100000 || b.Until < 0 {
+			if !uuidRe.MatchString(id) || !validBenefit(b) {
 				invalid()
 				return
 			}
+		}
+		if !validScoring(p.Scoring) {
+			invalid()
+			return
 		}
 		for id, grants := range p.Grants {
 			if !uuidRe.MatchString(id) {
@@ -122,6 +148,7 @@ func (s *Server) protectionSettings(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.loadSetting(r.Context(), protectionKey, &p)
 	}
+	p.Scoring = p.normalizedScoring()
 	writeJSON(w, 200, p)
 }
 
@@ -180,6 +207,12 @@ func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, bod
 	b := p.currentBenefit(uid)
 	if kind == "chat" && b.ChatBlocked || kind == "payment" && b.PaymentBlocked {
 		reason = "account"
+	}
+	if reason == "" && b.RiskOverride != nil {
+		sc := p.normalizedScoring()
+		if sc.AutoBlockAt > 0 && *b.RiskOverride >= sc.AutoBlockAt {
+			reason = "score"
+		}
 	}
 	if uid != "" && (kind == "payment" && (p.PaymentAge > 0 || p.RequireVerified) || kind == "chat" && p.RequireVerifiedChat) {
 		var verified bool
@@ -254,6 +287,7 @@ var accountEvents = map[string]string{"user.login": "账号登录成功", "offic
 	"user.register": "注册成功", "user.password_change": "登录密码已修改", "user.password_reset": "登录密码已重置", "user.password_reset_email": "登录密码已重置",
 	"user.identity_link": "已关联第三方账号", "user.identity_unlink": "已解除第三方账号关联", "status.disabled": "账号已停用", "status.active": "账号已启用", "status.pending": "账号等待审核",
 	"balance.changed": "账户余额已调整", "payment.paid": "付款成功，请核对订单及到账情况", "user.subscription_set": "订阅已更新", "user.subscription_cancel": "订阅已取消",
+	"user.2fa_enable": "已开启两步验证（2FA）", "user.2fa_disable": "已关闭两步验证（2FA）",
 }
 
 func (s *Server) accountNotice(ctx context.Context, uid, event string) {

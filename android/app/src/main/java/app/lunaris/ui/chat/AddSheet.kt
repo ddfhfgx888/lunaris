@@ -56,6 +56,8 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -119,7 +121,7 @@ fun AddSheet(
     LunarisSheet(onDismiss, containerColor = c.bg) {
         Column(Modifier.padding(horizontal = Space.s4)) {
             // 顶部栏固定，标题与返回键柔和过渡，不生硬跳变
-            Box(Modifier.fillMaxWidth().height(52.dp)) {
+            Box(Modifier.fillMaxWidth().height(46.dp)) {
                 androidx.compose.animation.AnimatedContent(
                     targetState = page == AddPage.Main,
                     transitionSpec = {
@@ -210,7 +212,7 @@ fun AddSheet(
                             ) {
                                 if (!off("webSearch")) Text(
                                     when (state.searchEffective) { "on" -> tr("开启"); "off" -> tr("关闭"); else -> tr("自动") },
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp), color = if (state.searchEffective == "off") c.text3 else c.accent,
+                                    style = MaterialTheme.typography.labelMedium, color = if (state.searchEffective == "off") c.text3 else c.accent,
                                 )
                             }
                             if (researchAvailable) SheetRow(Icons.Outlined.TravelExplore, tr("研究"), if (off("research")) noPlan else tr("多轮搜索并阅读来源，输出带引用的报告"), onClick = if (off("research")) null else onResearch) { if (!off("research")) Toggle(state.research, onResearch) }
@@ -372,22 +374,31 @@ private fun RowScope.Tile(icon: ImageVector, label: String, onClick: () -> Unit)
         Modifier
             .weight(1f)
             .pressable(onClick = onClick)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(c.surface)
-            .padding(vertical = 18.dp),
+            .border(0.5.dp, c.line, RoundedCornerShape(16.dp))
+            .padding(vertical = 13.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(Modifier.size(56.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(26.dp), tint = c.text)
+        Box(Modifier.size(40.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(19.dp), tint = c.text)
         }
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = c.text)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = c.text)
     }
 }
 
 @Composable
 private fun Group(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) { content() }
+    val c = LunarisTheme.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .border(0.5.dp, c.line, RoundedCornerShape(16.dp))
+            .background(c.line),
+        verticalArrangement = Arrangement.spacedBy(0.5.dp),
+    ) { content() }
 }
 
 @Composable
@@ -398,17 +409,17 @@ private fun SheetRow(icon: ImageVector, title: String, subtitle: String?, onClic
             .fillMaxWidth()
             .background(c.surface)
             .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
-            .defaultMinSize(minHeight = 58.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(21.dp), tint = c.text)
+        Box(Modifier.size(32.dp).clip(CircleShape).background(c.subtle), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(17.dp), tint = c.text2)
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 24.sp), color = c.text, maxLines = 1)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp), color = c.text3, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.5.sp, lineHeight = 20.sp), color = c.text, maxLines = 1)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp), color = c.text3, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         trailing()
     }
@@ -416,17 +427,22 @@ private fun SheetRow(icon: ImageVector, title: String, subtitle: String?, onClic
 
 @Composable
 private fun Toggle(on: Boolean, onChange: () -> Unit) {
-    Switch(on, { onChange() }, colors = SwitchDefaults.colors(checkedTrackColor = LunarisTheme.colors.accent))
+    Switch(
+        checked = on,
+        onCheckedChange = { onChange() },
+        modifier = Modifier.scale(0.82f),
+        colors = SwitchDefaults.colors(checkedTrackColor = LunarisTheme.colors.accent),
+    )
 }
 
 @Composable
 private fun Check() {
-    Icon(Icons.Outlined.Check, tr("当前"), Modifier.size(22.dp), tint = LunarisTheme.colors.accent)
+    Icon(Icons.Outlined.Check, tr("当前"), Modifier.size(18.dp), tint = LunarisTheme.colors.accent)
 }
 
 @Composable
 private fun Chevron() {
-    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(22.dp), tint = LunarisTheme.colors.text3)
+    Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = LunarisTheme.colors.text3)
 }
 
 /** Code 会话的权限模式。 */

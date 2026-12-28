@@ -135,14 +135,14 @@ export function Section({ title, description, actions, flush = false, className,
 }) {
   return (
     <section
-      className={cx('border border-[var(--lx-border)] bg-[var(--lx-surface)] min-w-0', flush && 'overflow-clip', className)}
+      className={cx('border border-[var(--lx-border)] bg-[var(--lx-surface)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] min-w-0', flush && 'overflow-clip', className)}
       style={{ borderRadius: 'var(--lx-radius-card)' }}
     >
       {(title || actions) && (
-        <div className={cx('flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 max-md:px-4 pt-4', flush ? 'pb-3' : 'pb-1')}>
+        <div className={cx('flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 max-md:px-4 pt-4 pb-3 border-b border-[color-mix(in_srgb,var(--lx-border)_75%,transparent)]')}>
           <div className="min-w-0">
-            {title && <h2 className="text-[15px] font-semibold leading-6">{title}</h2>}
-            {description && <p className="text-[13px] text-[var(--lx-text-2)] leading-relaxed max-w-2xl">{description}</p>}
+            {title && <h2 className="text-[15px] font-semibold leading-6 tracking-[-0.01em]">{title}</h2>}
+            {description && <p className="text-[13px] text-[var(--lx-text-2)] mt-0.5 leading-relaxed max-w-2xl">{description}</p>}
           </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
@@ -273,7 +273,7 @@ export function SaveBar({ dirty, saving, error, onSave, onReset, saveText = tr('
 export function SaveRow({ dirty, saving, onSave, onReset, saveText = tr('保存'), children }: { dirty: boolean; saving?: boolean; onSave?: () => void; onReset?: () => void; saveText?: string; children?: ReactNode }) {
   useUnsavedGuard(dirty && !saving);
   return (
-    <div className={cx("flex flex-wrap items-center gap-2 pt-1",dirty && "sticky bottom-0 z-[5] bg-[var(--lx-bg)] border-t border-[var(--lx-border)] px-2 py-3")}>
+    <div className={cx('flex flex-wrap items-center gap-2.5 pt-1 transition-all', dirty && 'sticky bottom-3 z-[5] rounded-xl border border-[var(--lx-border)] bg-[color-mix(in_srgb,var(--lx-surface)_92%,transparent)] backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.08)] px-4 py-2.5')}>
       <Button size="sm" variant="primary" type={onSave ? 'button' : 'submit'} disabled={!dirty || saving} onClick={onSave}>{saving ? tr('正在保存…') : saveText}</Button>
       {onReset && dirty && <Button size="sm" variant="ghost" onClick={onReset} disabled={saving}>{tr('还原')}</Button>}
       {dirty && !saving && <span className="text-xs text-[var(--lx-text-2)]" role="status">{tr('有未保存的修改')}</span>}
@@ -315,10 +315,10 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
         const on = it.id === value;
         return (
           <button key={it.id} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => onChange(it.id)}
-            className={cx('relative shrink-0 px-3 h-10 text-sm whitespace-nowrap transition-colors duration-150 focus-visible:outline-offset-[-2px]', on ? 'font-medium' : 'text-[var(--lx-text-2)] hover:text-[var(--lx-text)]')}>
+            className={cx('relative shrink-0 px-3.5 h-10 text-sm whitespace-nowrap rounded-t-lg transition-colors duration-150 focus-visible:outline-offset-[-2px]', on ? 'font-semibold text-[var(--lx-text)]' : 'text-[var(--lx-text-2)] hover:text-[var(--lx-text)] hover:bg-[var(--lx-hover)]')}>
             {it.label}
             {it.count != null && <span className="ml-1.5 text-xs text-[var(--lx-text-2)] lx-num">{count(it.count)}</span>}
-            {on && <span aria-hidden className="absolute left-2 right-2 bottom-0 h-0.5 rounded-full bg-[var(--lx-accent)]" />}
+            {on && <span aria-hidden className="absolute left-2.5 right-2.5 bottom-0 h-[2.5px] rounded-full bg-[var(--lx-accent)]" />}
           </button>
         );
       })}
@@ -371,8 +371,12 @@ const bannerIcon = { neutral: Info, info: Info, success: CheckCircle2, warning: 
 export function Banner({ tone = 'info', title, children, action, onClose }: { tone?: Tone; title?: ReactNode; children?: ReactNode; action?: ReactNode; onClose?: () => void }) {
   const Icon = bannerIcon[tone];
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 text-sm"
-      style={{ borderRadius: 'var(--lx-radius-card)', background: `color-mix(in srgb, ${toneVar[tone]} 9%, var(--lx-surface))` }}>
+    <div role={tone === 'danger' ? 'alert' : 'status'} className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 text-sm border"
+      style={{
+        borderRadius: 'var(--lx-radius-card)',
+        background: `color-mix(in srgb, ${toneVar[tone]} 8%, var(--lx-surface))`,
+        borderColor: `color-mix(in srgb, ${toneVar[tone]} 22%, var(--lx-border))`,
+      }}>
       <Icon size={17} className="mt-0.5 shrink-0" style={{ color: toneVar[tone] }} aria-hidden />
       <div className="flex-1 min-w-[200px] leading-relaxed">
         {title && <span className="font-medium">{title}</span>}
@@ -393,7 +397,7 @@ export const TextLink = ({ className, danger, ...p }: React.ButtonHTMLAttributes
 
 /** 指标条：一组 StatTile 放在同一个框里，用细线分隔 */
 export const StatRow = ({ children, cols = 4 }: { children: ReactNode; cols?: 2 | 3 | 4 | 5 }) => (
-  <div className="overflow-hidden border border-[var(--lx-border)] bg-[var(--lx-surface)]" style={{ borderRadius: 'var(--lx-radius-card)' }}>
+  <div className="overflow-hidden border border-[var(--lx-border)] bg-[var(--lx-surface)] shadow-[0_1px_2px_rgba(0,0,0,0.03)]" style={{ borderRadius: 'var(--lx-radius-card)' }}>
     <div className={cx('grid grid-cols-2 -mr-px -mb-px', { 2: '', 3: 'md:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'md:grid-cols-3 xl:grid-cols-5' }[cols])}>{children}</div>
   </div>
 );

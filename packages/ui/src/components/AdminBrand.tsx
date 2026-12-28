@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Check, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
 import { api, apiUpload } from '../lib/api';
 import { LunarisMark } from './AuthView';
-import { CheckRow, errText, Field, FieldGrid, FormSection, Loaded, runAction, SaveBar, Section, TextInput, TextLink, useData, useDraft } from './AdminUi';
+import { CheckRow, errText, Field, FieldGrid, FormSection, Loaded, runAction, SaveBar, Section, TextArea, TextInput, TextLink, useData, useDraft } from './AdminUi';
 import { cx, IconButton } from './ui';
 
 export type BrandConfig = {
@@ -113,8 +113,8 @@ export function AdminBrand({ onBrandUpdated }: { onBrandUpdated?: (b: BrandConfi
                 <Field label={tr('联系邮箱')} optional><TextInput {...text('contact')} /></Field>
                 <Field label={tr('第三方服务与用途')} optional><TextInput {...text('processors')} /></Field>
                 <Field label={tr('数据保留与删除规则')} optional><TextInput {...text('retention')} /></Field>
-                <Field label={tr('用户协议全文')} optional><textarea className="w-full p-3 bg-transparent border rounded-lg" rows={7} placeholder={tr('留空使用模板，支持 {operator} {jurisdiction} {contact} {processors} {retention}')} value={f.termsText} onChange={e=>d.set({termsText:e.target.value})} /></Field>
-                <Field label={tr('隐私政策全文')} optional><textarea className="w-full p-3 bg-transparent border rounded-lg" rows={7} placeholder={tr('留空使用模板，支持 {operator} {jurisdiction} {contact} {processors} {retention}')} value={f.privacyText} onChange={e=>d.set({privacyText:e.target.value})} /></Field>
+                <Field label={tr('用户协议全文')} optional><TextArea rows={7} placeholder={tr('留空使用模板，支持 {operator} {jurisdiction} {contact} {processors} {retention}')} value={f.termsText} onChange={e=>d.set({termsText:e.target.value})} /></Field>
+                <Field label={tr('隐私政策全文')} optional><TextArea rows={7} placeholder={tr('留空使用模板，支持 {operator} {jurisdiction} {contact} {processors} {retention}')} value={f.privacyText} onChange={e=>d.set({privacyText:e.target.value})} /></Field>
                 <Field label={tr('独立帮助中心 URL')} optional><TextInput {...text('helpUrl')} /></Field>
                 <Field label={tr('帮助中心链接')} optional><TextInput type="url" {...text('supportUrl')} placeholder="https://…" /></Field>
                 <Field label={tr('文档链接')} optional><TextInput type="url" {...text('docsUrl')} placeholder="https://…" /></Field>

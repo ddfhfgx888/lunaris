@@ -306,15 +306,47 @@ ${closing(c)}`;
 const help = ({t}) => `<section class="wrap guide"><small data-brand>Lunaris</small>
 <h1>${t('有什么可以帮你？','How can we help?')}</h1>
 <input type="search" data-help-search aria-label="${t('搜索帮助','Search help')}" placeholder="${t('搜索账号、付款、模型或团队…','Search accounts, payments, models or teams…')}">
+<div class="help-chips" aria-label="${t('常见主题','Common topics')}">
+  ${[
+    [t('账号与登录','Account & sign-in'), t('验证码','verification')],
+    [t('套餐与付款','Billing & plans'), t('付款','payment')],
+    [t('模型与配额','Models & limits'), t('模型','model')],
+    [t('团队协作','Teams'), t('团队','team')],
+  ].map(([label, q]) => `<button type="button" class="help-chip" data-help-chip="${q}">${label}</button>`).join('')}
+</div>
 ${[
 [t('收不到登录验证码','Missing verification code'),t('检查垃圾邮件和邮箱拼写。若尚未验证邮箱，请先使用密码登录，在账户设置中完成验证。','Check spam and the spelling of your address. Sign in with your password to verify your email in account settings.')],
+[t('如何开启两步验证（2FA）？','How do I enable two-factor authentication (2FA)?'),t('登录后进入「设置 → 账号 → 两步验证（2FA）」，绑定身份验证器并保存一次性备用恢复码即可。','Sign in and open Settings → Account → Two-factor authentication (2FA) to link an authenticator app and save backup codes.')],
 [t('如何使用微信或 QQ 登录？','Sign in with WeChat or QQ'),t('先在网页版的账户设置里绑定。可用的登录方式由管理员配置。','Link your account in web settings first. Your administrator controls which providers are available.')],
 [t('付款后没有到账','Payment is pending'),t('先在账单中核对订单状态。请勿重复付款，联系客服时提供订单号和付款时间，切勿发送密码或验证码。','Check billing before paying again. Give support the order number and time. Never send passwords or codes.')],
 [t('模型为什么不能选择？','Why is a model unavailable?'),t('检查当前空间、套餐额度和管理员开放的模型。团队和个人空间的可用模型可能不同。','Check your workspace, plan limits and enabled models. Availability can vary by workspace.')],
 [t('如何加入团队？','Join a team'),t('使用受邀邮箱登录并打开邀请链接，接受邀请后在头像菜单切换空间。','Sign in with the invited email, accept the invitation and switch workspaces in the profile menu.')]
 ].map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}
 <p hidden data-no-help>${t('没有匹配的文章，请换个关键词或联系支持。','No results. Try another phrase or contact support.')}</p>
-<a class="btn" href="/app/?support=1">${t('联系客服','Contact support')}</a> <a data-link="supportUrl" hidden>${t('其他联系方式','Other contact options')}</a></section>`;
+<div class="help-actions"><a class="btn" href="/app/?support=1" data-open-support>${t('联系在线客服','Contact support')}</a> <a class="btn quiet" data-link="supportUrl" hidden>${t('其他联系方式','Other contact options')}</a></div>
+</section>
+<div class="help-fab-wrap">
+  <div class="help-drawer" data-help-drawer hidden role="dialog" aria-label="${t('在线支持对话','Support conversation')}">
+    <div class="help-drawer-head">
+      <div><b>${t('在线支持与客服','Support assistant')}</b><small>${t('先选择常见问题，随时可转人工客服','Pick a topic or switch to human support anytime')}</small></div>
+      <button type="button" class="help-drawer-close" data-help-close aria-label="${t('关闭','Close')}">×</button>
+    </div>
+    <div class="help-drawer-quick">
+      <button type="button" data-help-preset="${t('订单付款后未到账','Payment pending')}">${t('付款与到账','Billing & payment')}</button>
+      <button type="button" data-help-preset="${t('账号登录或两步验证问题','Sign-in or 2FA issue')}">${t('账号与 2FA','Account & 2FA')}</button>
+      <button type="button" data-help-preset="${t('模型额度与订阅升级','Plan & usage limits')}">${t('订阅与额度','Plan & limits')}</button>
+      <button type="button" data-help-preset="${t('需要人工客服协助','Need human support')}">${t('转人工客服','Human agent')}</button>
+    </div>
+    <div class="help-drawer-body" data-help-frame-box>
+      <p class="help-drawer-hint">${t('点击下方按钮或选择一个主题，立即开启对话式客服。','Choose a topic above or open the live support conversation below.')}</p>
+      <a class="btn" href="/app/?support=1">${t('在新窗口打开客服','Open support in app')}</a>
+    </div>
+  </div>
+  <button type="button" class="help-fab" data-help-bubble aria-expanded="false" aria-label="${t('打开在线客服','Open support chat')}">
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>${t('在线客服','Support')}</span>
+  </button>
+</div>`;
 export const PAGES = [
   {id:'help',path:'help/',title:['帮助中心','Help center'],desc:['查找答案或联系客服','Find answers or contact support'],body:help},
   ...[['terms','用户协议','Terms of use'],['privacy','隐私政策','Privacy policy']].map(([id,zh,en])=>({id,path:id+'/',title:[zh,en],desc:[zh,en],body:({t})=>`<article class="wrap guide"><h1>${t(zh,en)}</h1><p data-policy>${t('正在读取，若无法显示请联系运营方。','Loading. Contact the operator if unavailable.')}</p></article>`})),

@@ -93,6 +93,8 @@ export function AuthView({ brand, logoUrl, tagline, registration, needsSetup, in
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [code, setCode] = useState('');
+  const [totpRequired, setTotpRequired] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [codeSent, setCodeSent] = useState(!!resetEmail);
   const [err, setErr] = useState(initialError ?? '');
   const [note, setNote] = useState('');
@@ -109,7 +111,7 @@ export function AuthView({ brand, logoUrl, tagline, registration, needsSetup, in
   const tsBody = () => (siteKey ? { cfTurnstileToken: ts } : {});
   const tsUsed = () => { if (siteKey) tsRef.current?.reset(); };
 
-  function switchMode(m: Mode) { setMode(m); setErr(''); setNote(''); setCode(''); setCodeSent(false); setPassword(''); setPassword2(''); }
+  function switchMode(m: Mode) { setMode(m); setErr(''); setNote(''); setCode(''); setTotpRequired(false); setTotpCode(''); setCodeSent(false); setPassword(''); setPassword2(''); }
 
   async function sendCode(): Promise<number | void> {
     setErr(''); setNote('');
@@ -142,7 +144,16 @@ export function AuthView({ brand, logoUrl, tagline, registration, needsSetup, in
       if (mode === 'login' && method === 'code' && emailOn) {
         t = await api('/auth/login/email', 'POST', { email, code });
       } else if (mode === 'login') {
-        try { t = await api('/auth/login', 'POST', { email, password, ...tsBody() }); } finally { tsUsed(); }
+        try {
+          t = await api('/auth/login', 'POST', { email, password, ...(totpRequired && totpCode.trim() ? { totpCode: totpCode.trim() } : {}), ...tsBody() });
+        } catch (loginErr) {
+          if (loginErr instanceof ApiError && loginErr.code === 'auth.totp_required') {
+            setTotpRequired(true);
+            setNote(tr('该账号已开启两步验证，请输入身份验证器中的 6 位动态验证码或备用恢复码。'));
+            return;
+          }
+          throw loginErr;
+        } finally { tsUsed(); }
       } else {
         try {
           t = await api('/auth/register', 'POST', { email, password, ...(invite ? { inviteToken: invite } : {}), ...(inviteCode.trim() && !needsSetup ? { inviteCode: inviteCode.trim() } : {}), ...(needCodeOnRegister ? { emailCode: code } : {}), ...tsBody() });
@@ -199,6 +210,15 @@ export function AuthView({ brand, logoUrl, tagline, registration, needsSetup, in
         {mode === 'forgot' && codeSent && (
           <input className={fieldCls} type="password" placeholder={tr('确认新密码')} aria-label={tr('确认新密码')} autoComplete="new-password" minLength={8}
             value={password2} onChange={e => setPassword2(e.target.value)} required />
+        )}
+
+        {mode === 'login' && method === 'password' && totpRequired && (
+          <div className="flex flex-col gap-2">
+            <input className={fieldCls} autoComplete="one-time-code" placeholder={tr('6 位动态验证码或 8 位备用恢复码')} aria-label={tr('两步验证码')}
+              value={totpCode} onChange={e => setTotpCode(e.target.value)} autoFocus required />
+            <button type="button" className="text-xs text-left text-[var(--lx-text-2)] hover:text-[var(--lx-text)] underline underline-offset-2"
+              onClick={() => { setTotpRequired(false); setTotpCode(''); setErr(''); setNote(''); }}>{tr('返回重新输入账号密码')}</button>
+          </div>
         )}
 
         {mode === 'register' && !needsSetup && <InviteCodeField value={inviteCode} onChange={setInviteCode} required={registration === 'invite_only' && !invite} />}

@@ -322,5 +322,149 @@ const requestAccess: LocalTool = {
   },
 };
 
-export const BUILTIN: LocalTool[] = [fsList, fsRead, fsWrite, fsDelete, shell, openUrl, browserRead, requestAccess];
+export interface BrowserControlRequest {
+  action: 'navigate' | 'click' | 'type' | 'extract_text' | 'screenshot' | 'close';
+  url?: string;
+  selector?: string;
+  text?: string;
+  x?: number;
+  y?: number;
+  enter?: boolean;
+}
+
+export interface ComputerUseRequest {
+  action: 'screenshot' | 'mouse_click' | 'type_text' | 'hotkey';
+  x?: number;
+  y?: number;
+  button?: 'left' | 'right' | 'double';
+  text?: string;
+  keys?: string;
+}
+
+type BrowserController = (req: BrowserControlRequest, signal: AbortSignal) => Promise<string>;
+type ComputerController = (req: ComputerUseRequest, signal: AbortSignal) => Promise<string>;
+let browserCtrl: BrowserController | undefined;
+let computerCtrl: ComputerController | undefined;
+export const setBrowserController = (fn: BrowserController) => { browserCtrl = fn; };
+export const setComputerController = (fn: ComputerController) => { computerCtrl = fn; };
+
+const browserControl: LocalTool = {
+  spec: {
+    name: 'browser_control',
+    label: '控制 Chromium 浏览器',
+    mutating: true,
+    description: '控制桌面内置的独立 Chromium 浏览器窗口执行网页操作（navigate 导航、click 点击、type 输入、extract_text 提取正文与交互控件、screenshot 截屏、close 关闭）。所有操作均需用户明确确认。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['navigate', 'click', 'type', 'extract_text', 'screenshot', 'close'] },
+        url: { type: 'string', description: 'navigate 时的 http/https 网址' },
+        selector: { type: 'string', description: 'click 或 type 时的 CSS 选择器' },
+        text: { type: 'string', description: 'type 时要输入的文本' },
+        x: { type: 'number', description: 'click 时的页面 X 坐标' },
+        y: { type: 'number', description: 'click 时的页面 Y 坐标' },
+        enter: { type: 'boolean', description: 'type 后是否按下 Enter' },
+      },
+      required: ['action'],
+    },
+  },
+  async describe(a) {
+    const action = str(a, 'action') ?? '';
+    const detail = action === 'navigate'
+      ? `navigate → ${str(a, 'url') ?? ''}`
+      : action === 'click'
+        ? `click ${str(a, 'selector') ?? `(${int(a, 'x') ?? 0}, ${int(a, 'y') ?? 0})`}`
+        : action === 'type'
+          ? `type ${str(a, 'selector') ?? 'activeElement'}: ${(str(a, 'text') ?? '').slice(0, 60)}`
+          : action;
+    return {
+      title: tr('控制 Chromium 浏览器'),
+      detail,
+      kind: 'text',
+      alwaysAsk: true,
+      riskReason: tr('将在独立 Chromium 窗口中执行浏览器交互操作。'),
+    };
+  },
+  async run(a, _p, signal) {
+    if (!browserCtrl || signal.aborted) return fail('浏览器控制未就绪');
+    const action = str(a, 'action') as BrowserControlRequest['action'];
+    if (!['navigate', 'click', 'type', 'extract_text', 'screenshot', 'close'].includes(action)) {
+      return fail(`不支持的 browser_control action：${String(action)}`);
+    }
+    const req: BrowserControlRequest = {
+      action,
+      url: str(a, 'url'),
+      selector: str(a, 'selector'),
+      text: str(a, 'text'),
+      x: typeof a.x === 'number' ? a.x : undefined,
+      y: typeof a.y === 'number' ? a.y : undefined,
+      enter: a.enter === true,
+    };
+    try {
+      return ok(clip(await browserCtrl(req, signal)));
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  },
+};
+
+const computerUse: LocalTool = {
+  spec: {
+    name: 'computer_use',
+    label: '操控桌面（Computer Use）',
+    mutating: true,
+    description: '查看或操作本机桌面（screenshot 截取主屏、mouse_click 点击坐标、type_text 输入文字、hotkey 发送快捷键）。属于高权限桌面操作，任何模式下每次调用均须用户确认。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['screenshot', 'mouse_click', 'type_text', 'hotkey'] },
+        x: { type: 'number', description: 'mouse_click 的屏幕 X 坐标' },
+        y: { type: 'number', description: 'mouse_click 的屏幕 Y 坐标' },
+        button: { type: 'string', enum: ['left', 'right', 'double'], description: '鼠标按键类型' },
+        text: { type: 'string', description: 'type_text 要输入的文本' },
+        keys: { type: 'string', description: 'hotkey 快捷键表达式（如 ^c、%{TAB}、{ENTER}）' },
+      },
+      required: ['action'],
+    },
+  },
+  async describe(a) {
+    const action = str(a, 'action') ?? '';
+    const detail = action === 'mouse_click'
+      ? `mouse_click (${int(a, 'x') ?? 0}, ${int(a, 'y') ?? 0}) [${str(a, 'button') ?? 'left'}]`
+      : action === 'type_text'
+        ? `type_text: ${(str(a, 'text') ?? '').slice(0, 60)}`
+        : action === 'hotkey'
+          ? `hotkey: ${str(a, 'keys') ?? ''}`
+          : 'screenshot (primary display)';
+    return {
+      title: tr('桌面操控（Computer Use）'),
+      detail,
+      kind: 'text',
+      alwaysAsk: true,
+      riskReason: tr('直接截取或操控本机桌面键鼠，请核对具体动作后再批准。'),
+    };
+  },
+  async run(a, _p, signal) {
+    if (!computerCtrl || signal.aborted) return fail('Computer Use 未就绪');
+    const action = str(a, 'action') as ComputerUseRequest['action'];
+    if (!['screenshot', 'mouse_click', 'type_text', 'hotkey'].includes(action)) {
+      return fail(`不支持的 computer_use action：${String(action)}`);
+    }
+    const req: ComputerUseRequest = {
+      action,
+      x: typeof a.x === 'number' ? a.x : undefined,
+      y: typeof a.y === 'number' ? a.y : undefined,
+      button: (str(a, 'button') as ComputerUseRequest['button']) ?? 'left',
+      text: str(a, 'text'),
+      keys: str(a, 'keys'),
+    };
+    try {
+      return ok(clip(await computerCtrl(req, signal)));
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e));
+    }
+  },
+};
+
+export const BUILTIN: LocalTool[] = [fsList, fsRead, fsWrite, fsDelete, shell, openUrl, browserRead, browserControl, computerUse, requestAccess];
 export { isInside, expandHome, isHighRiskPath };
