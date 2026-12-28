@@ -20,6 +20,20 @@ class SpeechPlayer(private val context: Context) {
     private var pendingText: String? = null
     private var pendingCallback: (() -> Unit)? = null
     private var activeTtsCallback: (() -> Unit)? = null
+    private var watchdogRunnable: Runnable? = null
+
+    private fun clearWatchdog() {
+        watchdogRunnable?.let { main.removeCallbacks(it) }
+        watchdogRunnable = null
+    }
+
+    private fun finishTts(token: Int) {
+        if (seq.get() != token) return
+        clearWatchdog()
+        val cb = activeTtsCallback
+        activeTtsCallback = null
+        main.post { cb?.invoke() }
+    }
 
     fun play(bytes: ByteArray, onComplete: (() -> Unit)? = null) {
         stop()
@@ -94,26 +108,14 @@ class SpeechPlayer(private val context: Context) {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
             override fun onDone(id: String?) {
-                if (id == utteranceId && seq.get() == token) {
-                    val cb = activeTtsCallback
-                    activeTtsCallback = null
-                    main.post { cb?.invoke() }
-                }
+                if (id == utteranceId) finishTts(token)
             }
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) {
-                if (id == utteranceId && seq.get() == token) {
-                    val cb = activeTtsCallback
-                    activeTtsCallback = null
-                    main.post { cb?.invoke() }
-                }
+                if (id == utteranceId) finishTts(token)
             }
             override fun onError(id: String?, errorCode: Int) {
-                if (id == utteranceId && seq.get() == token) {
-                    val cb = activeTtsCallback
-                    activeTtsCallback = null
-                    main.post { cb?.invoke() }
-                }
+                if (id == utteranceId) finishTts(token)
             }
         })
         val hasZh = text.any { it in '\u4e00'..'\u9fff' }
@@ -121,8 +123,13 @@ class SpeechPlayer(private val context: Context) {
         engine.setSpeechRate(1.04f)
         val res = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         if (res != TextToSpeech.SUCCESS) {
-            activeTtsCallback = null
-            main.post { onComplete?.invoke() }
+            finishTts(token)
+        } else {
+            // 兜底看门狗：部分国产 ROM 的 TTS 引擎偶发不回调 onDone，按字数估算最长朗读时长防止 Live 永久卡在播报态
+            val estMs = (text.length * 260L + 4500L).coerceIn(5000L, 65000L)
+            val wd = Runnable { finishTts(token) }
+            watchdogRunnable = wd
+            main.postDelayed(wd, estMs)
         }
     }
 
@@ -139,6 +146,7 @@ class SpeechPlayer(private val context: Context) {
 
     fun stop() {
         seq.incrementAndGet()
+        clearWatchdog()
         pendingText = null
         pendingCallback = null
         activeTtsCallback = null

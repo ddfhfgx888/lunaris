@@ -1,20 +1,26 @@
 package app.lunaris.ui.chat
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -23,10 +29,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,19 +44,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CallEnd
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.FaceRetouchingNatural
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,15 +86,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -89,48 +110,69 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private enum class LivePhase { Listening, Transcribing, Thinking, Speaking, Paused }
 
-// Optional WebRTC fallback when user explicitly toggles native OpenAI Realtime mode
-private const val ORIGIN = "https://voice.lunaris.invalid/"
-private const val WEBRTC_PAGE = """
-<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; media-src blob:">
-<audio autoplay></audio><script>
-const peer=new RTCPeerConnection();
-peer.onconnectionstatechange=()=>Native.status(peer.connectionState);
-peer.ontrack=e=>{document.querySelector('audio').srcObject=e.streams[0]||new MediaStream([e.track])};
-navigator.mediaDevices.getUserMedia({audio:true}).then(async mic=>{
-  peer.addTrack(mic.getAudioTracks()[0],mic);
-  peer.createDataChannel('oai-events');
-  const offer=await peer.createOffer();
-  await peer.setLocalDescription(offer);
-  Native.offer(offer.sdp);
-}).catch(()=>Native.status('failed'));
-function answer(sdp){peer.setRemoteDescription({type:'answer',sdp}).catch(()=>Native.status('failed'))}
-</script>
-"""
+private val AVATAR_TAG_REGEX = Regex("\\[avatar:([a-z_]+)(?::([a-z_]+))?(?::([a-z_]+))?]", RegexOption.IGNORE_CASE)
+
+private data class ParsedAvatarCue(val emotion: String?, val action: String?)
+
+private fun cleanCaption(raw: String): String =
+    raw.replace(AVATAR_TAG_REGEX, "").trim()
+
+private fun extractAvatarCue(raw: String): ParsedAvatarCue? {
+    val matches = AVATAR_TAG_REGEX.findAll(raw).toList()
+    if (matches.isNotEmpty()) {
+        val last = matches.last()
+        val em = last.groupValues.getOrNull(1)?.lowercase()?.takeIf { it.isNotBlank() }
+        val act = last.groupValues.getOrNull(2)?.lowercase()?.takeIf { it.isNotBlank() }
+        return ParsedAvatarCue(em, act)
+    }
+    // 未显式带 [avatar:...] 标签时，从回复语气自动推断自然表情与轻动作，使 Live2D 始终灵动
+    val t = raw.lowercase()
+    return when {
+        t.contains("哈哈") || t.contains("开心") || t.contains("太好了") || t.contains("太棒") || t.contains("glad") || t.contains("happy") ->
+            ParsedAvatarCue("happy", "cheer")
+        t.contains("抱歉") || t.contains("对不起") || t.contains("遗憾") || t.contains("难过") || t.contains("sorry") ->
+            ParsedAvatarCue("sad", "bow")
+        t.contains("害羞") || t.contains("不好意思") || t.contains("夸") || t.contains("blush") ->
+            ParsedAvatarCue("shy", "tilt_head")
+        t.contains("哇") || t.contains("居然") || t.contains("真的吗") || t.contains("惊") || t.contains("wow") ->
+            ParsedAvatarCue("surprised", "look_up")
+        t.contains("你好") || t.contains("嗨") || t.contains("早安") || t.contains("晚安") || t.contains("hello") || t.contains("hi ") ->
+            ParsedAvatarCue("sparkle", "wave")
+        t.contains("让我想") || t.contains("分析") || t.contains("原理") || t.contains("步骤") ->
+            ParsedAvatarCue("thinking", "nod")
+        else -> null
+    }
+}
 
 /**
- * 全屏连续 Live 语音对话（仿 ChatGPT Advanced Voice）：
- * - 优先使用 Android 原生 SpeechRecognizer（实时流式转写 + 自动停顿断句），
- *   若设备无系统语音识别服务或报错，自动无缝切换至本地录音 + 静音检测（VAD）+ /api/v1/transcribe；
- * - 回复流式落入当前对话并以字幕展示，优先服务端 TTS 朗读，失败自动回退至本机 Android TextToSpeech；
- * - 播报完毕后自动重新开始聆听，实现真正的多轮连续免提对话，并支持随时点击光球打断（Barge-in）。
+ * 全屏连续 Live 语音对话 + Live2D 虚拟人偶（仿 ChatGPT Voice 视觉风格，直接渲染在 Activity 顶层以原生适配状态栏、三键导航栏与软键盘）：
+ * - 当服务端配置了听写模型（transcribeAvailable=true）时，默认直接使用自适应降噪 VAD 录音 + /api/v1/transcribe，
+ *   彻底解决国产 Android ROM 上系统 SpeechRecognizer 静默挂死、无法识别的问题；
+ * - 支持底部“询问…”实时文字输入、手动轻点发送、随时点击光球/人偶打断（Barge-in）、服务端/本机 TTS 自动无缝衔接多轮对话；
+ * - 顶部右上角一键在「蓝天白云液态光球」与「Live2D 交互式虚拟人偶（Mao / Arch-chan）」之间流畅切换，支持口型同步与表情动作驱动。
  */
 @Composable
-fun LiveVoiceDialog(
+fun LiveVoiceOverlay(
     state: ChatUiState,
     vm: ChatViewModel,
     speech: SpeechPlayer,
+    serverBaseUrl: String,
     transcribeAvailable: Boolean,
     realtimeModel: String,
+    onPickModel: () -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val c = LunarisTheme.colors
 
     var hasMicPerm by remember {
         mutableStateOf(
@@ -147,27 +189,53 @@ fun LiveVoiceDialog(
         if (!hasMicPerm) permLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    var useWebRtc by remember { mutableStateOf(false) }
+    // 当服务端可用听写时，优先使用高兼容性的自适应 VAD 录音模式，避免国产 ROM SpeechRecognizer 静默卡死
+    val useRecorderEngine = remember(transcribeAvailable) {
+        transcribeAvailable || !SpeechRecognizer.isRecognitionAvailable(context)
+    }
     var phase by remember { mutableStateOf(LivePhase.Listening) }
+    var heardSpeech by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf(false) }
     var showCaptions by remember { mutableStateOf(true) }
+    var live2dEnabled by remember { mutableStateOf(false) }
+    var live2dRig by remember { mutableStateOf("mao") }
+    var live2dFullBody by remember { mutableStateOf(false) }
+    var live2dReady by remember { mutableStateOf(false) }
+    var live2dError by remember { mutableStateOf<String?>(null) }
+    var live2dWebView by remember { mutableStateOf<WebView?>(null) }
+    var lastDispatchedCueKey by remember { mutableStateOf("") }
+
+    var typedInput by remember { mutableStateOf("") }
     var statusError by remember { mutableStateOf<String?>(null) }
     var userCaption by remember { mutableStateOf("") }
     var aiCaption by remember { mutableStateOf("") }
     var audioLevel by remember { mutableFloatStateOf(0f) }
-    var turnCounter by remember { mutableIntStateOf(0) }
     var pendingReplyForPrompt by remember { mutableStateOf<String?>(null) }
-    var forceRecorderMode by remember { mutableStateOf(!SpeechRecognizer.isRecognitionAvailable(context)) }
     var listenNonce by remember { mutableIntStateOf(0) }
 
     val liveRecorder = remember { VoiceRecorder(context) }
     var recognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+
+    fun pushJs(script: String) {
+        live2dWebView?.post { runCatching { live2dWebView?.evaluateJavascript(script, null) } }
+    }
+
+    fun dispatchAvatarCue(cue: ParsedAvatarCue) {
+        if (!live2dEnabled) return
+        val obj = JSONObject()
+        cue.emotion?.let { obj.put("emotion", it) }
+        cue.action?.let { obj.put("action", it) }
+        obj.put("intensity", 0.92)
+        obj.put("duration", 4.8)
+        pushJs("window.__lunarisLive2D && window.__lunarisLive2D.dispatch($obj);")
+    }
 
     fun stopListeningResources() {
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null
         liveRecorder.cancel()
+        heardSpeech = false
         audioLevel = 0f
     }
 
@@ -175,6 +243,11 @@ fun LiveVoiceDialog(
         stopListeningResources()
         speech.stop()
         pendingReplyForPrompt = null
+    }
+
+    BackHandler(enabled = true) {
+        shutdownAll()
+        onClose()
     }
 
     DisposableEffect(lifecycle) {
@@ -188,6 +261,51 @@ fun LiveVoiceDialog(
         onDispose {
             lifecycle.removeObserver(obs)
             shutdownAll()
+        }
+    }
+
+    // 同步 Live2D 状态与口型能量
+    LaunchedEffect(live2dEnabled, live2dReady, phase, heardSpeech, muted) {
+        if (!live2dEnabled || !live2dReady) return@LaunchedEffect
+        val stagePhase = when {
+            muted || phase == LivePhase.Paused -> "idle"
+            phase == LivePhase.Listening && heardSpeech -> "user_speaking"
+            phase == LivePhase.Listening -> "listening"
+            phase == LivePhase.Transcribing || phase == LivePhase.Thinking -> "thinking"
+            phase == LivePhase.Speaking -> "speaking"
+            else -> "listening"
+        }
+        pushJs("window.__lunarisLive2D && window.__lunarisLive2D.setPhase('$stagePhase');")
+    }
+
+    LaunchedEffect(live2dEnabled, live2dReady, live2dRig) {
+        if (live2dEnabled && live2dReady) {
+            pushJs("window.__lunarisLive2D && window.__lunarisLive2D.setRig('$live2dRig');")
+        }
+    }
+
+    LaunchedEffect(live2dEnabled, live2dReady, live2dFullBody) {
+        if (live2dEnabled && live2dReady) {
+            pushJs("window.__lunarisLive2D && window.__lunarisLive2D.setFullBody(${if (live2dFullBody) "true" else "false"});")
+        }
+    }
+
+    // 朗读时驱动平滑律动能量（同时服务光球与 Live2D 口型）
+    LaunchedEffect(phase) {
+        if (phase != LivePhase.Speaking) return@LaunchedEffect
+        var tick = 0
+        while (phase == LivePhase.Speaking) {
+            val t = tick * 0.22
+            val lvl = (0.42 + 0.30 * sin(t) + 0.22 * sin(t * 1.73)).toFloat().coerceIn(0.12f, 0.96f)
+            audioLevel = lvl
+            if (live2dEnabled && live2dReady) {
+                pushJs("window.__lunarisLive2D && window.__lunarisLive2D.setLevel($lvl);")
+            }
+            tick++
+            delay(50)
+        }
+        if (live2dEnabled && live2dReady) {
+            pushJs("window.__lunarisLive2D && window.__lunarisLive2D.setLevel(0);")
         }
     }
 
@@ -205,14 +323,15 @@ fun LiveVoiceDialog(
         statusError = null
         userCaption = clean
         aiCaption = ""
+        lastDispatchedCueKey = ""
         pendingReplyForPrompt = clean
-        turnCounter++
         phase = LivePhase.Thinking
         vm.send(clean)
     }
 
     fun finishRecorderAndSend() {
         val f = liveRecorder.stop()
+        heardSpeech = false
         audioLevel = 0f
         if (f == null) {
             if (!muted) {
@@ -224,33 +343,61 @@ fun LiveVoiceDialog(
         phase = LivePhase.Transcribing
         scope.launch {
             val bytes = withContext(Dispatchers.IO) { f.readBytes().also { f.delete() } }
-            if (bytes.size < 1600) {
+            if (bytes.size < 1200) {
                 if (!muted) {
                     phase = LivePhase.Listening
                     listenNonce++
                 }
                 return@launch
             }
-            var delivered = false
-            vm.dictate("live.m4a", "audio/mp4", bytes) { text ->
-                delivered = true
-                if (text.isNotBlank()) {
-                    submitSpokenTurn(text)
-                } else if (!muted) {
+            var settled = false
+            vm.dictate(
+                name = "live.m4a",
+                mime = "audio/mp4",
+                bytes = bytes,
+                onText = { text ->
+                    if (settled) return@dictate
+                    settled = true
+                    val trimmed = text.trim()
+                    if (trimmed.isNotBlank() && trimmed.any { it.isLetterOrDigit() || it.code > 127 }) {
+                        submitSpokenTurn(trimmed)
+                    } else if (!muted) {
+                        phase = LivePhase.Listening
+                        listenNonce++
+                    }
+                },
+                onError = { msg ->
+                    if (settled) return@dictate
+                    settled = true
+                    statusError = msg.ifBlank { tr("语音识别失败，请再试一次") }
+                    if (!muted) {
+                        scope.launch {
+                            delay(1400)
+                            if (phase == LivePhase.Transcribing && !muted) {
+                                phase = LivePhase.Listening
+                                listenNonce++
+                            }
+                        }
+                    } else {
+                        phase = LivePhase.Paused
+                    }
+                },
+            )
+            delay(18_000)
+            if (!settled && phase == LivePhase.Transcribing) {
+                settled = true
+                statusError = tr("语音识别超时，请再说一次")
+                if (!muted) {
                     phase = LivePhase.Listening
                     listenNonce++
+                } else {
+                    phase = LivePhase.Paused
                 }
-            }
-            delay(15000)
-            if (!delivered && phase == LivePhase.Transcribing && !muted) {
-                statusError = tr("语音识别超时，请再说一次")
-                phase = LivePhase.Listening
-                listenNonce++
             }
         }
     }
 
-    // 监听当前轮次流式回复，实时刷新字幕并在结束后语音播报 + 自动进入下一轮聆听
+    // 监听当前轮次流式回复，驱动字幕、Live2D 表情、朗读与下一轮自动续听
     val lastMsg = state.path.lastOrNull()
     LaunchedEffect(state.busy, lastMsg?.id, lastMsg?.content?.text, pendingReplyForPrompt) {
         val prompt = pendingReplyForPrompt ?: return@LaunchedEffect
@@ -258,11 +405,20 @@ fun LiveVoiceDialog(
         val prevUser = state.path.dropLast(1).lastOrNull()
         val matchesTurn = assistant != null && (prevUser == null || prevUser.content.text.trim() == prompt)
         if (matchesTurn && assistant != null && assistant.content.text.isNotBlank()) {
-            aiCaption = assistant.content.text
+            val raw = assistant.content.text
+            aiCaption = cleanCaption(raw)
+            val cue = extractAvatarCue(raw)
+            if (cue != null) {
+                val key = "${assistant.id}:${cue.emotion}:${cue.action}"
+                if (key != lastDispatchedCueKey) {
+                    lastDispatchedCueKey = key
+                    dispatchAvatarCue(cue)
+                }
+            }
         }
         if (!state.busy) {
             pendingReplyForPrompt = null
-            val replyText = if (matchesTurn) assistant?.content?.text.orEmpty().trim() else ""
+            val replyText = if (matchesTurn) cleanCaption(assistant?.content?.text.orEmpty()) else ""
             if (replyText.isNotEmpty()) {
                 phase = LivePhase.Speaking
                 val afterSpeak: () -> Unit = {
@@ -271,7 +427,7 @@ fun LiveVoiceDialog(
                             phase = LivePhase.Paused
                         } else {
                             scope.launch {
-                                delay(350)
+                                delay(320)
                                 if (phase == LivePhase.Speaking && !muted) {
                                     phase = LivePhase.Listening
                                     listenNonce++
@@ -289,7 +445,6 @@ fun LiveVoiceDialog(
                     onFallback = { raw -> speech.speakLocal(raw, onComplete = afterSpeak) },
                 )
             } else {
-                // 出错或空回复时自动回到聆听，不中断通话
                 if (!muted) {
                     delay(400)
                     phase = LivePhase.Listening
@@ -301,35 +456,105 @@ fun LiveVoiceDialog(
         }
     }
 
-    // 驱动聆听引擎（优先系统 SpeechRecognizer，不可用或失败时自动回退至录音 + VAD + /transcribe）
-    LaunchedEffect(hasMicPerm, useWebRtc, phase, muted, forceRecorderMode, listenNonce) {
-        if (!hasMicPerm || useWebRtc || muted || phase != LivePhase.Listening) {
+    // 核心语音聆听引擎：优先自适应降噪 VAD + 服务端听写；无服务端听写时降级系统 SpeechRecognizer
+    LaunchedEffect(hasMicPerm, phase, muted, useRecorderEngine, listenNonce, typedInput.isNotEmpty()) {
+        if (!hasMicPerm || muted || phase != LivePhase.Listening || typedInput.isNotEmpty()) {
             stopListeningResources()
             return@LaunchedEffect
         }
-        statusError = null
-        if (!forceRecorderMode) {
+        if (useRecorderEngine) {
+            if (!transcribeAvailable) {
+                statusError = tr("当前设备缺少语音识别服务且服务器未配置听写模型")
+                phase = LivePhase.Paused
+                return@LaunchedEffect
+            }
+            stopListeningResources()
+            val started = runCatching { liveRecorder.start() }.isSuccess
+            if (!started) {
+                statusError = tr("无法打开麦克风，请检查系统录音权限")
+                phase = LivePhase.Paused
+                return@LaunchedEffect
+            }
+            statusError = null
+            var noiseFloor = 420f
+            var speechFrames = 0
+            var silenceMs = 0L
+            var elapsedMs = 0L
+            // 首 200ms 丢弃硬件启动瞬态脉冲
+            delay(180)
+            liveRecorder.maxAmplitude()
+            while (phase == LivePhase.Listening && !muted && liveRecorder.isRecording) {
+                delay(90)
+                elapsedMs += 90
+                val amp = liveRecorder.maxAmplitude()
+                if (elapsedMs <= 450 && !heardSpeech) {
+                    noiseFloor = (noiseFloor * 0.65f + amp * 0.35f).coerceIn(180f, 1800f)
+                } else if (!heardSpeech && amp < noiseFloor * 1.4f) {
+                    noiseFloor = (noiseFloor * 0.92f + amp * 0.08f).coerceIn(180f, 1800f)
+                }
+                val trigger = maxOf(650f, noiseFloor * 2.1f)
+                val norm = ((amp - noiseFloor * 0.55f) / 9500f).coerceIn(0.03f, 1f)
+                audioLevel = norm
+                if (live2dEnabled && live2dReady) {
+                    pushJs("window.__lunarisLive2D && window.__lunarisLive2D.setLevel(${norm * 0.35f});")
+                }
+
+                if (amp > trigger) {
+                    speechFrames++
+                    if (speechFrames >= 2) {
+                        heardSpeech = true
+                    }
+                    silenceMs = 0L
+                } else if (heardSpeech) {
+                    silenceMs += 90
+                    if (silenceMs >= 1150L) {
+                        finishRecorderAndSend()
+                        break
+                    }
+                } else {
+                    speechFrames = 0
+                }
+
+                if (!heardSpeech && elapsedMs >= 24_000L) {
+                    // 长时间无声：静默重启录音避免临时文件过大
+                    liveRecorder.cancel()
+                    listenNonce++
+                    break
+                }
+                if (heardSpeech && elapsedMs >= 45_000L) {
+                    finishRecorderAndSend()
+                    break
+                }
+            }
+        } else {
+            // 无服务端听写时的系统 SpeechRecognizer 兜底（带 4 秒看门狗）
             stopListeningResources()
             val sr = runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
             if (sr == null) {
-                if (transcribeAvailable) {
-                    forceRecorderMode = true
-                } else {
-                    statusError = tr("当前设备未安装系统语音识别服务")
-                    phase = LivePhase.Paused
-                }
+                statusError = tr("当前设备未安装系统语音识别服务")
+                phase = LivePhase.Paused
                 return@LaunchedEffect
             }
             recognizer = sr
             var gotResult = false
+            var gotReady = false
             sr.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { statusError = null }
-                override fun onBeginningOfSpeech() { audioLevel = 0.45f }
+                override fun onReadyForSpeech(params: Bundle?) {
+                    gotReady = true
+                    statusError = null
+                }
+                override fun onBeginningOfSpeech() {
+                    heardSpeech = true
+                    audioLevel = 0.45f
+                }
                 override fun onRmsChanged(rmsdB: Float) {
                     audioLevel = ((rmsdB + 2f) / 12f).coerceIn(0.05f, 1f)
                 }
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { audioLevel = 0.1f }
+                override fun onEndOfSpeech() {
+                    heardSpeech = false
+                    audioLevel = 0.1f
+                }
                 override fun onPartialResults(partialResults: Bundle?) {
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (!partial.isNullOrBlank()) userCaption = partial
@@ -347,22 +572,16 @@ fun LiveVoiceDialog(
                     if (gotResult || phase != LivePhase.Listening) return
                     when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                            // 安静无人说话，静默续听，不退出 Live
                             if (!muted) {
                                 scope.launch {
-                                    delay(250)
+                                    delay(260)
                                     if (phase == LivePhase.Listening && !muted) listenNonce++
                                 }
                             }
                         }
                         else -> {
-                            // 国产 ROM / 无 Google 语音服务时自动无缝降级到服务器听写模式
-                            if (transcribeAvailable) {
-                                forceRecorderMode = true
-                            } else {
-                                statusError = tr("语音识别服务暂时不可用（错误码 {0}），可点下方重试", error)
-                                phase = LivePhase.Paused
-                            }
+                            statusError = tr("系统语音识别不可用（错误码 {0}），可直接使用下方文字输入", error)
+                            phase = LivePhase.Paused
                         }
                     }
                 }
@@ -372,150 +591,195 @@ fun LiveVoiceDialog(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
             }
             runCatching { sr.startListening(intent) }.onFailure {
-                if (transcribeAvailable) forceRecorderMode = true
-                else {
-                    statusError = tr("无法启动语音识别")
-                    phase = LivePhase.Paused
-                }
-            }
-        } else {
-            // 回退方案：本地 AAC 录音 + 音量律动 + 静音自动断句（VAD）+ /api/v1/transcribe
-            if (!transcribeAvailable) {
-                statusError = tr("当前设备缺少语音识别服务且服务器未配置听写模型")
+                statusError = tr("无法启动系统语音识别，请直接输入文字或在后台启用听写模型")
                 phase = LivePhase.Paused
                 return@LaunchedEffect
             }
-            stopListeningResources()
-            val started = runCatching { liveRecorder.start() }.isSuccess
-            if (!started) {
-                statusError = tr("无法打开麦克风，请检查系统录音权限")
-                phase = LivePhase.Paused
-                return@LaunchedEffect
-            }
-            var heardSpeech = false
-            var silenceMs = 0L
-            var elapsedMs = 0L
-            while (phase == LivePhase.Listening && !muted && liveRecorder.isRecording) {
-                delay(120)
-                elapsedMs += 120
-                val amp = liveRecorder.maxAmplitude()
-                audioLevel = (amp / 14000f).coerceIn(0.05f, 1f)
-                if (amp > 1200) {
-                    heardSpeech = true
-                    silenceMs = 0L
-                } else if (heardSpeech) {
-                    silenceMs += 120
-                    if (silenceMs >= 1400L) {
-                        finishRecorderAndSend()
-                        break
-                    }
-                }
-                if (elapsedMs >= 30_000L) {
-                    finishRecorderAndSend()
-                    break
-                }
+            delay(4500)
+            if (!gotReady && !gotResult && phase == LivePhase.Listening) {
+                statusError = tr("系统语音服务无响应，请直接在下方“询问…”输入或检查语音服务")
             }
         }
     }
 
     val modelTitle = state.currentModel?.displayName ?: tr("语音助手")
-    val bgTop = Color(0xFF141413)
-    val bgBottom = Color(0xFF1D1B19)
+    val stageOrigin = remember(serverBaseUrl) { serverBaseUrl.trimEnd('/') }
+    val live2dStageUrl = remember(stageOrigin) {
+        if (stageOrigin.isBlank()) ""
+        else "$stageOrigin/app/?live2d-stage=1&rig=$live2dRig&full=${if (live2dFullBody) 1 else 0}"
+    }
 
-    Dialog(
-        onDismissRequest = { shutdownAll(); onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    // 直接渲染为 Activity 顶层全屏叠加层（绝不套 Dialog），确保 statusBarsPadding + navigationBarsPadding + imePadding 在三键/手势导航手机上 100% 精准适配
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { focusManager.clearFocus() },
     ) {
-        Box(
+        // Live2D 模式下提供柔和深空光晕底衬与全屏透明 Live2D 舞台
+        if (live2dEnabled) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0xFF15243A), Color(0xFF070A10), Color.Black),
+                            radius = 1200f,
+                        ),
+                    ),
+            )
+            if (live2dStageUrl.isNotBlank()) {
+                Live2DWebViewStage(
+                    url = live2dStageUrl,
+                    onWebViewReady = { live2dWebView = it },
+                    onStageLoaded = {
+                        live2dReady = true
+                        live2dError = null
+                    },
+                    onStageError = { err ->
+                        live2dError = err
+                        live2dReady = false
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(top = 56.dp, bottom = 88.dp),
+                )
+            }
+        }
+
+        Column(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(bgTop, bgBottom)))
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            // 顶部栏（对齐 GPT Voice 风格：左侧圆角模型胶囊，右侧 Live2D + 字幕双按钮胶囊）
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // 顶栏：模型标识 + 可选原生 WebRTC 切换 + 字幕开关
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Row(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Outlined.GraphicEq, null, Modifier.size(14.dp), tint = c.accent)
-                        Text(
-                            if (useWebRtc && realtimeModel.isNotBlank()) realtimeModel else modelTitle,
-                            color = Color.White.copy(alpha = 0.9f),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (realtimeModel.isNotBlank()) {
-                            Text(
-                                if (useWebRtc) tr("切回通用") else "WebRTC",
-                                color = Color.White.copy(alpha = 0.78f),
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.1f))
-                                    .clickable {
-                                        shutdownAll()
-                                        useWebRtc = !useWebRtc
-                                        if (!useWebRtc) {
-                                            phase = LivePhase.Listening
-                                            listenNonce++
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                        Box(
-                            Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(if (showCaptions) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f))
-                                .clickable { showCaptions = !showCaptions },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.Subtitles, tr("切换字幕"), Modifier.size(18.dp), tint = Color.White.copy(alpha = 0.9f))
-                        }
-                    }
+                Row(
+                    Modifier
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1C1C1E))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .clickable { onPickModel() }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(Icons.Outlined.GraphicEq, null, Modifier.size(16.dp), tint = Color(0xFF38BDF8))
+                    Text(
+                        modelTitle,
+                        color = Color.White.copy(alpha = 0.92f),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
 
-                Spacer(Modifier.weight(1f))
+                // 右上角双图标胶囊（Live2D 虚拟人偶开关 + 字幕开关）
+                Row(
+                    Modifier
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1C1C1E))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (live2dEnabled) Color(0xFF0EA5E9).copy(alpha = 0.28f) else Color.Transparent)
+                            .clickable {
+                                if (stageOrigin.isBlank()) {
+                                    statusError = tr("未配置服务器地址，无法加载 Live2D 模型")
+                                } else {
+                                    live2dError = null
+                                    live2dReady = false
+                                    live2dEnabled = !live2dEnabled
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (live2dEnabled) Icons.Outlined.AutoAwesome else Icons.Outlined.FaceRetouchingNatural,
+                            tr("切换 Live2D 虚拟人偶"),
+                            Modifier.size(20.dp),
+                            tint = if (live2dEnabled) Color(0xFF7DD3FC) else Color.White.copy(alpha = 0.92f),
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (showCaptions) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                            .clickable { showCaptions = !showCaptions },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Subtitles,
+                            tr("切换字幕"),
+                            Modifier.size(19.dp),
+                            tint = if (showCaptions) Color.White else Color.White.copy(alpha = 0.65f),
+                        )
+                    }
+                }
+            }
 
-                if (useWebRtc && realtimeModel.isNotBlank()) {
-                    WebRtcLiveView(realtimeModel = realtimeModel, vm = vm, onFallback = {
-                        useWebRtc = false
-                        phase = LivePhase.Listening
-                        listenNonce++
-                    })
-                } else {
-                    // 核心 GPT 风格动态律动光球（点击可打断 AI 发言或手动唤醒聆听）
-                    LiveVoiceOrb(
+            // Live2D 开启时的轻量形象切换条（Mao / Arch-chan + 半身/全身）
+            AnimatedVisibility(visible = live2dEnabled, enter = fadeIn(), exit = fadeOut()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LiveChip("Mao", selected = live2dRig == "mao") { live2dRig = "mao" }
+                    LiveChip("Arch-chan", selected = live2dRig == "arch") { live2dRig = "arch" }
+                    LiveChip(if (live2dFullBody) tr("全身") else tr("半身"), selected = live2dFullBody) {
+                        live2dFullBody = !live2dFullBody
+                    }
+                }
+            }
+
+            // 中央舞台：光球模式展示 GPT 风格蓝天白云液态球；Live2D 模式展示透明底全屏模型
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!live2dEnabled) {
+                    CloudVoiceOrb(
                         phase = phase,
+                        heardSpeech = heardSpeech,
                         level = audioLevel,
-                        accent = c.accent,
                         onClick = {
                             if (!hasMicPerm) {
                                 permLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                return@LiveVoiceOrb
+                                return@CloudVoiceOrb
                             }
                             when (phase) {
                                 LivePhase.Speaking -> {
-                                    // Barge-in：立即打断 AI 朗读并切换至聆听
                                     speech.stop()
                                     muted = false
                                     phase = LivePhase.Listening
@@ -527,7 +791,7 @@ fun LiveVoiceDialog(
                                     listenNonce++
                                 }
                                 LivePhase.Listening -> {
-                                    if (forceRecorderMode && liveRecorder.isRecording) {
+                                    if (useRecorderEngine && liveRecorder.isRecording && heardSpeech) {
                                         finishRecorderAndSend()
                                     }
                                 }
@@ -535,137 +799,261 @@ fun LiveVoiceDialog(
                             }
                         },
                     )
-
-                    Spacer(Modifier.height(26.dp))
-
-                    val phaseLabel = when {
-                        permDenied -> tr("需要麦克风权限才能语音对话")
-                        !hasMicPerm -> tr("正在请求麦克风权限…")
-                        phase == LivePhase.Listening -> if (forceRecorderMode) tr("正在聆听… 说完自动发送或轻点光球发送") else tr("正在聆听，请直接说话…")
-                        phase == LivePhase.Transcribing -> tr("正在识别语音…")
-                        phase == LivePhase.Thinking -> tr("正在思考回复…")
-                        phase == LivePhase.Speaking -> tr("正在回应 · 轻点光球可随时打断")
-                        else -> tr("已暂停 · 点击麦克风继续对话")
-                    }
-                    Text(
-                        phaseLabel,
-                        color = Color.White.copy(alpha = 0.72f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                    )
-
-                    statusError?.let { err ->
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            err,
-                            color = Color(0xFFFF8A80),
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0x33FF5252))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-
-                    if (showCaptions && (userCaption.isNotBlank() || aiCaption.isNotBlank())) {
-                        Spacer(Modifier.height(22.dp))
+                } else {
+                    if (!live2dReady && live2dError == null) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                color = Color(0xFF38BDF8),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(28.dp),
+                            )
+                            Text(
+                                tr("正在载入 Live2D 虚拟人偶…"),
+                                color = Color.White.copy(alpha = 0.72f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    } else if (live2dError != null) {
                         Column(
                             Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xCC1C1C1E))
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (userCaption.isNotBlank()) {
-                                Text(
-                                    userCaption,
-                                    color = Color.White.copy(alpha = 0.62f),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (aiCaption.isNotBlank()) {
-                                Text(
-                                    aiCaption,
-                                    color = Color.White.copy(alpha = 0.94f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 5,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            Text(
+                                tr("Live2D 舞台暂未就绪"),
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                live2dError.orEmpty(),
+                                color = Color.White.copy(alpha = 0.65f),
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center,
+                            )
+                            LiveChip(tr("切回液态光球"), selected = true) {
+                                live2dEnabled = false
+                                live2dError = null
                             }
                         }
                     }
                 }
+            }
 
-                Spacer(Modifier.weight(1f))
+            // 轻量浮动字幕与状态提示（紧贴底部控制栏上方，不挡人偶与光球）
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (showCaptions && (userCaption.isNotBlank() || aiCaption.isNotBlank())) {
+                    if (userCaption.isNotBlank()) {
+                        Text(
+                            userCaption,
+                            color = Color.White.copy(alpha = 0.58f),
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (aiCaption.isNotBlank()) {
+                        Text(
+                            aiCaption,
+                            color = Color.White.copy(alpha = 0.94f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (live2dEnabled) Color.Black.copy(alpha = 0.56f) else Color.Transparent)
+                                .padding(horizontal = if (live2dEnabled) 12.dp else 4.dp, vertical = if (live2dEnabled) 6.dp else 0.dp),
+                        )
+                    }
+                }
 
-                // 底部控制栏：静音/继续 +（录音模式下手动发送）+ 红色挂断
+                val statusText = when {
+                    permDenied -> tr("需要麦克风权限，或直接在下方输入文字")
+                    !hasMicPerm -> tr("正在请求麦克风权限…")
+                    statusError != null -> statusError!!
+                    phase == LivePhase.Listening && heardSpeech -> tr("正在收音… 说完自动发送")
+                    phase == LivePhase.Listening -> tr("正在聆听，请直接说话…")
+                    phase == LivePhase.Transcribing -> tr("正在识别语音…")
+                    phase == LivePhase.Thinking -> tr("正在思考…")
+                    phase == LivePhase.Speaking -> tr("正在回应 · 轻点光球或静音可打断")
+                    else -> tr("已静音")
+                }
+                Text(
+                    statusText,
+                    color = if (statusError != null) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.52f),
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+            }
+
+            // 底部控制栏（对齐 ChatGPT Voice：左侧“询问…”胶囊 + 中间静音圆键 + 右侧纯白 X 关闭键，已完整留出导航栏安全间距）
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // 左侧胶囊：快捷切人偶/发消息 + 内联“询问…”输入框 + 智能发送/声波指示
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
+                    Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1F1F21))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    // 静音 / 恢复聆听
                     Box(
                         Modifier
-                            .size(56.dp)
-                            .pressable {
-                                if (!hasMicPerm) {
-                                    permLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    return@pressable
-                                }
-                                if (muted || phase == LivePhase.Paused) {
-                                    muted = false
-                                    phase = LivePhase.Listening
-                                    listenNonce++
-                                } else {
-                                    muted = true
-                                    stopListeningResources()
-                                    speech.stop()
-                                    phase = LivePhase.Paused
-                                }
-                            }
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (muted || phase == LivePhase.Paused) Color.White else Color.White.copy(alpha = 0.14f)),
+                            .clickable {
+                                if (stageOrigin.isNotBlank()) {
+                                    live2dError = null
+                                    live2dReady = false
+                                    live2dEnabled = !live2dEnabled
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            if (muted || phase == LivePhase.Paused) Icons.Outlined.MicOff else Icons.Outlined.Mic,
-                            if (muted) tr("取消静音") else tr("静音"),
-                            Modifier.size(24.dp),
-                            tint = if (muted || phase == LivePhase.Paused) Color(0xFF141413) else Color.White,
+                        Icon(Icons.Outlined.Add, tr("切换 Live2D"), Modifier.size(21.dp), tint = Color.White.copy(alpha = 0.88f))
+                    }
+
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (typedInput.isEmpty()) {
+                            Text(
+                                tr("询问…"),
+                                color = Color.White.copy(alpha = 0.45f),
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                            )
+                        }
+                        BasicTextField(
+                            value = typedInput,
+                            onValueChange = { typedInput = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight(400),
+                            ),
+                            cursorBrush = SolidColor(Color(0xFF38BDF8)),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = {
+                                val t = typedInput.trim()
+                                if (t.isNotEmpty()) {
+                                    typedInput = ""
+                                    focusManager.clearFocus()
+                                    submitSpokenTurn(t)
+                                }
+                            }),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
 
-                    // 录音回退模式下提供一键“说完了”发送键
-                    if (!useWebRtc && forceRecorderMode && phase == LivePhase.Listening && !muted) {
-                        Box(
-                            Modifier
-                                .size(56.dp)
-                                .pressable { finishRecorderAndSend() }
-                                .clip(CircleShape)
-                                .background(c.accent),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.Check, tr("发送本轮语音"), Modifier.size(24.dp), tint = Color.White)
-                        }
-                    }
-
-                    // 挂断
+                    // 右侧动作钮：有输入时发送；录音收到人声时可一键提前发送；否则展示实时声波指示
+                    val canSendTyped = typedInput.isNotBlank()
+                    val canSendVoice = !canSendTyped && useRecorderEngine && phase == LivePhase.Listening && heardSpeech
                     Box(
                         Modifier
-                            .size(56.dp)
-                            .pressable { shutdownAll(); onClose() }
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFE53935)),
+                            .background(
+                                when {
+                                    canSendTyped -> Color.White
+                                    canSendVoice -> Color(0xFF0EA5E9)
+                                    else -> Color.White.copy(alpha = 0.08f)
+                                },
+                            )
+                            .clickable(enabled = canSendTyped || canSendVoice) {
+                                if (canSendTyped) {
+                                    val t = typedInput.trim()
+                                    typedInput = ""
+                                    focusManager.clearFocus()
+                                    submitSpokenTurn(t)
+                                } else if (canSendVoice) {
+                                    finishRecorderAndSend()
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.CallEnd, tr("挂断"), Modifier.size(24.dp), tint = Color.White)
+                        when {
+                            canSendTyped -> Icon(Icons.Outlined.ArrowUpward, tr("发送"), Modifier.size(18.dp), tint = Color.Black)
+                            canSendVoice -> Icon(Icons.Outlined.Check, tr("立即发送语音"), Modifier.size(18.dp), tint = Color.White)
+                            else -> Icon(
+                                Icons.Outlined.GraphicEq,
+                                null,
+                                Modifier.size(18.dp),
+                                tint = if (audioLevel > 0.14f) Color(0xFF38BDF8) else Color.White.copy(alpha = 0.55f),
+                            )
+                        }
                     }
+                }
+
+                // 中间静音 / 恢复聆听按钮
+                val isPausedOrMuted = muted || phase == LivePhase.Paused
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .pressable {
+                            if (!hasMicPerm) {
+                                permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                return@pressable
+                            }
+                            if (isPausedOrMuted) {
+                                muted = false
+                                statusError = null
+                                phase = LivePhase.Listening
+                                listenNonce++
+                            } else {
+                                muted = true
+                                stopListeningResources()
+                                speech.stop()
+                                phase = LivePhase.Paused
+                            }
+                        }
+                        .clip(CircleShape)
+                        .background(if (isPausedOrMuted) Color.White else Color(0xFF262628)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (isPausedOrMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                        if (isPausedOrMuted) tr("取消静音") else tr("静音"),
+                        Modifier.size(22.dp),
+                        tint = if (isPausedOrMuted) Color.Black else Color.White,
+                    )
+                }
+
+                // 右侧纯白圆形 X 关闭按钮（对齐 ChatGPT Voice 质感）
+                Box(
+                    Modifier
+                        .size(52.dp)
+                        .pressable {
+                            shutdownAll()
+                            onClose()
+                        }
+                        .clip(CircleShape)
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Close, tr("退出语音对话"), Modifier.size(22.dp), tint = Color.Black)
                 }
             }
         }
@@ -673,135 +1061,256 @@ fun LiveVoiceDialog(
 }
 
 @Composable
-private fun LiveVoiceOrb(
+private fun LiveChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+        style = MaterialTheme.typography.labelSmall,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) Color(0xFF0EA5E9).copy(alpha = 0.34f) else Color(0x991C1C1E))
+            .border(0.5.dp, if (selected) Color(0xFF38BDF8).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f), CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
+/**
+ * 仿 ChatGPT Advanced Voice 蓝天白云液态球：
+ * 干净利落的纯圆裁剪 + 通透蔚蓝苍穹渐变 + 多层柔和翻涌的白云浪羽，实时随人声与 AI 播报能量呼吸流转。
+ */
+@Composable
+private fun CloudVoiceOrb(
     phase: LivePhase,
+    heardSpeech: Boolean,
     level: Float,
-    accent: Color,
     onClick: () -> Unit,
 ) {
-    val inf = rememberInfiniteTransition(label = "liveOrb")
-    val breathe by inf.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Reverse),
-        label = "breathe",
+    val inf = rememberInfiniteTransition(label = "cloudOrb")
+    val drift by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "drift",
     )
-    val smoothLevel by animateFloatAsState(level, tween(110), label = "level")
-    val targetCore by animateColorAsState(
-        when (phase) {
-            LivePhase.Listening -> accent
-            LivePhase.Speaking -> Color(0xFFF09D6B)
-            LivePhase.Thinking, LivePhase.Transcribing -> Color(0xFF7B9ACC)
-            LivePhase.Paused -> Color(0xFF5A5955)
+    val swell by inf.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.035f,
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Reverse),
+        label = "swell",
+    )
+    val smoothLevel by animateFloatAsState(level, tween(90), label = "orbLevel")
+
+    val skyTop by animateColorAsState(
+        when {
+            phase == LivePhase.Paused -> Color(0xFF283442)
+            phase == LivePhase.Thinking || phase == LivePhase.Transcribing -> Color(0xFF1D4ED8)
+            phase == LivePhase.Speaking -> Color(0xFF009EFF)
+            heardSpeech -> Color(0xFF00B4FF)
+            else -> Color(0xFF0096FF)
         },
-        tween(280),
-        label = "orbColor",
+        tween(320),
+        label = "skyTop",
     )
+    val skyMid by animateColorAsState(
+        when {
+            phase == LivePhase.Paused -> Color(0xFF475569)
+            phase == LivePhase.Thinking || phase == LivePhase.Transcribing -> Color(0xFF38BDF8)
+            phase == LivePhase.Speaking -> Color(0xFF3FD0FF)
+            heardSpeech -> Color(0xFF4EE0FF)
+            else -> Color(0xFF2CC5FF)
+        },
+        tween(320),
+        label = "skyMid",
+    )
+    val cloudTint by animateColorAsState(
+        when (phase) {
+            LivePhase.Paused -> Color(0xFFDCE6F0)
+            LivePhase.Thinking, LivePhase.Transcribing -> Color(0xFFE0F2FE)
+            else -> Color(0xFFFFFFFF)
+        },
+        tween(320),
+        label = "cloudTint",
+    )
+
+    val scale = (swell + smoothLevel * 0.08f).coerceIn(0.95f, 1.14f)
+    val orbSize = (224f * scale).dp
 
     Box(
         Modifier
-            .size(210.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .size(264.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
+        // 极轻外层氛围微光（无粗边框）
         Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val baseR = size.minDimension * 0.31f
-            val dyn = baseR * (breathe + smoothLevel * 0.24f)
-            // 外层柔和光晕
+            val r = size.minDimension * 0.5f
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(targetCore.copy(alpha = 0.30f), targetCore.copy(alpha = 0.08f), Color.Transparent),
-                    center = Offset(cx, cy),
-                    radius = dyn * 1.55f,
+                    colors = listOf(skyMid.copy(alpha = 0.22f + smoothLevel * 0.14f), Color.Transparent),
+                    center = center,
+                    radius = r,
                 ),
-                radius = dyn * 1.55f,
-                center = Offset(cx, cy),
+                radius = r,
+                center = center,
             )
-            // 中层律动环
-            drawCircle(
-                color = targetCore.copy(alpha = 0.22f),
-                radius = dyn * 1.16f,
-                center = Offset(cx, cy),
+        }
+
+        // 干净利落的蓝天白云圆球主体
+        Canvas(
+            Modifier
+                .size(orbSize)
+                .clip(CircleShape),
+        ) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val r = size.minDimension / 2f
+
+            // 1. 通透天蓝底色（上深下浅的苍穹层次）
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(skyTop, skyMid, Color(0xFFA7E8FF)),
+                    start = Offset(w * 0.25f, 0f),
+                    end = Offset(w * 0.78f, h),
+                ),
             )
-            // 核心球体
+
+            // 2. 顶部柔和天光高光
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.92f), targetCore, targetCore.copy(alpha = 0.78f)),
-                    center = Offset(cx - dyn * 0.22f, cy - dyn * 0.24f),
-                    radius = dyn * 1.2f,
+                    colors = listOf(Color(0xFF56DCFF).copy(alpha = 0.55f), Color.Transparent),
+                    center = Offset(cx - r * 0.18f, cy - r * 0.42f),
+                    radius = r * 0.85f,
                 ),
-                radius = dyn,
-                center = Offset(cx, cy),
+                radius = r * 0.85f,
+                center = Offset(cx - r * 0.18f, cy - r * 0.42f),
+            )
+
+            // 3. 斜向翻涌的多层柔白云海（模仿 ChatGPT 蓝白云球标志性斜切云带）
+            val waveShift = smoothLevel * r * 0.16f
+            val puffs = listOf(
+                Triple(-0.52f, 0.34f, 0.62f),
+                Triple(-0.18f, 0.26f, 0.66f),
+                Triple(0.18f, 0.16f, 0.68f),
+                Triple(0.56f, 0.02f, 0.64f),
+                Triple(-0.28f, 0.68f, 0.78f),
+                Triple(0.24f, 0.62f, 0.82f),
+                Triple(0.64f, 0.46f, 0.72f),
+            )
+            puffs.forEachIndexed { i, (ox, oy, rad) ->
+                val phaseAng = drift + i * 0.95f
+                val dx = cos(phaseAng.toDouble()).toFloat() * r * (0.06f + smoothLevel * 0.05f)
+                val dy = sin((phaseAng * 1.2f).toDouble()).toFloat() * r * (0.05f + smoothLevel * 0.04f) - waveShift
+                val px = cx + ox * r + dx
+                val py = cy + oy * r + dy
+                val pr = r * rad * (1f + smoothLevel * 0.08f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            cloudTint.copy(alpha = if (i < 4) 0.94f else 0.98f),
+                            cloudTint.copy(alpha = 0.62f),
+                            Color(0xFFCFF4FF).copy(alpha = 0.18f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(px, py),
+                        radius = pr,
+                    ),
+                    radius = pr,
+                    center = Offset(px, py),
+                )
+            }
+
+            // 4. 底部淡蓝空气透视柔光（使球体下部呈现清澈的冰蓝云雾质感）
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color(0x389BE8FF), Color(0x557AD8FF)),
+                    startY = h * 0.52f,
+                    endY = h,
+                ),
             )
         }
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WebRtcLiveView(realtimeModel: String, vm: ChatViewModel, onFallback: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var connected by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+private fun Live2DWebViewStage(
+    url: String,
+    onWebViewReady: (WebView) -> Unit,
+    onStageLoaded: () -> Unit,
+    onStageError: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val allowedHost = remember(url) { runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("") }
+    var activeView by remember { mutableStateOf<WebView?>(null) }
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            if (failed) tr("原生 WebRTC 连接失败") else if (connected) tr("原生实时语音通话中") else tr("正在建立 WebRTC 连接…"),
-            color = Color.White.copy(alpha = 0.88f),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
-        )
-        if (failed) {
-            Text(
-                tr("点击切换至通用连续 Live 语音"),
-                color = LunarisTheme.colors.accent,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.1f))
-                    .clickable(onClick = onFallback)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+    DisposableEffect(Unit) {
+        onDispose {
+            activeView?.let { v ->
+                runCatching { v.stopLoading() }
+                runCatching { v.loadUrl("about:blank") }
+                runCatching { v.destroy() }
+            }
+            activeView = null
         }
-        AndroidView(
-            modifier = Modifier.size(1.dp),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.mediaPlaybackRequiresUserGesture = false
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-                    }
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onPermissionRequest(request: PermissionRequest) {
-                            if (request.origin.toString().trimEnd('/') == ORIGIN.trimEnd('/') &&
-                                request.resources.contentEquals(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                            ) {
-                                request.grant(request.resources)
-                            } else request.deny()
-                        }
-                    }
-                    addJavascriptInterface(object {
-                        @JavascriptInterface fun status(value: String) {
-                            post {
-                                if (value == "connected") connected = true
-                                if (value in listOf("failed", "disconnected")) failed = true
-                            }
-                        }
-                        @JavascriptInterface fun offer(sdp: String) {
-                            scope.launch {
-                                failed = true
-                            }
-                        }
-                    }, "Native")
-                    loadDataWithBaseURL(ORIGIN, WEBRTC_PAGE, "text/html", "utf-8", null)
-                }
-            },
-            onRelease = { it.removeJavascriptInterface("Native"); it.destroy() },
-        )
     }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                overScrollMode = View.OVER_SCROLL_NEVER
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mediaPlaybackRequiresUserGesture = false
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        return request.url.host != allowedHost
+                    }
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) {
+                            post { onStageError(error.description?.toString() ?: tr("网络连接失败")) }
+                        }
+                    }
+                }
+                webChromeClient = object : WebChromeClient() {
+                    override fun onPermissionRequest(request: PermissionRequest) {
+                        request.deny()
+                    }
+                }
+                addJavascriptInterface(
+                    object {
+                        @JavascriptInterface
+                        fun onReady(rig: String) {
+                            post { onStageLoaded() }
+                        }
+
+                        @JavascriptInterface
+                        fun onError(msg: String) {
+                            post { onStageError(msg.ifBlank { tr("模型初始化失败") }) }
+                        }
+
+                        @JavascriptInterface
+                        fun onTap(zone: String) {
+                            // 触摸互动已由前端 Live2D 引擎即时响应
+                        }
+                    },
+                    "LunarisStageBridge",
+                )
+                activeView = this
+                onWebViewReady(this)
+                loadUrl(url)
+            }
+        },
+    )
 }

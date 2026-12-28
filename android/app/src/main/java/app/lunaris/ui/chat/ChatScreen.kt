@@ -398,6 +398,7 @@ fun ChatScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     ModalNavigationDrawer(
         drawerState = drawer,
         scrimColor = Color.Black.copy(alpha = 0.4f),
@@ -742,14 +743,18 @@ fun ChatScreen(
     }
 
     if (liveOpen) {
-        LiveVoiceDialog(
+        LiveVoiceOverlay(
             state = state,
             vm = vm,
             speech = speech,
+            serverBaseUrl = vm.serverBaseUrl,
             transcribeAvailable = session.boot.transcribeConfigured && plan.has("transcribe"),
             realtimeModel = "",
+            onPickModel = { vm.refreshModels(); modelSheet = true },
             onClose = { liveOpen = false },
+            modifier = Modifier.zIndex(60f),
         )
+    }
     }
     if (modelSheet) ModelSheet(state.models, state.model, state.effort, vm::selectModel, vm::setEffort, locked = state.lockedModels, imageModels = state.imageModels, imageModel = state.defaults["image"]?.model.orEmpty(), onImageModel = { vm.setDefaultModel("image", it); vm.rememberImageModel(it) }, recent = state.recentModels, recentImages = state.recentImages) { modelSheet = false }
     if (addSheet) {

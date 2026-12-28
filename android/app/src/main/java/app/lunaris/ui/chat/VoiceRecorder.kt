@@ -17,22 +17,34 @@ class VoiceRecorder(private val context: Context) {
 
     fun start() {
         val f = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
-        @Suppress("DEPRECATION")
-        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
-        try {
-            r.setAudioSource(MediaRecorder.AudioSource.MIC)
-            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            r.setAudioChannels(1)
-            r.setAudioSamplingRate(16000)
-            r.setAudioEncodingBitRate(64000)
-            r.setOutputFile(f.absolutePath)
-            r.prepare()
-            r.start()
-        } catch (e: Exception) {
-            r.release()
-            f.delete()
-            throw e
+        fun tryStart(audioSource: Int): MediaRecorder {
+            @Suppress("DEPRECATION")
+            val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
+            try {
+                r.setAudioSource(audioSource)
+                r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                r.setAudioChannels(1)
+                r.setAudioSamplingRate(16000)
+                r.setAudioEncodingBitRate(64000)
+                r.setOutputFile(f.absolutePath)
+                r.prepare()
+                r.start()
+                return r
+            } catch (e: Exception) {
+                runCatching { r.release() }
+                throw e
+            }
+        }
+        val r = try {
+            tryStart(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        } catch (_: Exception) {
+            try {
+                tryStart(MediaRecorder.AudioSource.MIC)
+            } catch (e: Exception) {
+                f.delete()
+                throw e
+            }
         }
         recorder = r
         file = f

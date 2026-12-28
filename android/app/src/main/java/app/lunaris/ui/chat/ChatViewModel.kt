@@ -443,8 +443,11 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
         }
     }
 
-    /** 把录音交给服务端识别，成功后回调识别出的文字。 */
-    fun dictate(name: String, mime: String, bytes: ByteArray, onText: (String) -> Unit) {
+    /** 服务端根地址（用于 Live2D 舞台等安全内嵌视图）。 */
+    val serverBaseUrl: String get() = api.client.baseUrl
+
+    /** 把录音交给服务端识别，成功后回调识别出的文字；传入 onError 时把错误直接交回调用方（如 Live 语音）。 */
+    fun dictate(name: String, mime: String, bytes: ByteArray, onError: ((String) -> Unit)? = null, onText: (String) -> Unit) {
         viewModelScope.launch {
             _state.update { it.copy(transcribing = true) }
             try {
@@ -459,7 +462,8 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
                 }
                 onText(text)
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.userMessage()) }
+                val msg = e.userMessage()
+                if (onError != null) onError(msg) else _state.update { it.copy(error = msg) }
             } finally {
                 _state.update { it.copy(transcribing = false) }
             }
@@ -569,6 +573,8 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
     }
 
     /** 朗读一段回复：向服务端合成 MP3，成功后交给播放器。 */
+    suspend fun realtimeAnswer(sdp: String) = api.realtime(sdp)
+
     fun speak(text: String, onAudio: (ByteArray) -> Unit, onFallback: ((String) -> Unit)? = null) {
         viewModelScope.launch {
             runCatching { api.speech(text.trim().take(4000)) }
