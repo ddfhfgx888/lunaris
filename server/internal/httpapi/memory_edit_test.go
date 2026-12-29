@@ -25,11 +25,11 @@ func TestMemoryEditIsolation(t *testing.T) {
 	ctx := context.Background()
 	env := &toolEnv{s: e.s, userID: id}
 	args := []byte(`{"previous":"喜欢咖啡","content":"喜欢红茶"}`)
-	if msg, err := memorySaveTool.run(ctx, env, args); err != nil || msg != "已更新记忆。" {
+	if msg, err := memorySaveTool.run(ctx, env, args); err != nil || msg != "已更新记忆。[memory_id="+m+"]" {
 		t.Fatal(msg, err)
 	}
-	if msg, _ := memorySaveTool.run(ctx, env, args); msg == "已更新记忆。" {
-		t.Fatal("stale edit")
+	if msg, err := memorySaveTool.run(ctx, env, args); err != nil || msg != "没有唯一匹配的旧记忆，未修改。请让用户在记忆设置中确认。" {
+		t.Fatal("stale edit", msg, err)
 	}
 	var count int
 	if err := e.s.DB.QueryRow(ctx, "SELECT count(*) FROM memories WHERE user_id=$1 AND content='喜欢红茶' AND edited_at IS NOT NULL", id).Scan(&count); err != nil || count != 1 {

@@ -73,7 +73,7 @@ ${cssVars('dark')}
 out('packages/ui/src/styles/tokens.css', css);
 
 // ---------- Android Compose ----------
-const kt = mode => colors.map(([k, v]) => `    val ${camel(k)} = Color(0x${argb(v[mode])})`).join('\n');
+const kt = mode => colors.map(([k, v]) => `    val ${camel(k)} = Color(0x${argb((mode === 'light' ? v.androidLight : v.androidDark) ?? v[mode])})`).join('\n');
 out('android/app/src/main/java/app/lunaris/ui/theme/Tokens.kt', `// ${HEADER}
 package app.lunaris.ui.theme
 

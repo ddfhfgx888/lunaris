@@ -98,13 +98,25 @@ func TestMemorySettingsAndTools(t *testing.T) {
 	if err != nil || !strings.Contains(res, "敏感") || memCount(tok) != 0 {
 		t.Fatalf("敏感应被拒绝: %q %v", res, err)
 	}
-	if res, err = memorySaveTool.run(context.Background(), env, json.RawMessage(`{"content":"用户喜欢喝茶"}`)); err != nil || res != "已保存。" || memCount(tok) != 1 {
-		t.Fatalf("普通内容应保存: %q %v", res, err)
+	// 保存成功时返回新记忆的真实 ID，并验证对应内容确实落库。
+	assertSaved := func(content, result string, err error, wantCount int) {
+		t.Helper()
+		if err != nil || memCount(tok) != wantCount {
+			t.Fatalf("保存记忆失败: %q %v", result, err)
+		}
+		var id string
+		if err := e.s.DB.QueryRow(context.Background(), "SELECT id::text FROM memories WHERE user_id=$1 AND content=$2", env.userID, content).Scan(&id); err != nil || id == "" {
+			t.Fatalf("找不到保存的记忆: %q %v", content, err)
+		}
+		if result != "已保存。[memory_id="+id+"]" {
+			t.Fatalf("保存结果的记忆 ID 不匹配: %q, want %s", result, id)
+		}
 	}
+	res, err = memorySaveTool.run(context.Background(), env, json.RawMessage(`{"content":"用户喜欢喝茶"}`))
+	assertSaved("用户喜欢喝茶", res, err, 1)
 	e.call("PUT", api5+"/me/preferences", tok, map[string]any{"includeSensitive": true})
-	if res, _ = memorySaveTool.run(context.Background(), env, json.RawMessage(`{"content":"用户有糖尿病史"}`)); res != "已保存。" || memCount(tok) != 2 {
-		t.Fatalf("允许敏感后应保存: %q", res)
-	}
+	res, err = memorySaveTool.run(context.Background(), env, json.RawMessage(`{"content":"用户有糖尿病史"}`))
+	assertSaved("用户有糖尿病史", res, err, 2)
 
 	// search_past_chats：只搜自己、非临时、排除当前对话，带 chatId
 	chatA := newChat5(e, tok)
