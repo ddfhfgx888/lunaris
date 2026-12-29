@@ -9,12 +9,16 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import android.view.View
+import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -101,6 +105,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.lunaris.BuildConfig
 import app.lunaris.i18n.tr
 import app.lunaris.ui.components.pressable
 import app.lunaris.ui.theme.LunarisTheme
@@ -606,8 +611,8 @@ fun LiveVoiceOverlay(
 
     val modelTitle = state.currentModel?.displayName ?: tr("语音助手")
     val stageOrigin = remember(serverBaseUrl) { serverBaseUrl.trimEnd('/') }
-    val live2dStageUrl = remember(stageOrigin) {
-        if (stageOrigin.isBlank()) ""
+    val live2dStageUrl = remember(stageOrigin, live2dEnabled) {
+        if (stageOrigin.isBlank() || !live2dEnabled) ""
         else "$stageOrigin/app/?live2d-stage=1&rig=$live2dRig&full=${if (live2dFullBody) 1 else 0}"
     }
 
@@ -714,6 +719,7 @@ fun LiveVoiceOverlay(
                                 } else {
                                     live2dError = null
                                     live2dReady = false
+                                    if (live2dEnabled) live2dWebView = null
                                     live2dEnabled = !live2dEnabled
                                 }
                             },
@@ -928,6 +934,7 @@ fun LiveVoiceOverlay(
                                 if (stageOrigin.isNotBlank()) {
                                     live2dError = null
                                     live2dReady = false
+                                    if (live2dEnabled) live2dWebView = null
                                     live2dEnabled = !live2dEnabled
                                 }
                             },
@@ -1264,12 +1271,22 @@ private fun Live2DWebViewStage(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
+            if (BuildConfig.DEBUG) {
+                WebView.setWebContentsDebuggingEnabled(true)
+            }
             WebView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                // 使用不透明黑色底并保持默认 LAYER_TYPE_NONE（Activity 已开启原生硬件加速）：
+                // 切勿对 WebView 调用 LAYER_TYPE_HARDWARE，否则会破坏 Chromium DrawFunctor 合成导致全屏黑屏
+                setBackgroundColor(android.graphics.Color.BLACK)
                 overScrollMode = View.OVER_SCROLL_NEVER
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.mediaPlaybackRequiresUserGesture = false
@@ -1279,7 +1296,14 @@ private fun Live2DWebViewStage(
                     }
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                         if (request.isForMainFrame) {
+                            Log.w("LunarisLive2D", "MainFrame error: ${error.errorCode} ${error.description}")
                             post { onStageError(error.description?.toString() ?: tr("网络连接失败")) }
+                        }
+                    }
+                    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                        if (request.isForMainFrame) {
+                            Log.w("LunarisLive2D", "HTTP error: ${errorResponse.statusCode} ${request.url}")
+                            post { onStageError("HTTP ${errorResponse.statusCode}") }
                         }
                     }
                 }
@@ -1287,16 +1311,24 @@ private fun Live2DWebViewStage(
                     override fun onPermissionRequest(request: PermissionRequest) {
                         request.deny()
                     }
+                    override fun onConsoleMessage(cm: ConsoleMessage): Boolean {
+                        if (BuildConfig.DEBUG || cm.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            Log.d("LunarisLive2D", "[JS ${cm.messageLevel()}] ${cm.message()} (${cm.sourceId()}:${cm.lineNumber()})")
+                        }
+                        return true
+                    }
                 }
                 addJavascriptInterface(
                     object {
                         @JavascriptInterface
                         fun onReady(rig: String) {
+                            Log.i("LunarisLive2D", "Stage ready: rig=$rig")
                             post { onStageLoaded() }
                         }
 
                         @JavascriptInterface
                         fun onError(msg: String) {
+                            Log.e("LunarisLive2D", "Stage error: $msg")
                             post { onStageError(msg.ifBlank { tr("模型初始化失败") }) }
                         }
 
