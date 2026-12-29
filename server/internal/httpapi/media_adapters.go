@@ -582,8 +582,149 @@ func (c *mediaClient) submitVideo(ctx context.Context, rq videoReq) (string, err
 		return c.submitArk(ctx, rq)
 	case adapterOpenAIVideos:
 		return c.submitOpenAIVideo(ctx, rq)
+	case adapterGeminiVeo:
+		return c.submitGeminiVeo(ctx, rq)
+	case adapterKlingVideos:
+		return c.submitKlingVideo(ctx, rq)
+	case adapterRunwayVideos:
+		return c.submitRunwayVideo(ctx, rq)
 	}
 	return "", permanent("该模型的适配器不是视频适配器")
+}
+
+func (c *mediaClient) submitGeminiVeo(ctx context.Context, rq videoReq) (string, error) {
+	inst := map[string]any{"prompt": rq.Prompt}
+	if len(rq.Refs) > 0 {
+		inst["image"] = map[string]any{
+			"bytesBase64Encoded": base64.StdEncoding.EncodeToString(rq.Refs[0].Data),
+			"mimeType":           rq.Refs[0].Mime,
+		}
+	}
+	params := map[string]any{}
+	if rq.AspectRatio != "" {
+		params["aspectRatio"] = rq.AspectRatio
+	}
+	if rq.Duration > 0 {
+		params["durationSeconds"] = rq.Duration
+	}
+	if rq.NegativePrompt != "" {
+		params["negativePrompt"] = rq.NegativePrompt
+	}
+	if rq.Resolution != "" {
+		params["resolution"] = rq.Resolution
+	}
+	body := map[string]any{"instances": []any{inst}}
+	if len(params) > 0 {
+		body["parameters"] = params
+	}
+	raw, _ := json.Marshal(body)
+	u := c.geminiEndpoint("/v1beta/models/" + url.PathEscape(rq.Model) + ":predictLongRunning")
+	b, err := c.do(ctx, http.MethodPost, u, bytes.NewReader(raw), "application/json", videoSubmitTimeout, true)
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Name string `json:"name"`
+		ID   string `json:"id"`
+	}
+	if json.Unmarshal(b, &r) != nil || (r.Name == "" && r.ID == "") {
+		return "", permanent("上游没有返回 Veo 任务标识")
+	}
+	if r.Name != "" {
+		return r.Name, nil
+	}
+	return r.ID, nil
+}
+
+func (c *mediaClient) submitKlingVideo(ctx context.Context, rq videoReq) (string, error) {
+	body := map[string]any{
+		"model_name": rq.Model,
+		"prompt":     rq.Prompt,
+	}
+	if rq.NegativePrompt != "" {
+		body["negative_prompt"] = rq.NegativePrompt
+	}
+	if rq.AspectRatio != "" {
+		body["aspect_ratio"] = rq.AspectRatio
+	}
+	if rq.Duration > 0 {
+		body["duration"] = strconv.Itoa(rq.Duration)
+	}
+	if rq.Resolution == "1080p" {
+		body["mode"] = "pro"
+	} else {
+		body["mode"] = "std"
+	}
+	path := "/videos/text2video"
+	modeTag := "text2video"
+	if len(rq.Refs) > 0 {
+		path = "/videos/image2video"
+		modeTag = "image2video"
+		body["image"] = base64.StdEncoding.EncodeToString(rq.Refs[0].Data)
+		if len(rq.Refs) > 1 {
+			body["image_tail"] = base64.StdEncoding.EncodeToString(rq.Refs[1].Data)
+		}
+	}
+	b, err := c.postJSON(ctx, path, body, videoSubmitTimeout, false)
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		ID   string `json:"id"`
+		Data struct {
+			TaskID string `json:"task_id"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(b, &r) != nil {
+		return "", permanent("上游返回的不是有效的 JSON")
+	}
+	tid := r.Data.TaskID
+	if tid == "" {
+		tid = r.ID
+	}
+	if tid == "" {
+		return "", permanent("上游没有返回任务 id")
+	}
+	return modeTag + ":" + tid, nil
+}
+
+func (c *mediaClient) submitRunwayVideo(ctx context.Context, rq videoReq) (string, error) {
+	body := map[string]any{
+		"model":      rq.Model,
+		"promptText": rq.Prompt,
+	}
+	if rq.Duration > 0 {
+		body["duration"] = rq.Duration
+	}
+	if rq.AspectRatio != "" {
+		switch rq.AspectRatio {
+		case "9:16":
+			body["ratio"] = "768:1280"
+		case "1:1":
+			body["ratio"] = "960:960"
+		default:
+			body["ratio"] = "1280:768"
+		}
+	}
+	if rq.Seed != nil {
+		body["seed"] = *rq.Seed
+	}
+	path := "/text_to_video"
+	if len(rq.Refs) > 0 {
+		path = "/image_to_video"
+		body["promptImage"] = dataURL(rq.Refs[0])
+	}
+	b, err := c.postJSON(ctx, path, body, videoSubmitTimeout, false)
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(b, &r) != nil || r.ID == "" {
+		return "", permanent("上游没有返回任务 id")
+	}
+	return r.ID, nil
 }
 
 func (c *mediaClient) submitArk(ctx context.Context, rq videoReq) (string, error) {
@@ -768,6 +909,133 @@ func (c *mediaClient) pollVideo(ctx context.Context, id string) (videoState, err
 			}
 		}
 		return st, nil
+	case adapterGeminiVeo:
+		opPath := "/v1beta/" + strings.TrimLeft(id, "/")
+		b, err := c.do(ctx, http.MethodGet, c.geminiEndpoint(opPath), nil, "", videoPollTimeout, true)
+		if err != nil {
+			return videoState{}, err
+		}
+		var r struct {
+			Done  bool `json:"done"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+			Response struct {
+				GenerateVideoResponse struct {
+					GeneratedSamples []struct {
+						Video struct {
+							URI string `json:"uri"`
+						} `json:"video"`
+					} `json:"generatedSamples"`
+				} `json:"generateVideoResponse"`
+			} `json:"response"`
+		}
+		if json.Unmarshal(b, &r) != nil {
+			return videoState{}, permanent("上游返回的不是有效的 JSON")
+		}
+		if !r.Done {
+			return videoState{Status: "running", Progress: -1}, nil
+		}
+		if r.Error != nil {
+			return videoState{Status: "failed", Err: "视频生成失败：" + trunc(r.Error.Message, 200)}, nil
+		}
+		samples := r.Response.GenerateVideoResponse.GeneratedSamples
+		if len(samples) == 0 || samples[0].Video.URI == "" {
+			return videoState{Status: "failed", Err: "上游没有返回视频地址"}, nil
+		}
+		return videoState{Status: "succeeded", Progress: 100, URL: samples[0].Video.URI}, nil
+
+	case adapterKlingVideos:
+		mode, rawID, ok := strings.Cut(id, ":")
+		if !ok {
+			mode, rawID = "text2video", id
+		}
+		b, err := c.do(ctx, http.MethodGet, c.endpoint("/videos/"+mode+"/"+url.PathEscape(rawID)), nil, "", videoPollTimeout, false)
+		if err != nil {
+			return videoState{}, err
+		}
+		var r struct {
+			Data struct {
+				TaskStatus    string `json:"task_status"`
+				TaskStatusMsg string `json:"task_status_msg"`
+				TaskResult    struct {
+					Videos []struct {
+						URL      string `json:"url"`
+						Duration string `json:"duration"`
+					} `json:"videos"`
+				} `json:"task_result"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(b, &r) != nil {
+			return videoState{}, permanent("上游返回的不是有效的 JSON")
+		}
+		st := videoState{Progress: -1}
+		switch strings.ToLower(r.Data.TaskStatus) {
+		case "submitted", "queued":
+			st.Status = "queued"
+		case "processing", "running":
+			st.Status = "running"
+		case "succeed", "succeeded", "completed":
+			st.Status = "succeeded"
+			if len(r.Data.TaskResult.Videos) > 0 {
+				st.URL = r.Data.TaskResult.Videos[0].URL
+				if d, err := strconv.ParseFloat(r.Data.TaskResult.Videos[0].Duration, 64); err == nil && d > 0 {
+					st.Duration = int(d + 0.5)
+				}
+			}
+		case "failed", "error":
+			st.Status = "failed"
+			st.Err = "视频生成失败"
+			if r.Data.TaskStatusMsg != "" {
+				st.Err += "：" + trunc(r.Data.TaskStatusMsg, 200)
+			}
+		default:
+			st.Status = "running"
+		}
+		return st, nil
+
+	case adapterRunwayVideos:
+		b, err := c.do(ctx, http.MethodGet, c.endpoint("/tasks/"+url.PathEscape(id)), nil, "", videoPollTimeout, false)
+		if err != nil {
+			return videoState{}, err
+		}
+		var r struct {
+			Status   string   `json:"status"`
+			Progress float64  `json:"progress"`
+			Output   []string `json:"output"`
+			Failure  string   `json:"failure"`
+		}
+		if json.Unmarshal(b, &r) != nil {
+			return videoState{}, permanent("上游返回的不是有效的 JSON")
+		}
+		st := videoState{Progress: -1}
+		if r.Progress > 0 && r.Progress <= 1 {
+			st.Progress = int(r.Progress * 100)
+		} else if r.Progress > 1 {
+			st.Progress = min(int(r.Progress), 100)
+		}
+		switch strings.ToUpper(r.Status) {
+		case "PENDING", "THROTTLED":
+			st.Status = "queued"
+		case "RUNNING":
+			st.Status = "running"
+		case "SUCCEEDED":
+			st.Status = "succeeded"
+			if len(r.Output) > 0 {
+				st.URL = r.Output[0]
+			}
+		case "CANCELLED", "CANCELED":
+			st.Status = "canceled"
+		case "FAILED":
+			st.Status = "failed"
+			st.Err = "视频生成失败"
+			if r.Failure != "" {
+				st.Err += "：" + trunc(r.Failure, 200)
+			}
+		default:
+			st.Status = "running"
+		}
+		return st, nil
 	}
 	return videoState{}, permanent("该模型的适配器不是视频适配器")
 }
@@ -776,12 +1044,18 @@ func (c *mediaClient) pollVideo(ctx context.Context, id string) (videoState, err
 func (c *mediaClient) fetchVideo(ctx context.Context, id string, st videoState) (io.ReadCloser, string, error) {
 	var u string
 	auth := false
+	geminiKey := false
 	switch c.cfg.Adapter {
-	case adapterArkTasks:
+	case adapterArkTasks, adapterKlingVideos, adapterRunwayVideos:
 		if st.URL == "" {
 			return nil, "", permanent("上游没有返回视频地址")
 		}
 		u = st.URL
+	case adapterGeminiVeo:
+		if st.URL == "" {
+			return nil, "", permanent("上游没有返回视频地址")
+		}
+		u, geminiKey = st.URL, true
 	default:
 		u, auth = c.endpoint("/videos/"+url.PathEscape(id)+"/content"), true
 	}
@@ -791,6 +1065,9 @@ func (c *mediaClient) fetchVideo(ctx context.Context, id string, st videoState) 
 	}
 	if auth {
 		req.Header.Set("Authorization", "Bearer "+c.key)
+	}
+	if geminiKey {
+		req.Header.Set("x-goog-api-key", c.key)
 	}
 	resp, err := netguard.Client(videoFetchTimeout, c.allowPrivate).Do(req)
 	if err != nil {
@@ -818,6 +1095,8 @@ func (c *mediaClient) cancelVideo(ctx context.Context, id string) error {
 		path = "/contents/generations/tasks/" + url.PathEscape(id)
 	case adapterOpenAIVideos:
 		path = "/videos/" + url.PathEscape(id)
+	case adapterRunwayVideos:
+		path = "/tasks/" + url.PathEscape(id)
 	default:
 		return nil
 	}

@@ -35,6 +35,7 @@ import { favPersonas, recentPersonas, touchRecentPersona, type PersonaRef } from
 import { TasksPage } from './Tasks';
 import type { Generation } from './Gallery';
 import { DEFAULTS_EVENT, ImageOptionsPopover, currentImageModel, notifyDefaultsChanged, imgParams, loadImgOpts, optsFromGeneration, saveImgOpts, useImageModels, type ImgOpts } from './ImageGen';
+import { VideoOptionsPopover, currentVideoModel, vidParams, loadVidOpts, saveVidOpts, useVideoModels, type VidOpts } from './VideoGen';
 import { SearchModal } from './SearchModal';
 import { Settings } from './Settings';
 import { SubscriptionPage } from './SubscriptionPage';
@@ -212,6 +213,11 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   const imgModels = useImageModels(mode === 'chat' && !temporary);
   const imgCur = currentImageModel(imgModels, imgOpts);
   const setImgOpts = (o: ImgOpts) => { setImgOptsState(o); saveImgOpts(o); };
+  const [vidMode, setVidMode] = useState(false);
+  const [vidOpts, setVidOptsState] = useState<VidOpts>(loadVidOpts);
+  const vidModels = useVideoModels(mode === 'chat' && !temporary);
+  const vidCur = currentVideoModel(vidModels, vidOpts);
+  const setVidOpts = (o: VidOpts) => { setVidOptsState(o); saveVidOpts(o); };
   // 默认生图模型（服务端偏好，和 设置 → 默认模型 → 图片生成 是同一项）；主模型选择器里点选图像模型只改它，不动聊天模型
   const [defImage, setDefImage] = useState('');
   const [defImageNote, setDefImageNote] = useState('');
@@ -441,13 +447,16 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
         {
           text, model, parentId: opts.parentId ?? null, root: opts.root ?? false,
           ...(searchEnabled ? { search: searchMode } : {}),
-          // 生图模式开启时：通过对话模型传导提示词、附件参考图与可选的手动生图参数
+          // 生图 / 生视频模式开启时：通过对话模型传导提示词、附件参考图与可选的手动参数
           ...(imgMode && imgCur ? { imageModel: imgCur.id } : {}),
           ...(imgMode && imgCur && Object.keys(imgParams(imgOpts, imgCur)).length > 0 ? { imageParams: imgParams(imgOpts, imgCur) } : {}),
+          ...(vidMode && vidCur ? { videoModel: vidCur.id } : {}),
+          ...(vidMode && vidCur && Object.keys(vidParams(vidOpts, vidCur)).length > 0 ? { videoParams: vidParams(vidOpts, vidCur) } : {}),
           tools: [
             ...(searchMode === 'on' && searchEnabled ? ['web_search'] : []),
             ...(sandbox && sandboxEnabled ? ['sandbox'] : []),
             ...(imgMode ? ['generate_image'] : []),
+            ...(vidMode ? ['generate_video'] : []),
           ],
           mcpIds: mcpIds.filter(i => connectors.some(c => c.id === i)), fileIds: sendFiles.map(f => f.id),
           ...(effectiveEffort(models.find(m => m.id === model), effort) ? { effort: effectiveEffort(models.find(m => m.id === model), effort) } : {}),
@@ -850,9 +859,15 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       imageGen={mode === 'chat' && !temporary ? {
         models: imgModels, currentId: defImage, onPick: pickDefaultImage, note: defImageNote,
         active: imgMode,
-        onOpen: () => { setImgMode(true); if (defImage && imgModels?.some(m => m.id === defImage && !m.locked)) setImgOptsState(o => ({ ...o, model: defImage })); },
+        onOpen: () => { setVidMode(false); setImgMode(true); if (defImage && imgModels?.some(m => m.id === defImage && !m.locked)) setImgOptsState(o => ({ ...o, model: defImage })); },
         onClose: () => setImgMode(false),
         optionsTrigger: <ImageOptionsPopover list={imgModels} opts={imgOpts} onChange={setImgOpts} />,
+      } : undefined}
+      videoGen={mode === 'chat' && !temporary && (vidModels?.length ?? 0) > 0 ? {
+        active: vidMode,
+        onOpen: () => { setImgMode(false); setVidMode(true); },
+        onClose: () => setVidMode(false),
+        optionsTrigger: <VideoOptionsPopover list={vidModels} opts={vidOpts} onChange={setVidOpts} />,
       } : undefined}
       below={large && !chatId && !temporary ? (
         <div className="flex items-center gap-1">

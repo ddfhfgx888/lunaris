@@ -66,6 +66,9 @@ type mediaOpts struct {
 	ManualImage bool       // 请求的 tools 里含 generate_image（用户手动开启了生图）
 	ImageModel  string     // 请求里的 imageModel（用户在生图选项里明确选过的模型）
 	ImageParams *genParams // 用户在折叠参数里手动指定的生图偏好（可选，对话模型可覆盖传导）
+	ManualVideo bool       // 请求的 tools 里含 generate_video（用户手动开启了生视频）
+	VideoModel  string     // 请求里的 videoModel（用户在生视频选项里明确选过的模型）
+	VideoParams *genParams // 用户在折叠参数里手动指定的视频偏好（可选）
 	UserText    string     // 本轮用户消息，用于 wantsImage
 }
 

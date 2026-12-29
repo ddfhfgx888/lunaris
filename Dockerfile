@@ -15,7 +15,8 @@ WORKDIR /src
 COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server ./
-RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/lunaris-backend ./cmd/backend
+RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/lunaris-backend ./cmd/backend \
+    && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w" -o /out/lunaris-worker ./cmd/worker
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata \
@@ -23,6 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && useradd --system --uid 10001 --home /data --shell /usr/sbin/nologin lunaris \
     && install -d -o lunaris -g lunaris -m 0700 /data
 COPY --from=server /out/lunaris-backend /usr/local/bin/lunaris-backend
+COPY --from=server /out/lunaris-worker /usr/local/bin/lunaris-worker
 COPY --from=web /src/web/dist /usr/share/lunaris/web
 ENV LUNARIS_ADDR=0.0.0.0:8080 \
     LUNARIS_WEB_DIR=/usr/share/lunaris/web \

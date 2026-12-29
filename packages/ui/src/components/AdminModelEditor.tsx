@@ -32,7 +32,17 @@ export type FullModel = {
 /** 模型按什么计价：听写 / 朗读按次，图片 / 视频看 media.unitPrice，其余按 token */
 export const priceKind = (caps: string[] = []) => (caps.includes('image_gen') ? 'image' : caps.includes('video_gen') ? 'video' : caps.includes('transcription') || caps.includes('tts') ? 'call' : 'chat');
 export const CAPS: [string, string][] = [['vision', tr('看图')], ['tools', tr('工具')], ['reasoning', tr('推理')], ['transcription', tr('听写')], ['tts', tr('朗读')], ['image_gen', tr('生成图片')], ['video_gen', tr('生成视频')]];
-const ADAPTERS: [string, string][] = [['openai_images', tr('OpenAI 图片接口')], ['chat_modalities', tr('聊天接口出图（经 OpenRouter 等网关）')], ['gemini_native', tr('Gemini 原生接口')], ['ark_tasks', tr('火山方舟异步任务')], ['openai_videos', tr('OpenAI 视频接口')]];
+const ADAPTERS: [string, string][] = [
+  ['openai_images', tr('OpenAI 图片接口')],
+  ['chat_modalities', tr('聊天接口出图（经 OpenRouter 等网关）')],
+  ['gemini_native', tr('Gemini 原生接口')],
+  ['ark_tasks', tr('火山方舟异步任务 (Seedance)')],
+  ['openai_videos', tr('OpenAI 视频接口 (Sora)')],
+  ['gemini_veo', tr('Google Gemini Veo 原生接口')],
+  ['kling_videos', tr('可灵视频接口 (Kling)')],
+  ['runway_videos', tr('Runway 视频接口 (Gen-3 / Gen-4)')],
+];
+const VIDEO_ADAPTER_IDS = new Set(['ark_tasks', 'openai_videos', 'gemini_veo', 'kling_videos', 'runway_videos']);
 const MODS: [string, string][] = [['text', tr('文本')], ['image', tr('图片')], ['audio', tr('音频')], ['video', tr('视频')], ['pdf', 'PDF'], ['file', tr('文件')]];
 const VIS: [string, string][] = [['none', tr('不返回')], ['summary', tr('只返回摘要')], ['full', tr('完整返回')], ['encrypted', tr('加密返回')]];
 const PARAMS: Record<string, [string, string][]> = {
@@ -61,7 +71,7 @@ const Pair = ({ label, help, children }: { label: string; help?: string; childre
 export function ModelEditor({ model, channels, plans, onClose, onSaved }: { model: FullModel; channels: { id: string; name: string; upstreamType?: string }[]; plans: { id: string; name: string }[]; onClose: () => void; onSaved: () => void }) {
   const videoOn = useVideoEnabled();
   const caps = videoOn ? CAPS : CAPS.filter(c => c[0] !== 'video_gen');
-  const adapters = videoOn ? ADAPTERS : ADAPTERS.filter(a => a[0] !== 'ark_tasks' && a[0] !== 'openai_videos');
+  const adapters = videoOn ? ADAPTERS : ADAPTERS.filter(a => !VIDEO_ADAPTER_IDS.has(a[0]));
   const [f, setF] = useState({
     displayName: model.displayName, contextWindow: String(model.contextWindow || ''), maxOutput: String(model.maxOutput || ''),
     tMin: strOf(model.temperatureMin), tMax: strOf(model.temperatureMax), pMin: strOf(model.topPMin), pMax: strOf(model.topPMax),

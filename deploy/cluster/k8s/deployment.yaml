@@ -1,0 +1,152 @@
+# Lunaris Kubernetes 高可用多集群部署清单（API HPA 自动扩缩容 + 独立 Worker 队列消费 + 零中断优雅摘流）
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lunaris-api
+  labels:
+    app: lunaris-api
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: lunaris-api
+  template:
+    metadata:
+      labels:
+        app: lunaris-api
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: api
+          image: ghcr.io/ddfhfgx888/lunaris:latest
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - secretRef:
+                name: lunaris-secrets
+          env:
+            - name: LUNARIS_ADDR
+              value: "0.0.0.0:8080"
+            - name: LUNARIS_NODE_ROLE
+              value: "api"
+            - name: LUNARIS_DRAIN_DELAY
+              value: "5s"
+            - name: LUNARIS_CLUSTER_NAME
+              value: "k8s-prod"
+          readinessProbe:
+            httpGet:
+              path: /api/v1/readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /api/v1/healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: lunaris-api-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: lunaris-api
+  minReplicas: 2
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lunaris-worker
+  labels:
+    app: lunaris-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: lunaris-worker
+  template:
+    metadata:
+      labels:
+        app: lunaris-worker
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: worker
+          image: ghcr.io/ddfhfgx888/lunaris:latest
+          command: ["/usr/local/bin/lunaris-worker"]
+          ports:
+            - containerPort: 8081
+              name: health
+          envFrom:
+            - secretRef:
+                name: lunaris-secrets
+          env:
+            - name: LUNARIS_NODE_ROLE
+              value: "worker"
+            - name: LUNARIS_WORKER_CONCURRENCY
+              value: "12"
+            - name: LUNARIS_WORKER_QUEUES
+              value: "default,media,webhook,maintenance,email"
+            - name: LUNARIS_CLUSTER_NAME
+              value: "k8s-prod"
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lunaris-api
+spec:
+  selector:
+    app: lunaris-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

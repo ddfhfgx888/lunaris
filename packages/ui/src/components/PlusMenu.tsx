@@ -4,7 +4,7 @@ import { tr } from '../i18n';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Brain, Check, ChevronRight, Code2, FileArchive, GitBranch, Globe, ImagePlus, Laptop, Layers, Palette, Paperclip, Smile, Plug, Plus, Puzzle, ShieldCheck, Telescope, Terminal } from 'lucide-react';
+import { ArrowLeft, Brain, Check, ChevronRight, Code2, FileArchive, GitBranch, Globe, ImagePlus, Laptop, Layers, Palette, Paperclip, Smile, Plug, Plus, Puzzle, ShieldCheck, Telescope, Terminal, Video } from 'lucide-react';
 import { getHost } from '../lib/api';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { nextSearchMode, openUpgrade, SEARCH_MODE_LABEL, UpgradeChip, usePlan, type SearchMode } from '../lib/plan';
@@ -55,6 +55,8 @@ type Props = {
   sandboxEnabled: boolean; sandbox: boolean; onSandbox: (v: boolean) => void;
   /** “生成图片”：进入聊天里的生图选项（不传就不显示这一项，例如 Code / 临时对话） */
   imageGen?: { active: boolean; onOpen: () => void };
+  /** “生成视频”：进入聊天里的视频生成选项（开启视频生成时展示） */
+  videoGen?: { active: boolean; onOpen: () => void };
   code?: CodePlus;
 };
 
@@ -279,6 +281,8 @@ export function PlusMenu(p: Props) {
 
           {p.imageGen && (can('imageGen') ? <MenuItem className={row} icon={<ImagePlus size={17} />} title={tr('生成图片')} onMouseEnter={() => setSub('')} onClick={() => { close(); p.imageGen!.onOpen(); }} right={p.imageGen.active ? <Check size={15} /> : undefined} />
             : <Off icon={<ImagePlus size={17} />} title={tr('生成图片')} f="imageGen" />)}
+          {p.videoGen && (can('videoGen') ? <MenuItem className={row} icon={<Video size={17} />} title={tr('生成视频')} onMouseEnter={() => setSub('')} onClick={() => { close(); p.videoGen!.onOpen(); }} right={p.videoGen.active ? <Check size={15} /> : undefined} />
+            : <Off icon={<Video size={17} />} title={tr('生成视频')} f="videoGen" />)}
 
           <Sep />
           {p.searchEnabled && (can('webSearch') ? <MenuItem className={row} icon={<Globe size={17} />} title={tr('联网搜索')} hint={tr('本对话')} onMouseEnter={() => setSub('')} onClick={() => p.onSearchMode(nextSearchMode(p.searchMode))} right={<span className="text-xs text-[var(--lx-text-3)]" aria-label={tr('联网搜索：{0}', SEARCH_MODE_LABEL[p.searchMode])}>{SEARCH_MODE_LABEL[p.searchMode]}</span>} />

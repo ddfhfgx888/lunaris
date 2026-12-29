@@ -516,7 +516,9 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 	env.attachImages = s.messageImageIDs(ctx, userMsgID, uid)
 	extra = append(extra, s.registerMediaTools(ctx, registry, env, gate, mediaOpts{
 		Skip: cs != nil || temporary || p.Background || in.Research || !access.Owner, AutoImage: s.userAutoImage(ctx, uid),
-		ManualImage: slices.Contains(in.Tools, "generate_image"), ImageModel: in.ImageModel, ImageParams: in.ImageParams, UserText: imgUserText})...)
+		ManualImage: slices.Contains(in.Tools, "generate_image"), ImageModel: in.ImageModel, ImageParams: in.ImageParams,
+		ManualVideo: slices.Contains(in.Tools, "generate_video"), VideoModel: in.VideoModel, VideoParams: in.VideoParams,
+		UserText: imgUserText})...)
 	if skills := s.enabledSkills(ctx, uid, orgID); len(skills) > 0 && gate.feature("skills") {
 		for k, t := range s.skillTools(skills, sandboxOn) {
 			registry[k] = t

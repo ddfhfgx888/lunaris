@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"os"
 	"time"
 )
 
@@ -15,9 +16,31 @@ const (
 	interruptedText   = "服务器中途重启，回答没有完成，请重新生成"
 )
 
-// instanceBeat 登记本进程仍在运行。
+// instanceBeat 登记本进程仍在运行，并上报节点角色、集群名、区域、状态与实时负载。
 func (s *Server) instanceBeat(ctx context.Context) {
-	_, _ = s.DB.Exec(ctx, `INSERT INTO server_instances (id) VALUES ($1) ON CONFLICT (id) DO UPDATE SET seen_at=now()`, s.instanceID)
+	if s.DB == nil {
+		return
+	}
+	host, _ := os.Hostname()
+	status := "ready"
+	if s.draining.Load() {
+		status = "draining"
+	}
+	_, _ = s.DB.Exec(ctx, `
+		INSERT INTO server_instances (id, hostname, role, cluster_name, region, version, status, active_requests, active_jobs, seen_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+		ON CONFLICT (id) DO UPDATE SET
+			hostname = EXCLUDED.hostname,
+			role = EXCLUDED.role,
+			cluster_name = EXCLUDED.cluster_name,
+			region = EXCLUDED.region,
+			version = EXCLUDED.version,
+			status = EXCLUDED.status,
+			active_requests = EXCLUDED.active_requests,
+			active_jobs = EXCLUDED.active_jobs,
+			seen_at = now()`,
+		s.instanceID, host, s.nodeRole(), s.clusterName(), s.nodeRegion(), s.Version, status, int(s.activeReqs.Load()), int(s.activeJobs.Load()),
+	)
 }
 
 // keepInstanceAlive 定期登记心跳；正常退出时撤掉登记，下次启动就能立刻收尾。

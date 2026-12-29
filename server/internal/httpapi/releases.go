@@ -309,12 +309,29 @@ func (s *Server) uploadReleaseFile(w http.ResponseWriter, r *http.Request) {
 	}
 	var old string
 	_ = s.DB.QueryRow(r.Context(), `SELECT file_name FROM app_releases WHERE id=$1`, id).Scan(&old)
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
-		writeErr(w, http.StatusInternalServerError, "internal", "保存失败")
-		return
-	}
-	if old != "" && old != name {
-		_ = os.Remove(filepath.Join(dir, old))
+	if s.storageManager().IsRemote() {
+		rf, openErr := os.Open(tmp.Name())
+		if openErr != nil {
+			writeErr(w, http.StatusInternalServerError, "internal", "保存失败")
+			return
+		}
+		putErr := s.storageManager().Put(r.Context(), releaseObjectKey(id, name), rf, n, "application/octet-stream")
+		_ = rf.Close()
+		if putErr != nil {
+			writeErr(w, http.StatusInternalServerError, "internal", "上传安装包至对象存储失败")
+			return
+		}
+		if old != "" && old != name {
+			_ = s.storageManager().Delete(r.Context(), releaseObjectKey(id, old))
+		}
+	} else {
+		if err := os.Rename(tmp.Name(), filepath.Join(dir, name)); err != nil {
+			writeErr(w, http.StatusInternalServerError, "internal", "保存失败")
+			return
+		}
+		if old != "" && old != name {
+			_ = os.Remove(filepath.Join(dir, old))
+		}
 	}
 	sum256, sum512 := hex.EncodeToString(h256.Sum(nil)), base64.StdEncoding.EncodeToString(h512.Sum(nil))
 	_, _ = s.DB.Exec(r.Context(), `UPDATE app_releases SET file_name=$2, size=$3, sha256=$4, sha512=$5, download_url='' WHERE id=$1`, id, name, n, sum256, sum512)
@@ -437,6 +454,12 @@ func (s *Server) serveReleaseFile(w http.ResponseWriter, r *http.Request, platfo
 		http.NotFound(w, r)
 		return
 	}
+	disp := `attachment; filename="` + strings.ReplaceAll(name, `"`, "") + `"`
+	if s.storageManager().IsRemote() {
+		if s.serveStoredObject(w, r, releaseObjectKey(id, name), "application/octet-stream", disp, "public, max-age=3600") {
+			return
+		}
+	}
 	f, err := os.Open(filepath.Join(releaseDir(), id, name))
 	if err != nil {
 		http.NotFound(w, r)
@@ -445,7 +468,7 @@ func (s *Server) serveReleaseFile(w http.ResponseWriter, r *http.Request, platfo
 	defer f.Close()
 	st, _ := f.Stat()
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+strings.ReplaceAll(name, `"`, "")+`"`)
+	w.Header().Set("Content-Disposition", disp)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, name, st.ModTime(), f)
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/lunaris-ai/lunaris/server/internal/auth"
 	"github.com/lunaris-ai/lunaris/server/internal/i18n"
+	"github.com/lunaris-ai/lunaris/server/internal/storage"
 )
 
 type Deps struct {
@@ -35,6 +36,10 @@ type Deps struct {
 	TrustedProxies []netip.Prefix
 	// SourceURL：本站所用版本的源代码地址，界面“下载客户端”页显示
 	SourceURL string
+	// 多集群部署元信息：节点角色（all | api | worker）、所属集群名与区域
+	NodeRole    string
+	ClusterName string
+	NodeRegion  string
 }
 
 type Server struct {
@@ -65,8 +70,14 @@ type Server struct {
 	setupFails   *failTracker
 	loginFails   *failTracker // 登录 / 验证码失败：按邮箱计（auth_email.go）
 	loginIPFail  *failTracker // 登录 / 验证码失败：按 IP 计
-	jwks         jwksCache    // OIDC 公钥缓存（oauth.go）
-	vid          videoRuntime // 视频理解：媒体组件检测、本机处理并发、进行中任务（videos.go）
+	jwks         jwksCache        // OIDC 公钥缓存（oauth.go）
+	vid          videoRuntime     // 视频理解：媒体组件检测、本机处理并发、进行中任务（videos.go）
+	store        *storage.Manager // 插件化对象存储（本地磁盘 / S3 / Cloudflare R2 / OSS / COS / MinIO）
+	draining     atomic.Bool      // 优雅摘流状态（/readyz 立即返回 503）
+	activeReqs   atomic.Int64     // 当前处理中的 HTTP 请求数
+	activeJobs   atomic.Int64     // 当前执行中的异步任务数
+	asyncWake    chan struct{}    // 异步队列即时唤醒信号
+	genWake      chan struct{}    // 分布式生成队列即时唤醒信号
 }
 
 // NewRouter 只返回路由（测试用）；NewRouterWithBackground 另外返回需要在后台运行的任务（节点健康检查、沙箱回收）。
@@ -80,17 +91,28 @@ func NewRouterWithBackground(d Deps) (http.Handler, func(context.Context)) {
 	return h, bg
 }
 
+// NewServerWithBackground 返回 Server 实例、路由与后台循环（便于主进程注册优雅摘流 BeginDrain）。
+func NewServerWithBackground(d Deps) (*Server, http.Handler, func(context.Context)) {
+	return buildServer(d)
+}
+
 func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 	s := &Server{Deps: d, instanceID: uuid.NewString(), redeemFails: newFailTracker(5, 15*time.Minute), limiter: newRateLimiter(), taskSem: make(chan struct{}, maxTaskConcurrent),
 		imgSem: make(chan struct{}, maxImageJobs), vidSem: make(chan struct{}, maxVideoJobs), kbSem: make(chan struct{}, 2),
-		loginFails: newFailTracker(loginFailsPerEmail, loginFailWindow), setupFails: newFailTracker(10, 15*time.Minute), loginIPFail: newFailTracker(loginFailsPerIP, loginFailWindow)}
+		loginFails: newFailTracker(loginFailsPerEmail, loginFailWindow), setupFails: newFailTracker(10, 15*time.Minute), loginIPFail: newFailTracker(loginFailsPerIP, loginFailWindow),
+		asyncWake: make(chan struct{}, 1), genWake: make(chan struct{}, 1)}
+	s.initStorage(context.Background())
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, realIP(d.TrustedProxies), middleware.Recoverer, i18n.Middleware, withClient)
+	r.Use(middleware.RequestID, realIP(d.TrustedProxies), middleware.Recoverer, s.trackRequest, i18n.Middleware, withClient)
+	r.Get("/healthz", s.healthzHandler)
+	r.Get("/readyz", s.readyzHandler)
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": d.Version})
 		})
+		r.Get("/healthz", s.healthzHandler)
+		r.Get("/readyz", s.readyzHandler)
 		if d.DB == nil {
 			r.Get("/bootstrap", func(w http.ResponseWriter, _ *http.Request) {
 				writeJSON(w, http.StatusOK, map[string]any{
@@ -385,6 +407,15 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 				r.Patch("/releases/{id}", s.patchRelease)
 				r.Delete("/releases/{id}", s.deleteRelease)
 				r.Put("/releases/{id}/file", s.uploadReleaseFile)
+				// 对象存储（S3 / Cloudflare R2 / OSS / COS / MinIO）与多集群异步队列
+				r.Get("/storage", s.getStorageSettings)
+				r.Put("/storage", s.putStorageSettings)
+				r.Post("/storage/test", s.testStorageSettings)
+				r.Get("/cluster/status", s.getClusterStatus)
+				r.Get("/cluster/jobs", s.listClusterJobs)
+				r.Post("/cluster/jobs/{id}/retry", s.retryClusterJob)
+				r.Post("/cluster/jobs/{id}/cancel", s.cancelClusterJob)
+				r.Post("/cluster/maintenance", s.enqueueClusterMaintenance)
 				r.Get("/channels", s.listChannels)
 				r.Post("/channels", s.createChannel)
 				r.Patch("/channels/{id}", s.patchChannel)
@@ -587,60 +618,80 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 		defer ct.Stop()
 		lt := time.NewTicker(time.Hour) // 实际花费补漏：每小时对最近 7 天仍未匹配的记录再同步一次（日志延迟、上游临时不可用、单次读取上限）
 		defer lt.Stop()
+		s.initStorage(ctx)
 		s.instanceBeat(ctx)
-		s.syncWG.Add(1)
+		s.syncWG.Add(2)
 		go func() { defer s.syncWG.Done(); s.keepInstanceAlive(ctx) }()
-		s.failInterruptedReplies(ctx)
-		s.failInterruptedRuns(ctx)
-		s.failInterruptedThreads(ctx)
-		s.recoverGenerations(ctx)
-		s.recoverKBDocs(ctx)
-		s.sweepSandboxes(ctx)
-		s.runDueTasks(ctx)
+		go func() { defer s.syncWG.Done(); s.runClusterBus(ctx) }()
+		if s.nodeRole() != "api" {
+			s.syncWG.Add(2)
+			go func() { defer s.syncWG.Done(); s.runAsyncWorkerLoop(ctx, nil, 4) }()
+			go func() { defer s.syncWG.Done(); s.runDistributedGenerationLoop(ctx) }()
+		}
+		s.withLeaderLock(ctx, leaderLockMaintenance, func(lctx context.Context) {
+			s.failInterruptedReplies(lctx)
+			s.failInterruptedRuns(lctx)
+			s.failInterruptedThreads(lctx)
+			s.recoverGenerations(lctx)
+			s.recoverKBDocs(lctx)
+			s.sweepSandboxes(lctx)
+			s.runDueTasks(lctx)
+		})
 		for {
 			select {
 			case <-ctx.Done():
 				s.taskWG.Wait() // 等进行中的任务收尾（它们的上下文已取消）
+				s.genWG.Wait()
 				s.syncWG.Wait()
 				return
 			case <-t.C:
-				s.failInterruptedReplies(ctx)
-				s.sweepSandboxes(ctx)
-				s.kickVideos()              // 视频理解：本机模式领取排队 / 租约过期的任务
-				s.sweepVideos(ctx)          // 视频理解：保留期清理、卡死任务收尾（内部每 10 分钟最多执行一次）
-				s.processInviteRewards(ctx) // 邀请人奖励：被邀请人首次使用 / 付费且过了延迟后发放
+				s.kickVideos() // 视频理解：本机模式领取排队 / 租约过期的任务
 				s.syncWG.Add(1)
-				go func() { // 支付对账：查未回调的待支付订单、关闭过期订单、补查已关闭订单
+				go func() { // 集群 Leader 互斥执行：避免多副本重复对账、重复扫库或重复发通知
 					defer s.syncWG.Done()
-					s.reconcilePayments(ctx)
-					s.sweepIntegrations(ctx)
-					s.notifyRelease(ctx)
-					s.notifyRenewals(ctx)
-					s.notifyOffice(ctx)
-					s.runOperator(ctx, false, false)
+					s.withLeaderLock(ctx, leaderLockMaintenance, func(lctx context.Context) {
+						s.failInterruptedReplies(lctx)
+						s.sweepSandboxes(lctx)
+						s.sweepVideos(lctx)
+						s.processInviteRewards(lctx)
+						s.reconcilePayments(lctx)
+						s.sweepIntegrations(lctx)
+						s.notifyRelease(lctx)
+						s.notifyRenewals(lctx)
+						s.notifyOffice(lctx)
+						s.runOperator(lctx, false, false)
+					})
 				}()
 			case <-tt.C:
-				s.runDueTasks(ctx)
+				s.withLeaderLock(ctx, leaderLockTasks, func(lctx context.Context) {
+					s.runDueTasks(lctx)
+				})
 			case <-ct.C:
 				s.syncWG.Add(1)
 				go func() {
 					defer s.syncWG.Done()
-					s.runCostSyncsWithin(ctx, 20*time.Minute)
+					s.withLeaderLock(ctx, leaderLockSync, func(lctx context.Context) {
+						s.runCostSyncsWithin(lctx, 20*time.Minute)
+					})
 				}()
 			case <-lt.C:
 				s.syncWG.Add(1)
 				go func() {
 					defer s.syncWG.Done()
-					s.runCostSyncsWithin(ctx, costLookbackLong)
+					s.withLeaderLock(ctx, leaderLockSync, func(lctx context.Context) {
+						s.runCostSyncsWithin(lctx, costLookbackLong)
+					})
 				}()
 			case <-st.C:
 				s.syncWG.Add(1)
 				go func() {
 					defer s.syncWG.Done()
-					s.runDueSyncs(ctx)
-					s.runCostSyncs(ctx)
-					s.runFxIfDue(ctx)         // 实时汇率：auto 模式每天一次
-					s.runPriceTableIfDue(ctx) // 官方标价价格表：每天一次
+					s.withLeaderLock(ctx, leaderLockSync, func(lctx context.Context) {
+						s.runDueSyncs(lctx)
+						s.runCostSyncs(lctx)
+						s.runFxIfDue(lctx)         // 实时汇率：auto 模式每天一次
+						s.runPriceTableIfDue(lctx) // 官方标价价格表：每天一次
+					})
 				}()
 			}
 		}

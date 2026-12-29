@@ -105,9 +105,29 @@ func (s *Server) registerMediaTools(ctx context.Context, registry map[string]ser
 			out = append(out, imageStrongGuide)
 		}
 	}
-	if s.mediaToolReady(ctx, gate, env.userID, mediaKindVideo, "") {
+	if s.mediaToolReady(ctx, gate, env.userID, mediaKindVideo, opts.VideoModel) {
+		env.videoModel = strings.TrimSpace(opts.VideoModel)
+		env.videoParams = opts.VideoParams
 		registry["generate_video"] = generateVideoTool
-		if len(out) == 0 {
+		if opts.ManualVideo {
+			guide := "用户已开启视频生成模式，请直接根据用户的文字（及附带图片）调用 generate_video 工具生成视频，不要反问。"
+			if p := opts.VideoParams; p != nil {
+				var hints []string
+				if p.AspectRatio != "" {
+					hints = append(hints, "比例="+p.AspectRatio)
+				}
+				if p.Resolution != "" {
+					hints = append(hints, "分辨率="+p.Resolution)
+				}
+				if p.Duration > 0 {
+					hints = append(hints, fmt.Sprintf("时长=%d秒", p.Duration))
+				}
+				if len(hints) > 0 {
+					guide += "用户指定了偏好（" + strings.Join(hints, "，") + "），请优先遵循。"
+				}
+			}
+			out = append(out, guide)
+		} else if len(out) == 0 {
 			out = append(out, mediaToolsGuide)
 		}
 	}
@@ -393,8 +413,26 @@ var generateVideoTool = serverTool{
 			return "", errors.New("缺少 prompt")
 		}
 		s := env.s
-		id, e := s.createGeneration(ctx, env.userID, env.orgID, genIn{Kind: mediaKindVideo, Prompt: a.Prompt,
-			Params: genParams{Duration: a.Duration, AspectRatio: a.AspectRatio, Resolution: a.Resolution}, ReferenceFileIDs: refIDsOf(a.ReferenceFileIDs),
+		dur := a.Duration
+		ratio := a.AspectRatio
+		res := a.Resolution
+		if p := env.videoParams; p != nil {
+			if dur == 0 && p.Duration > 0 {
+				dur = p.Duration
+			}
+			if ratio == "" && p.AspectRatio != "" {
+				ratio = p.AspectRatio
+			}
+			if res == "" && p.Resolution != "" {
+				res = p.Resolution
+			}
+		}
+		refs := refIDsOf(a.ReferenceFileIDs)
+		if len(refs) == 0 && len(env.attachImages) > 0 {
+			refs = env.attachImages
+		}
+		id, e := s.createGeneration(ctx, env.userID, env.orgID, genIn{Kind: mediaKindVideo, Model: env.videoModel, Prompt: a.Prompt,
+			Params: genParams{Duration: dur, AspectRatio: ratio, Resolution: res}, ReferenceFileIDs: refs,
 			ChatID: &env.chatID, ProjectID: env.projectID}, true)
 		if e != nil {
 			return "", errors.New(e.message())

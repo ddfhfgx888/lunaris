@@ -373,11 +373,44 @@ func (s *Server) createGeneration(ctx context.Context, uid, orgID string, in gen
 		}
 		return "", gerr(http.StatusInternalServerError, "internal", "服务器错误")
 	}
-	s.launchGeneration(id, held, gate.spaceKey(uid))
+	if s.nodeRole() == "api" {
+		if held {
+			s.conc.release(gate.spaceKey(uid))
+		}
+		s.publishClusterEvent(ctx, clusterEvent{Type: "gen.enqueued", ID: id})
+	} else {
+		_, _ = s.DB.Exec(ctx, `UPDATE generations SET worker_instance=$2, lease_until=now() + make_interval(secs => $3) WHERE id=$1`,
+			id, s.instanceID, int(generationLeaseTTL.Seconds()))
+		s.launchGeneration(id, held, gate.spaceKey(uid))
+	}
 	return id, nil
 }
 
 // ---------- 运行 ----------
+
+func (s *Server) spawnGeneration(id string) { s.launchGeneration(id, false, "") }
+
+// writeGenObject stores a generated image/thumbnail in remote S3/R2/OSS/COS when enabled, or local LUNARIS_MEDIA_DIR otherwise.
+func (s *Server) writeGenObject(ctx context.Context, genID, name, mime string, data []byte) error {
+	if s.storageManager().IsRemote() {
+		return s.storageManager().PutBytes(ctx, genObjectKey(genID, name), data, mime)
+	}
+	return writeGenFile(genID, name, data)
+}
+
+func (s *Server) removeGenObjects(ctx context.Context, genID string) {
+	_ = os.RemoveAll(genDir(genID))
+	if s.storageManager().IsRemote() {
+		if err := s.storageManager().DeletePrefix(ctx, genObjectPrefix(genID)); err != nil {
+			_, _ = s.EnqueueAsyncJob(ctx, AsyncJobInput{
+				Queue:          "maintenance",
+				Kind:           "storage.delete_prefix",
+				Payload:        map[string]string{"prefix": genObjectPrefix(genID)},
+				IdempotencyKey: "del-gen-" + genID,
+			})
+		}
+	}
+}
 
 // launchGeneration 在后台运行任务；held 表示结束后要归还用户的并发名额。已有上游任务 id 的视频会从中断处继续轮询。
 func (s *Server) launchGeneration(id string, held bool, concKey string) {
@@ -574,14 +607,14 @@ func (s *Server) runImage(ctx context.Context, j *genJob, cfg *mediaCfg, routes 
 		w, h := imageSize(o.Data)
 		so := savedOutput{Idx: i, Mime: o.Mime, Size: int64(len(o.Data)), Width: w, Height: h}
 		so.File = outputName(i, o.Mime)
-		if err := writeGenFile(j.ID, so.File, o.Data); err != nil {
-			_ = os.RemoveAll(genDir(j.ID))
+		if err := s.writeGenObject(ctx, j.ID, so.File, o.Mime, o.Data); err != nil {
+			s.removeGenObjects(context.Background(), j.ID)
 			s.failGeneration(j, "保存生成结果失败")
 			return
 		}
 		if t := makeThumb(o.Data); t != nil {
 			so.Thumb = thumbFileName(i)
-			_ = writeGenFile(j.ID, so.Thumb, t)
+			_ = s.writeGenObject(ctx, j.ID, so.Thumb, "image/jpeg", t)
 		}
 		saved = append(saved, so)
 	}
@@ -647,6 +680,7 @@ func (s *Server) runVideo(ctx context.Context, j *genJob, cfg *mediaCfg, routes 
 			return
 		case <-tick.C:
 		}
+		s.renewGenerationLease(j.ID)
 		if time.Now().After(deadline) {
 			s.cancelUpstream(cfg.Adapter, chosen, taskID)
 			s.failGeneration(j, fmt.Sprintf("视频生成超时（超过 %d 分钟）", int(videoMaxWait.Minutes())))
@@ -738,10 +772,26 @@ func (s *Server) saveVideo(ctx context.Context, j *genJob, cfg *mediaCfg, cl *me
 		}
 	}
 	name := outputName(0, mime)
-	if err := os.Rename(tmp, filepath.Join(genDir(j.ID), name)); err != nil {
+	if s.storageManager().IsRemote() {
+		rf, err := os.Open(tmp)
+		if err != nil {
+			_ = os.RemoveAll(genDir(j.ID))
+			s.failGeneration(j, "保存生成结果失败")
+			return
+		}
+		putErr := s.storageManager().Put(ctx, genObjectKey(j.ID, name), rf, n, mime)
+		_ = rf.Close()
 		_ = os.RemoveAll(genDir(j.ID))
-		s.failGeneration(j, "保存生成结果失败")
-		return
+		if putErr != nil {
+			s.failGeneration(j, "上传视频至对象存储失败")
+			return
+		}
+	} else {
+		if err := os.Rename(tmp, filepath.Join(genDir(j.ID), name)); err != nil {
+			_ = os.RemoveAll(genDir(j.ID))
+			s.failGeneration(j, "保存生成结果失败")
+			return
+		}
 	}
 	dur := j.Params.Duration
 	if st.Duration > 0 {
@@ -783,12 +833,12 @@ func (s *Server) finishGeneration(j *genJob, cfg *mediaCfg, outs []savedOutput, 
 	}
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
-		_ = os.RemoveAll(genDir(j.ID))
+		s.removeGenObjects(ctx, j.ID)
 		s.failGeneration(j, "服务器错误")
 		return
 	}
 	defer tx.Rollback(ctx)
-	discard := func() { _ = os.RemoveAll(genDir(j.ID)) }
+	discard := func() { s.removeGenObjects(ctx, j.ID) }
 	// fail 先回滚（归还连接、放开这条任务记录的锁）再标记失败：failGeneration 用的是另一条连接
 	fail := func() {
 		_ = tx.Rollback(ctx)
@@ -1266,20 +1316,21 @@ func (s *Server) removeGeneration(ctx context.Context, id, uid string) bool {
 	if cf, ok := s.genCancels.Load(id); ok {
 		cf.(context.CancelFunc)()
 	}
+	s.publishClusterEvent(ctx, clusterEvent{Type: "gen.cancel", ID: id})
 	if (status == "queued" || status == "running") && task != nil && ch != nil {
 		s.cancelUpstream(adapter, routeCand{ChannelID: *ch, Upstream: upstream}, *task)
 	}
-	_ = os.RemoveAll(genDir(id))
+	s.removeGenObjects(ctx, id)
 	return true
 }
 
 // ---------- 输出文件 ----------
 
-func (s *Server) outputFile(r *http.Request, thumb bool) (path, mime string, ok bool) {
+func (s *Server) outputFileInfo(r *http.Request, thumb bool) (genID, fileName, mime string, ok bool) {
 	id, uid := chi.URLParam(r, "id"), claimsOf(r).UserID
 	idx, err := strconv.Atoi(chi.URLParam(r, "idx"))
 	if err != nil || !uuidRe.MatchString(id) {
-		return "", "", false
+		return "", "", "", false
 	}
 	var name, m string
 	var tn *string
@@ -1287,23 +1338,29 @@ func (s *Server) outputFile(r *http.Request, thumb bool) (path, mime string, ok 
 		`SELECT o.file_name, o.mime, o.thumb_name FROM generation_outputs o JOIN generations g ON g.id=o.generation_id
 		 WHERE g.id=$1 AND o.idx=$2 AND (g.user_id=$3 OR EXISTS (SELECT 1 FROM generation_shares sh WHERE sh.generation_id=g.id AND sh.shared_with=$3))`,
 		id, idx, uid).Scan(&name, &m, &tn) != nil {
-		return "", "", false
+		return "", "", "", false
 	}
 	if thumb {
 		if tn == nil || *tn == "" {
-			return "", "", false
+			return "", "", "", false
 		}
-		return filepath.Join(genDir(id), *tn), "image/jpeg", true
+		return id, *tn, "image/jpeg", true
 	}
-	return filepath.Join(genDir(id), name), m, true
+	return id, name, m, true
 }
 
 func (s *Server) serveOutputKind(w http.ResponseWriter, r *http.Request, thumb bool) {
-	path, mime, ok := s.outputFile(r, thumb)
+	genID, fileName, mime, ok := s.outputFileInfo(r, thumb)
 	if !ok {
 		writeErr(w, http.StatusNotFound, "generation.not_found", "文件不存在")
 		return
 	}
+	if s.storageManager().IsRemote() {
+		if s.serveStoredObject(w, r, genObjectKey(genID, fileName), mime, "inline", "private, max-age=3600") {
+			return
+		}
+	}
+	path := filepath.Join(genDir(genID), fileName)
 	f, err := os.Open(path)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "generation.not_found", "文件不存在")
@@ -1326,31 +1383,57 @@ func (s *Server) serveOutputThumb(w http.ResponseWriter, r *http.Request) {
 
 // outputToFile：把某个输出复制成用户自己的文件（方便当参考图）。
 func (s *Server) outputToFile(w http.ResponseWriter, r *http.Request) {
-	path, mime, ok := s.outputFile(r, false)
+	genID, fileName, mime, ok := s.outputFileInfo(r, false)
 	if !ok {
 		writeErr(w, http.StatusNotFound, "generation.not_found", "文件不存在")
 		return
 	}
 	c := claimsOf(r)
-	st, err := os.Stat(path)
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "generation.not_found", "文件不存在")
-		return
+	var data []byte
+	var size int64
+	if s.storageManager().IsRemote() {
+		if meta, err := s.storageManager().Head(r.Context(), genObjectKey(genID, fileName)); err == nil {
+			size = meta.Size
+			if size > maxFileSize {
+				writeErr(w, http.StatusRequestEntityTooLarge, "file.too_large", "文件超过 20MB，无法复制成文件")
+				return
+			}
+			if rc, _, err := s.storageManager().Get(r.Context(), genObjectKey(genID, fileName)); err == nil {
+				data, err = io.ReadAll(io.LimitReader(rc, maxFileSize+1))
+				_ = rc.Close()
+				if err != nil {
+					data = nil
+				}
+			}
+		}
 	}
-	if st.Size() > maxFileSize {
+	if data == nil {
+		path := filepath.Join(genDir(genID), fileName)
+		st, err := os.Stat(path)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, "generation.not_found", "文件不存在")
+			return
+		}
+		size = st.Size()
+		if size > maxFileSize {
+			writeErr(w, http.StatusRequestEntityTooLarge, "file.too_large", "文件超过 20MB，无法复制成文件")
+			return
+		}
+		data, err = os.ReadFile(path)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, "generation.not_found", "文件不存在")
+			return
+		}
+	}
+	if int64(len(data)) > maxFileSize {
 		writeErr(w, http.StatusRequestEntityTooLarge, "file.too_large", "文件超过 20MB，无法复制成文件")
 		return
 	}
 	if g := s.planGate(r.Context(), c.UserID, c.OrgID); g.planRow != nil {
-		if m := g.Limits.MaxStorageMB; m > 0 && s.storageBytes(r.Context(), c.UserID, c.OrgID)+st.Size() > int64(m)<<20 {
+		if m := g.Limits.MaxStorageMB; m > 0 && s.storageBytes(r.Context(), c.UserID, c.OrgID)+int64(len(data)) > int64(m)<<20 {
 			writeLimitReached(w, "maxStorageMB", m)
 			return
 		}
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "generation.not_found", "文件不存在")
-		return
 	}
 	gid, idx := chi.URLParam(r, "id"), chi.URLParam(r, "idx")
 	name := "generation-" + gid[:8] + "-" + idx + extForMime(mime)

@@ -16,6 +16,8 @@ import { InvitesAdmin } from './AdminInvites';
 import { PaymentsAdmin } from './AdminPayments';
 import { MediaAdmin } from './AdminMedia';
 import { GenerationsAdmin } from './AdminGenerations';
+import { AdminStorage } from './AdminStorage';
+import { AdminCluster } from './AdminCluster';
 import { Models } from './AdminModels';
 import { RoutingAdmin } from './AdminRouting';
 import { PlansAdmin } from './AdminPlans';
@@ -84,6 +86,8 @@ const NAV_GROUPS: readonly ConsoleNavGroup[] = [
     { id: 'settings', label: tr('设置'), description: tr('注册登录、邮件、安全策略与计费口径。'), keywords: tr('邮件 验证码 登录 权限 风控 钉钉 SMTP OAuth Google GitHub 微信 QQ') },
     { id:'operator', label:tr('次属运营'),description:tr('独立 AI 的运营权限、预算与执行记录。'),keywords:'AI operator' },
     { id: 'brand',  label: tr('品牌'), description: tr('名称、图标、配色与版权信息。'), keywords: 'logo theme' },
+    { id: 'storage', label: tr('对象存储'), description: tr('配置本地磁盘、Amazon S3、Cloudflare R2、阿里云 OSS、腾讯云 COS 或 MinIO。'), keywords: 's3 r2 cloudflare oss cos minio b2 storage bucket cdn' },
+    { id: 'cluster', label: tr('集群与队列'), description: tr('多集群节点拓扑、负载均衡健康状态与分布式异步任务队列。'), keywords: 'cluster worker queue async loadbalance ha' },
     { id: 'releases', label: tr('客户端版本'), description: tr('桌面与手机客户端的更新发布。'), keywords: 'android windows release' },
     { id: 'status', label: tr('运行状态'), description: tr('服务、数据库、节点与备份是否正常。'), keywords: 'health backup' },
     { id: 'audit', label: tr('审计日志'), description: tr('谁在什么时候改了什么。'), keywords: 'log history' },
@@ -192,7 +196,7 @@ export function Admin({ onBack, onAddChannel, brandName, onBrandUpdated, initial
     models: () => <Models onAddChannel={onAddChannel} />, routing: () => <RoutingAdmin />, adjustments: () => <AdjustmentsAdmin />, generations: () => <GenerationsAdmin />,
     revenue: () => <RevenueAdmin />, profitability: () => <AdminProfitability onGotoPlans={() => goto('plans')} />, usage: () => <UsageStatsAdmin />, billing: () => <BillingAdmin />,
     search: () => <SearchProviders />, media: () => <MediaAdmin />, sandbox: () => <SandboxAdmin />, skills: () => <PlatformSkills />, plugins: () => <PluginsAdmin />,
-    brand: () => <AdminBrand onBrandUpdated={onBrandUpdated} />, settings: () => <SettingsAdmin />, releases: () => <ReleasesAdmin />, status: () => <SystemAdmin />, audit: () => <AuditAdmin />,
+    brand: () => <AdminBrand onBrandUpdated={onBrandUpdated} />, storage: () => <AdminStorage />, cluster: () => <AdminCluster />, settings: () => <SettingsAdmin />, releases: () => <ReleasesAdmin />, status: () => <SystemAdmin />, audit: () => <AuditAdmin />,
   };
 
   return (

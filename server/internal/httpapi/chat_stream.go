@@ -31,6 +31,8 @@ type sendReq struct {
 	Research    bool       `json:"research"`    // 研究模式：多轮搜索与抓取，输出带引用的报告
 	ImageModel  string     `json:"imageModel"`  // 用户在生图选项里明确选的生图模型（可选）；缺省用默认 image 模型
 	ImageParams *genParams `json:"imageParams"` // 用户在折叠参数面板里手动指定的生图偏好（可选）；缺省完全由对话模型传导
+	VideoModel  string     `json:"videoModel"`  // 用户在生视频选项里明确选的视频模型（可选）；缺省用默认 video 模型
+	VideoParams *genParams `json:"videoParams"` // 用户在折叠参数面板里手动指定的视频偏好（时长/分辨率/比例）
 	Search      string     `json:"search"`      // 联网搜索：auto | on | off；缺省时 tools 含 web_search 等同 on，否则用偏好 searchMode
 	// 采样参数（可选）：超出模型允许范围时夹到范围内，不报错
 	Temperature *float64 `json:"temperature"`

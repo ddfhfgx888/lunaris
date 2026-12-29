@@ -27,6 +27,8 @@ type toolEnv struct {
 	projectID   *string
 	imageModel  string     // 生图工具使用的模型（请求里的 imageModel；空表示按默认 image 模型）
 	imageParams *genParams // 用户手动指定的生图偏好参数（可选；对话模型未覆盖时作为默认传导）
+	videoModel  string     // 生视频工具使用的模型（请求里的 videoModel；空表示按默认 video 模型）
+	videoParams *genParams // 用户手动指定的视频偏好参数（时长/分辨率/比例）
 	// attachImages：本轮用户消息（重新生成时是被回复的那条）附带的图片文件 id；generate_image 默认把它们作为参考图
 	attachImages []string
 	citations    []citation

@@ -2,7 +2,7 @@ import { tr } from '../i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { supportBottom } from '../lib/supportBottom';
 import { AnimatePresence, motion } from 'motion/react';
-import { AudioLines, ArrowUp, Check, ChevronDown, FileText, Globe, Image as ImageIcon, Loader2, Lock, Maximize2, Mic, Minimize2, Paperclip, Plug, Plus, Route, Square, Telescope, Terminal, X } from 'lucide-react';
+import { AudioLines, ArrowUp, Check, ChevronDown, FileText, Globe, Image as ImageIcon, Loader2, Lock, Maximize2, Mic, Minimize2, Paperclip, Plug, Plus, Route, Square, Telescope, Terminal, Video, X } from 'lucide-react';
 import { ApiError, apiUpload, prefs } from '../lib/api';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { TIER_NAME, usePlan, type SearchMode } from '../lib/plan';
@@ -92,6 +92,7 @@ export type ComposerProps = {
   /** “+”菜单里的技能、设计系统、设备、记忆等 */
   plus: PlusData;
   imageGen?: ImageGenMode;
+  videoGen?: { active: boolean; onOpen: () => void; onClose: () => void; optionsTrigger: React.ReactNode };
   /** Code 模式：添加代码（压缩包 / Git）与权限；chip 显示在输入框上方 */
   code?: Omit<CodePlus, 'onPickArchive'> & { chip: React.ReactNode; onArchive: (f: File) => void };
 };
@@ -161,6 +162,7 @@ export function Composer(p: ComposerProps) {
   const [dragging, setDragging] = useState(false);
   const depth = useRef(0);
   const img = p.imageGen?.active ? p.imageGen : null;
+  const vid = p.videoGen?.active ? p.videoGen : null;
   const onAttach = useRef(p.onAttach);
   const code = p.code;
   // 输入框高度：自动增高到视口 40% 后内部滚动；手动“放大编辑”占视口约 60%；发送后恢复
@@ -442,6 +444,7 @@ export function Composer(p: ComposerProps) {
           researchEnabled={p.researchEnabled} research={p.research} onResearch={p.onResearch}
           sandboxEnabled={p.sandboxEnabled} sandbox={p.sandbox} onSandbox={p.onSandbox}
           imageGen={p.imageGen ? { active: !!img, onOpen: p.imageGen.onOpen } : undefined}
+          videoGen={p.videoGen ? { active: !!vid, onOpen: p.videoGen.onOpen } : undefined}
           code={code ? { ...code, onPickArchive: () => archRef.current?.click() } : undefined} />
 
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -449,6 +452,8 @@ export function Composer(p: ComposerProps) {
             {p.searchEnabled && p.searchMode !== 'auto' && chip('search', <Globe size={13} />, p.searchMode === 'on' ? tr('搜索') : tr('不联网'), () => p.onSearchMode('auto'))}
             {img && chip('imagegen', <ImageIcon size={13} />, tr('生图'), img.onClose)}
             {img && <motion.span key="img-opts" layout={!reduced} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14, ease: EASE_OUT }}>{img.optionsTrigger}</motion.span>}
+            {vid && chip('videogen', <Video size={13} />, tr('生视频'), vid.onClose)}
+            {vid && <motion.span key="vid-opts" layout={!reduced} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.14, ease: EASE_OUT }}>{vid.optionsTrigger}</motion.span>}
             {p.research && p.researchEnabled && chip('research', <Telescope size={13} />, tr('研究'), () => p.onResearch(false))}
             {p.sandbox && p.sandboxEnabled && chip('sandbox', <Terminal size={13} />, tr('沙箱'), () => p.onSandbox(false))}
             {activeMcp.map(c => chip(c.id, <Plug size={13} />, c.name, () => p.onMcp(p.mcpIds.filter(x => x !== c.id))))}

@@ -19,6 +19,9 @@ const (
 	adapterGeminiNative  = "gemini_native"
 	adapterArkTasks      = "ark_tasks"
 	adapterOpenAIVideos  = "openai_videos"
+	adapterGeminiVeo     = "gemini_veo"
+	adapterKlingVideos   = "kling_videos"
+	adapterRunwayVideos  = "runway_videos"
 	mediaKindImage       = "image"
 	mediaKindVideo       = "video"
 	maxGenerationPrompt  = 4000
@@ -29,7 +32,7 @@ const (
 
 var (
 	imageAdapters = []string{adapterOpenAIImages, adapterChatModal, adapterGeminiNative}
-	videoAdapters = []string{adapterArkTasks, adapterOpenAIVideos}
+	videoAdapters = []string{adapterArkTasks, adapterOpenAIVideos, adapterGeminiVeo, adapterKlingVideos, adapterRunwayVideos}
 
 	sizeRe       = regexp.MustCompile(`^(auto|\d{2,5}x\d{2,5})$`)
 	ratioRe      = regexp.MustCompile(`^\d{1,2}:\d{1,2}$`)
@@ -68,7 +71,7 @@ func (c *mediaCfg) extraString(key string) string {
 // validate 校验并规范化：去重、补默认值、nil 切片换成空切片。
 func (c *mediaCfg) validate() error {
 	if !slices.Contains(imageAdapters, c.Adapter) && !slices.Contains(videoAdapters, c.Adapter) {
-		return errors.New("media.adapter 只能是 openai_images、chat_modalities、gemini_native、ark_tasks 或 openai_videos")
+		return errors.New("media.adapter 只能是 openai_images、chat_modalities、gemini_native、ark_tasks、openai_videos、gemini_veo、kling_videos 或 runway_videos")
 	}
 	uniq := func(in []string, name string, re *regexp.Regexp, max int) ([]string, error) {
 		out := []string{}

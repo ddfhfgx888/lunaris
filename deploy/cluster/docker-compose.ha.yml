@@ -1,0 +1,113 @@
+# Lunaris 多集群高可用 + 负载均衡 + 独立异步 Worker + S3/R2 对象存储 生产编排模板
+# 启动方式：
+#   cp .env.cluster.example .env.cluster
+#   docker compose -f deploy/cluster/docker-compose.ha.yml --env-file .env.cluster up -d --scale api=3 --scale worker=2
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lunaris
+      POSTGRES_USER: lunaris
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lunaris -d lunaris"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 无状态 API 节点（可通过 --scale api=N 水平扩展，通过 /api/v1/readyz 支持零中断优雅摘流）
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      LUNARIS_ADDR: 0.0.0.0:8080
+      LUNARIS_DATABASE_URL: postgres://lunaris:${POSTGRES_PASSWORD}@postgres:5432/lunaris?sslmode=disable
+      LUNARIS_JWT_SECRET: ${LUNARIS_JWT_SECRET:?set LUNARIS_JWT_SECRET}
+      LUNARIS_SECRET_KEY: ${LUNARIS_SECRET_KEY:?set LUNARIS_SECRET_KEY}
+      LUNARIS_NODE_ROLE: api
+      LUNARIS_CLUSTER_NAME: ${LUNARIS_CLUSTER_NAME:-prod-cluster-1}
+      LUNARIS_REGION: ${LUNARIS_REGION:-us-west}
+      LUNARIS_DRAIN_DELAY: ${LUNARIS_DRAIN_DELAY:-5s}
+      LUNARIS_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      # 对象存储（支持 aws_s3 / cloudflare_r2 / aliyun_oss / tencent_cos / minio / b2 / s3_custom）
+      LUNARIS_STORAGE_PROVIDER: ${LUNARIS_STORAGE_PROVIDER:-cloudflare_r2}
+      LUNARIS_STORAGE_BUCKET: ${LUNARIS_STORAGE_BUCKET:-lunaris-media}
+      LUNARIS_STORAGE_REGION: ${LUNARIS_STORAGE_REGION:-auto}
+      LUNARIS_STORAGE_ACCOUNT_ID: ${LUNARIS_STORAGE_ACCOUNT_ID:-}
+      LUNARIS_STORAGE_ENDPOINT: ${LUNARIS_STORAGE_ENDPOINT:-}
+      LUNARIS_STORAGE_ACCESS_KEY: ${LUNARIS_STORAGE_ACCESS_KEY:-}
+      LUNARIS_STORAGE_SECRET_KEY: ${LUNARIS_STORAGE_SECRET_KEY:-}
+      LUNARIS_STORAGE_PREFIX: ${LUNARIS_STORAGE_PREFIX:-prod}
+      LUNARIS_STORAGE_PUBLIC_URL: ${LUNARIS_STORAGE_PUBLIC_URL:-}
+      LUNARIS_STORAGE_FORCE_PATH_STYLE: ${LUNARIS_STORAGE_FORCE_PATH_STYLE:-true}
+      LUNARIS_STORAGE_PRESIGN_REDIRECT: ${LUNARIS_STORAGE_PRESIGN_REDIRECT:-true}
+      LUNARIS_STORAGE_LOCAL_FALLBACK: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/readyz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    stop_grace_period: 30s
+
+  # 独立异步 Worker 节点（专注消费 async_jobs、图片/视频生成轮询与集群 Leader 维护，支持 --scale worker=N）
+  worker:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    command: ["/usr/local/bin/lunaris-worker"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      LUNARIS_DATABASE_URL: postgres://lunaris:${POSTGRES_PASSWORD}@postgres:5432/lunaris?sslmode=disable
+      LUNARIS_JWT_SECRET: ${LUNARIS_JWT_SECRET:?set LUNARIS_JWT_SECRET}
+      LUNARIS_SECRET_KEY: ${LUNARIS_SECRET_KEY:?set LUNARIS_SECRET_KEY}
+      LUNARIS_NODE_ROLE: worker
+      LUNARIS_CLUSTER_NAME: ${LUNARIS_CLUSTER_NAME:-prod-cluster-1}
+      LUNARIS_REGION: ${LUNARIS_REGION:-us-west}
+      LUNARIS_WORKER_CONCURRENCY: ${LUNARIS_WORKER_CONCURRENCY:-12}
+      LUNARIS_WORKER_QUEUES: ${LUNARIS_WORKER_QUEUES:-default,media,webhook,maintenance,email}
+      LUNARIS_WORKER_HEALTH_ADDR: 0.0.0.0:8081
+      LUNARIS_STORAGE_PROVIDER: ${LUNARIS_STORAGE_PROVIDER:-cloudflare_r2}
+      LUNARIS_STORAGE_BUCKET: ${LUNARIS_STORAGE_BUCKET:-lunaris-media}
+      LUNARIS_STORAGE_REGION: ${LUNARIS_STORAGE_REGION:-auto}
+      LUNARIS_STORAGE_ACCOUNT_ID: ${LUNARIS_STORAGE_ACCOUNT_ID:-}
+      LUNARIS_STORAGE_ENDPOINT: ${LUNARIS_STORAGE_ENDPOINT:-}
+      LUNARIS_STORAGE_ACCESS_KEY: ${LUNARIS_STORAGE_ACCESS_KEY:-}
+      LUNARIS_STORAGE_SECRET_KEY: ${LUNARIS_STORAGE_SECRET_KEY:-}
+      LUNARIS_STORAGE_PREFIX: ${LUNARIS_STORAGE_PREFIX:-prod}
+      LUNARIS_STORAGE_PUBLIC_URL: ${LUNARIS_STORAGE_PUBLIC_URL:-}
+      LUNARIS_STORAGE_FORCE_PATH_STYLE: ${LUNARIS_STORAGE_FORCE_PATH_STYLE:-true}
+      LUNARIS_STORAGE_LOCAL_FALLBACK: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    stop_grace_period: 60s
+
+  # Nginx 七层负载均衡器（least_conn + SSE 零缓冲 + WebSocket 升级 + 自动故障剔除）
+  lb:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx-lb.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  pgdata:

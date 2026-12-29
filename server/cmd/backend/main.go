@@ -47,6 +47,7 @@ func main() {
 	}
 
 	var handler atomic.Pointer[http.Handler]
+	var activeSrv atomic.Pointer[httpapi.Server]
 	set := func(h http.Handler, site bool) {
 		h = setup.Web(cfg.WebDir, h, site)
 		handler.Store(&h)
@@ -56,6 +57,9 @@ func main() {
 	start := func(c config.Config, persist func() error) error {
 		gateway.AllowPrivateNet(c.AllowPrivateNet)
 		deps := httpapi.Deps{Version: c.Version, AllowPrivateNet: c.AllowPrivateNet, TrustedProxies: trusted, SourceURL: c.SourceURL,
+			NodeRole:             os.Getenv("LUNARIS_NODE_ROLE"),
+			ClusterName:          os.Getenv("LUNARIS_CLUSTER_NAME"),
+			NodeRegion:           os.Getenv("LUNARIS_REGION"),
 			TitleFollowChatModel: os.Getenv("LUNARIS_AUTO_TITLE") != "off",
 			RequireSetup:         os.Getenv("LUNARIS_SETUP") != "off", SetupToken: token}
 		pool, err := db.Open(ctx, c.DatabaseURL)
@@ -88,7 +92,8 @@ func main() {
 				return err
 			}
 		}
-		h, background := httpapi.NewRouterWithBackground(deps)
+		srvObj, h, background := httpapi.NewServerWithBackground(deps)
+		activeSrv.Store(srvObj)
 		go background(ctx)
 		set(httpapi.WithSite(deps, c.WebDir, h), true)
 		if deps.RequireSetup && users == 0 {
@@ -149,7 +154,15 @@ func main() {
 		}
 	}()
 	<-ctx.Done()
-	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	// 集群摘流：先让 /readyz 返回 503，待负载均衡器摘除本节点后再优雅停机
+	if s := activeSrv.Load(); s != nil {
+		s.BeginDrain()
+	}
+	if d, err := time.ParseDuration(os.Getenv("LUNARIS_DRAIN_DELAY")); err == nil && d > 0 {
+		log.Info("优雅摘流等待负载均衡器切换", "delay", d.String())
+		time.Sleep(d)
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
 }
