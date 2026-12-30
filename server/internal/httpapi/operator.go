@@ -1,20 +1,15 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"math"
-	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
 	"time"
-
-	"github.com/lunaris-ai/lunaris/server/internal/gateway"
 )
 
 const operatorKey = "operator.v1"
@@ -37,7 +32,8 @@ func (p operatorPolicy) valid() bool {
 	}
 	for k := range p.Grants {
 		switch k {
-		case "library", "approve", "restrict", "credits", "reset", "plan", "price", "sale":
+		case "library", "approve", "restrict", "credits", "reset", "plan", "price", "sale",
+			"discover", "research", "scope", "picker", "health":
 		default:
 			return false
 		}
@@ -46,24 +42,31 @@ func (p operatorPolicy) valid() bool {
 }
 
 type opChoice struct {
-	Kind      string  `json:"kind"`
-	Target    string  `json:"target"`
-	Before    float64 `json:"before,omitempty"`
-	After     float64 `json:"after,omitempty"`
-	Output    float64 `json:"output,omitempty"`
-	NewOutput float64 `json:"newOutput,omitempty"`
-	Verified  bool    `json:"verified,omitempty"`
-	Flags     int     `json:"flags,omitempty"`
-	Uses      int     `json:"uses,omitempty"`
-	Label     string  `json:"label,omitempty"`
+	Kind      string         `json:"kind"`
+	Target    string         `json:"target"`
+	Before    float64        `json:"before,omitempty"`
+	After     float64        `json:"after,omitempty"`
+	Output    float64        `json:"output,omitempty"`
+	NewOutput float64        `json:"newOutput,omitempty"`
+	Verified  bool           `json:"verified,omitempty"`
+	Flags     int            `json:"flags,omitempty"`
+	Uses      int            `json:"uses,omitempty"`
+	Label     string         `json:"label,omitempty"`
+	Meta      map[string]any `json:"meta,omitempty"`
 }
 type opReport struct {
-	Library    int        `json:"library,omitempty"`
-	Prices     int        `json:"prices,omitempty"`
-	Sources    []string   `json:"sources,omitempty"`
-	Problems   []string   `json:"problems,omitempty"`
-	Choices    []opChoice `json:"choices,omitempty"`
-	Candidates int        `json:"candidates"`
+	Library     int            `json:"library,omitempty"`
+	Prices      int            `json:"prices,omitempty"`
+	Discovered  int            `json:"discovered,omitempty"`
+	RoutesAdded int            `json:"routesAdded,omitempty"`
+	Researched  int            `json:"researched,omitempty"`
+	Sources     []string       `json:"sources,omitempty"`
+	Problems    []string       `json:"problems,omitempty"`
+	Choices     []opChoice     `json:"choices,omitempty"`
+	Channels    []opChanHealth `json:"channels,omitempty"`
+	Intel       []opIntelItem  `json:"intel,omitempty"`
+	PickerAfter []string       `json:"pickerAfter,omitempty"`
+	Candidates  int            `json:"candidates"`
 }
 
 func operatorReady() bool {
@@ -169,7 +172,7 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 	if err != nil || tx.Commit(ctx) != nil {
 		return 0
 	}
-	ctx, cancel := context.WithTimeout(ctx, 150*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()
 	var out opReport
 	defer func() {
@@ -203,7 +206,30 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 			out.Prices = len(table.Prices)
 		}
 	}
-	if len(p.Grants) == 1 && p.Grants["library"] {
+	var scan *opScanState
+	if p.Grants["discover"] || p.Grants["health"] || p.Grants["research"] || p.Grants["scope"] || p.Grants["picker"] {
+		scan = s.scanActiveChannels(ctx, p.Grants["discover"] || p.Grants["health"])
+		if p.Grants["health"] || p.Grants["discover"] {
+			out.Channels = scan.Channels
+		}
+	}
+	// 若授权了联网情报调研且尚有搜索预算，补充一条最新行业模型发布与官方定价情报
+	if p.Grants["research"] && operatorReady() && scan != nil && scan.SearchBudget > 0 {
+		if intel, src := s.researchMarketIntel(ctx, p.Brief); len(intel) > 0 {
+			out.Intel = intel
+			if src != "" && scan.LLMSource == "" {
+				scan.LLMSource = src
+			}
+		}
+	}
+	onlyPassive := true
+	for k, on := range p.Grants {
+		if on && k != "library" && k != "health" {
+			onlyPassive = false
+			break
+		}
+	}
+	if onlyPassive {
 		return id
 	}
 	if !operatorReady() {
@@ -216,14 +242,23 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 		out.Problems = append(out.Problems, "data")
 		return id
 	}
+	if autoChoices, aerr := s.buildAutonomyChoices(ctx, p, table, bill, scan); aerr == nil && len(autoChoices) > 0 {
+		choices = append(choices, autoChoices...)
+	}
+	if scan != nil && scan.Researched > 0 {
+		out.Researched = scan.Researched
+	}
 	out.Candidates = len(choices)
 	if len(choices) == 0 {
 		return id
 	}
-	picks, err := s.operatorDecide(ctx, p, choices)
+	picks, llmSrc, err := s.operatorDecide(ctx, p, choices)
 	if err != nil {
 		out.Problems = append(out.Problems, "ai")
 		return id
+	}
+	if llmSrc != "" && strings.HasPrefix(llmSrc, "fallback:") {
+		out.Sources = append(out.Sources, llmSrc)
 	}
 	seen := map[string]bool{}
 	for _, i := range picks {
@@ -239,12 +274,32 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 			out.Problems = append(out.Problems, "skipped")
 			continue
 		}
+		switch c.Kind {
+		case "discover":
+			out.Discovered++
+		case "route_add":
+			out.RoutesAdded++
+		case "picker":
+			out.PickerAfter = metaStrings(c.Meta, "after")
+		}
 		out.Choices = append(out.Choices, c)
 	}
 	return id
 }
 
-const operatorSystemPrompt = `You operate a subscription platform. Return only JSON {"select":[0,2]} with zero-based Index values, at most policy.limit, one per Entity. Abstain if uncertain. approve=pending signup, restrict=temporary chat/payment block for repeat risk flags in 24h, credits/reset=welcome cards for verified new users, uses=24h requests, price=model rates per million, plan=personal SKU price in cents, sale=limited discount. Follow the administrator brief. No flags or uses means zero. Missing verified means false.`
+const operatorSystemPrompt = `You operate an AI subscription platform. Return only JSON {"select":[0,2]} with zero-based Index values, at most policy.limit, one per Entity. Abstain if uncertain.
+Action kinds:
+- approve: pending signup
+- restrict: temporary chat/payment block for repeat risk flags in 24h
+- credits/reset: welcome cards for verified new users (uses=24h requests)
+- price: existing model rates per million; init_price: set initial non-zero rate for unpriced model
+- plan: personal SKU price in cents; sale: limited discount
+- discover: onboard newly found upstream channel model with researched specs/pricing/routes
+- route_add: attach failover route on an active channel for an existing model
+- tier: align model min_tier (free/plus/pro/max) to cost & positioning
+- retire/revive: disable dead model with no active routes or revive recovered model
+- picker: update curated model selector pinned list; default_fix: repair broken default model slot
+Follow the administrator brief. No flags or uses means zero. Missing verified means false.`
 
 // extractOperatorJSON 兼容模型用 ```json ... ``` 代码块包裹 JSON 的情况，提取最外层 JSON 对象。
 func extractOperatorJSON(raw string) []byte {
@@ -264,8 +319,16 @@ func extractOperatorJSON(raw string) []byte {
 	return []byte(s)
 }
 
-// Only indexes cross the trust boundary. No account IDs, email, messages, or SQL reach the model.
-func (s *Server) operatorDecide(ctx context.Context, p operatorPolicy, choices []opChoice) ([]int, error) {
+func isCatalogChoiceKind(kind string) bool {
+	switch kind {
+	case "discover", "route_add", "init_price", "tier", "retire", "revive", "picker", "default_fix":
+		return true
+	}
+	return false
+}
+
+// Only indexes (and non-PII catalog metadata) cross the trust boundary. No account IDs, email, messages, or SQL reach the model.
+func (s *Server) operatorDecide(ctx context.Context, p operatorPolicy, choices []opChoice) ([]int, string, error) {
 	data := append([]opChoice(nil), choices...)
 	ids := map[string]int{}
 	for i, c := range data {
@@ -273,7 +336,10 @@ func (s *Server) operatorDecide(ctx context.Context, p operatorPolicy, choices [
 			ids[c.Target] = len(ids) + 1
 		}
 		data[i].Target = ""
-		data[i].Label = ""
+		if !isCatalogChoiceKind(c.Kind) {
+			data[i].Label = ""
+			data[i].Meta = nil
+		}
 	}
 	type input struct {
 		Index, Entity int
@@ -284,97 +350,15 @@ func (s *Server) operatorDecide(ctx context.Context, p operatorPolicy, choices [
 		options[i] = input{i, ids[choices[i].Target], c}
 	}
 	payload, _ := json.Marshal(map[string]any{"policy": p, "options": options})
-	rawURL := strings.TrimSpace(os.Getenv("LUNARIS_OPS_AI_URL"))
-	model := strings.TrimSpace(os.Getenv("LUNARIS_OPS_AI_MODEL"))
-
-	var content string
-	if strings.HasPrefix(rawURL, "internal://") {
-		cands, err := s.routeCandsFor(ctx, model, "", "")
-		if err != nil || len(cands) == 0 {
-			return nil, errors.New("no operator model route")
-		}
-		cands = orderRoutes(cands, routeBreaker, rand.Float64)
-		// 对临时 429 限流做一次短退避重试，提升 Vertex AI 等上游稳定性
-		var lastErr error
-		for attempt := 0; attempt < 2; attempt++ {
-			if attempt > 0 {
-				select {
-				case <-time.After(3 * time.Second):
-				case <-ctx.Done():
-					return nil, ctx.Err()
-				}
-			}
-			callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-			outCh := make(chan gateway.Event, 32)
-			var buf strings.Builder
-			var streamErr error
-			go s.streamRouted(callCtx, cands, func(c routeCand, apiKey string) gateway.Request {
-				return gateway.Request{
-					BaseURL:   c.BaseURL,
-					APIKey:    apiKey,
-					Model:     c.Upstream,
-					MaxTokens: 1024,
-					Messages: []gateway.Message{
-						{Role: "system", Content: operatorSystemPrompt},
-						{Role: "user", Content: string(payload)},
-					},
-				}
-			}, outCh)
-			for ev := range outCh {
-				if ev.Text != "" {
-					buf.WriteString(ev.Text)
-				}
-				if ev.Err != nil {
-					streamErr = ev.Err
-				}
-			}
-			cancel()
-			if streamErr == nil && strings.TrimSpace(buf.String()) != "" {
-				content = buf.String()
-				lastErr = nil
-				break
-			}
-			lastErr = streamErr
-			if !gateway.IsRetryable(streamErr) {
-				break
-			}
-		}
-		if lastErr != nil || strings.TrimSpace(content) == "" {
-			return nil, errors.New("operator model failed")
-		}
-	} else {
-		body, _ := json.Marshal(map[string]any{"model": model, "messages": []map[string]string{
-			{"role": "system", "content": operatorSystemPrompt},
-			{"role": "user", "content": string(payload)}}})
-		callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-		defer cancel()
-		req, err := http.NewRequestWithContext(callCtx, "POST", rawURL, bytes.NewReader(body))
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		if key := os.Getenv("LUNARIS_OPS_AI_KEY"); key != "" {
-			req.Header.Set("Authorization", "Bearer "+key)
-		}
-		cl := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-		resp, err := cl.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		defer resp.Body.Close()
-		var answer struct {
-			Choices []struct{ Message struct{ Content string } }
-		}
-		if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer) != nil || len(answer.Choices) == 0 {
-			return nil, errors.New("invalid decision")
-		}
-		content = answer.Choices[0].Message.Content
+	content, llmSrc, err := s.operatorCallLLM(ctx, operatorSystemPrompt, string(payload), 1024)
+	if err != nil {
+		return nil, llmSrc, err
 	}
 	var selection struct{ Select []int }
 	if json.Unmarshal(extractOperatorJSON(content), &selection) != nil || selection.Select == nil {
-		return nil, errors.New("invalid decision")
+		return nil, llmSrc, errors.New("invalid decision")
 	}
-	return selection.Select, nil
+	return selection.Select, llmSrc, nil
 }
 
 func (s *Server) operatorChoices(ctx context.Context, p operatorPolicy, t *priceTable, b billingCfg) ([]opChoice, error) {
@@ -491,8 +475,21 @@ func (s *Server) operatorChoices(ctx context.Context, p operatorPolicy, t *price
 	return all, nil
 }
 
+func operatorGrantForKind(kind string) string {
+	switch kind {
+	case "discover", "route_add":
+		return "discover"
+	case "init_price", "tier", "retire", "revive":
+		return "scope"
+	case "picker", "default_fix":
+		return "picker"
+	default:
+		return kind
+	}
+}
+
 func (s *Server) applyOperator(ctx context.Context, id int64, p operatorPolicy, c opChoice, b billingCfg) bool {
-	if !p.Enabled || !p.Grants[c.Kind] || !p.valid() {
+	if !p.Enabled || !p.Grants[operatorGrantForKind(c.Kind)] || !p.valid() {
 		return false
 	}
 	tx, err := s.DB.Begin(ctx)
@@ -549,6 +546,10 @@ func (s *Server) applyOperator(ctx context.Context, id int64, p operatorPolicy, 
 		}
 	case "price":
 		if !one(`UPDATE models SET price_input_per_m=$2,price_output_per_m=$3 WHERE id=$1 AND price_input_per_m=$4 AND price_output_per_m=$5 AND price_per_call=0 AND slug=$6`, c.Target, c.After, c.NewOutput, c.Before, c.Output, c.Label) {
+			return false
+		}
+	case "discover", "route_add", "init_price", "tier", "retire", "revive", "picker", "default_fix":
+		if !s.applyAutonomyChoice(ctx, tx, c, b) {
 			return false
 		}
 	default:
