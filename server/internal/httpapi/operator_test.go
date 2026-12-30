@@ -29,7 +29,7 @@ func TestOperatorDaily(t *testing.T) {
 	t.Setenv("LUNARIS_OPS_AI_URL", mock.URL)
 	t.Setenv("LUNARIS_OPS_AI_KEY", "test")
 	t.Setenv("LUNARIS_OPS_AI_MODEL", "fixture")
-	p := operatorPolicy{true, map[string]bool{"credits": true}, "welcome", 5, 2, 20, 12, 5, 10}
+	p := operatorPolicy{Enabled: true, Mode: "auto", Grants: map[string]bool{"credits": true}, Brief: "welcome", Limit: 5, Gift: 2, Discount: 20, Hours: 12, Markup: 5, Change: 10}
 	path := api5 + "/platform/operator"
 	if code, _ := e.call("PUT", path, user, p); code == 200 {
 		t.Fatal("unauthorized")
@@ -82,7 +82,7 @@ func TestOperatorSale(t *testing.T) {
 	e.plan(t, map[string]any{"name": "Plus", "tier": 1, "slug": "pay-plus", "limit5hAmount": 5})
 	user, _ := e.user(t, "buyer@x.com")
 	item := e.item(t, map[string]any{"kind": "plan_subscription", "name": "Plus", "planId": "pay-plus", "planDays": 30, "price": "20"})
-	p := operatorPolicy{true, map[string]bool{"sale": true, "plan": true}, "", 5, 2, 20, 12, 5, 10}
+	p := operatorPolicy{Enabled: true, Mode: "auto", Grants: map[string]bool{"sale": true, "plan": true}, Brief: "", Limit: 5, Gift: 2, Discount: 20, Hours: 12, Markup: 5, Change: 10}
 	if err := e.s.saveSetting(ctx, operatorKey, p); err != nil {
 		t.Fatal(err)
 	}
@@ -296,18 +296,30 @@ func TestOperatorAutonomyCatalog(t *testing.T) {
 }
 
 func TestOperatorAutonomyHelpers(t *testing.T) {
-	// 验证所有新增权限通过校验
+	// 验证全部 23 项权限与双轨模式（auto / confirm）校验
 	p := operatorPolicy{
 		Enabled: true,
+		Mode:    "auto",
 		Grants: map[string]bool{
 			"library": true, "price": true, "approve": true, "restrict": true,
 			"credits": true, "reset": true, "plan": true, "sale": true,
 			"discover": true, "research": true, "scope": true, "picker": true, "health": true,
+			"quota_scale": true, "quota_boost": true, "quota_reset": true, "plan_quota": true,
+			"announce": true, "model_promo": true, "risk_ops": true, "channel_ops": true,
+			"reg_guard": true, "support_ops": true,
 		},
 		Limit: 20, Gift: 2, Discount: 15, Hours: 24, Markup: 25, Change: 15,
 	}
-	if !p.valid() {
-		t.Fatal("expected full 13-grant policy to be valid")
+	if !p.valid() || p.effectiveMode() != "auto" {
+		t.Fatal("expected full 23-grant auto policy to be valid")
+	}
+	p.Mode = "confirm"
+	if !p.valid() || p.effectiveMode() != "confirm" {
+		t.Fatal("expected confirm mode to be valid")
+	}
+	p.Mode = "invalid_mode"
+	if p.valid() {
+		t.Fatal("expected invalid mode to fail validation")
 	}
 	if operatorGrantForKind("route_add") != "discover" || operatorGrantForKind("init_price") != "scope" || operatorGrantForKind("default_fix") != "picker" {
 		t.Fatal("unexpected grant mapping")

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -30,6 +31,11 @@ var operatorWebSearchHook func(ctx context.Context, query string) ([]searchResul
 
 // operatorChanModelsHook 仅用于单元测试注入渠道实时模型列表。
 var operatorChanModelsHook func(ctx context.Context, cf *chanFull) ([]string, error)
+
+var (
+	opCooldownMu   sync.Mutex
+	opSlugCooldown = map[string]time.Time{}
+)
 
 type opChanHealth struct {
 	ID         string  `json:"id"`
@@ -227,63 +233,69 @@ func (s *Server) operatorCallLLM(ctx context.Context, systemPrompt, userPrompt s
 				}
 			}
 		}
+		for _, extra := range []string{"gpt-6.2-sol", "gpt-4.1-mini", "deepseek-v4-pro-0813"} {
+			if !slices.Contains(trySlugs, extra) {
+				trySlugs = append(trySlugs, extra)
+			}
+		}
 	}
+	// 按单模型冷却表把近期失败/限流/超时的模型排到末尾，确保同轮及近期调用直接命中健康高速模型
+	now := time.Now()
+	opCooldownMu.Lock()
+	var fresh, cooled []string
+	for _, sl := range trySlugs {
+		if until, ok := opSlugCooldown[sl]; ok && now.Before(until) {
+			cooled = append(cooled, sl)
+		} else {
+			fresh = append(fresh, sl)
+		}
+	}
+	opCooldownMu.Unlock()
+	ordered := append(fresh, cooled...)
 	var lastErr error
-	for idx, slug := range trySlugs {
+	for _, slug := range ordered {
 		cands, err := s.routeCandsFor(ctx, slug, "", "")
 		if err != nil || len(cands) == 0 {
 			continue
 		}
 		cands = orderRoutes(cands, routeBreaker, rand.Float64)
-		attempts := 1
-		if idx == 0 {
-			attempts = 2 // 主运营模型允许 1 次 3 秒退避重试
-		}
-		for attempt := 0; attempt < attempts; attempt++ {
-			if attempt > 0 {
-				select {
-				case <-time.After(3 * time.Second):
-				case <-ctx.Done():
-					return "", "", ctx.Err()
-				}
+		callCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		outCh := make(chan gateway.Event, 32)
+		var buf strings.Builder
+		var streamErr error
+		go s.streamRouted(callCtx, cands, func(c routeCand, apiKey string) gateway.Request {
+			return gateway.Request{
+				BaseURL:   c.BaseURL,
+				APIKey:    apiKey,
+				Model:     c.Upstream,
+				MaxTokens: maxTokens,
+				Messages: []gateway.Message{
+					{Role: "system", Content: systemPrompt},
+					{Role: "user", Content: userPrompt},
+				},
 			}
-			callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-			outCh := make(chan gateway.Event, 32)
-			var buf strings.Builder
-			var streamErr error
-			go s.streamRouted(callCtx, cands, func(c routeCand, apiKey string) gateway.Request {
-				return gateway.Request{
-					BaseURL:   c.BaseURL,
-					APIKey:    apiKey,
-					Model:     c.Upstream,
-					MaxTokens: maxTokens,
-					Messages: []gateway.Message{
-						{Role: "system", Content: systemPrompt},
-						{Role: "user", Content: userPrompt},
-					},
-				}
-			}, outCh)
-			for ev := range outCh {
-				if ev.Text != "" {
-					buf.WriteString(ev.Text)
-				}
-				if ev.Err != nil {
-					streamErr = ev.Err
-				}
+		}, outCh)
+		for ev := range outCh {
+			if ev.Text != "" {
+				buf.WriteString(ev.Text)
 			}
-			cancel()
-			if streamErr == nil && strings.TrimSpace(buf.String()) != "" {
-				src := slug
-				if idx > 0 {
-					src = "fallback:" + slug
-				}
-				return buf.String(), src, nil
-			}
-			lastErr = streamErr
-			if !gateway.IsRetryable(streamErr) {
-				break
+			if ev.Err != nil {
+				streamErr = ev.Err
 			}
 		}
+		cancel()
+		if streamErr == nil && strings.TrimSpace(buf.String()) != "" {
+			src := slug
+			if slug != model {
+				src = "fallback:" + slug
+			}
+			return buf.String(), src, nil
+		}
+		slog.Warn("operator.llm_attempt_failed", "slug", slug, "err", streamErr, "outLen", buf.Len())
+		lastErr = streamErr
+		opCooldownMu.Lock()
+		opSlugCooldown[slug] = time.Now().Add(5 * time.Minute)
+		opCooldownMu.Unlock()
 	}
 	if lastErr == nil {
 		lastErr = errors.New("operator model failed")
@@ -468,7 +480,7 @@ func (s *Server) scanActiveChannels(ctx context.Context, needLiveFetch bool) *op
 		ChanPrio:      map[string]int{},
 		ChanWeight:    map[string]int{},
 		ResearchCache: map[string]*researchedModelSpec{},
-		SearchBudget:  4,
+		SearchBudget:  1,
 	}
 	if s.DB == nil {
 		return st

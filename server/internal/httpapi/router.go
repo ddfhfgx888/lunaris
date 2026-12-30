@@ -406,6 +406,7 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 				r.Post("/operator", s.operatorPanel)
 				r.Delete("/operator", s.operatorPanel)
 				r.Post("/operator/research", s.operatorResearch)
+				r.Post("/operator/proposals", s.operatorProposals)
 				r.Get("/releases", s.listReleases)
 				r.Post("/releases", s.createRelease)
 				r.Patch("/releases/{id}", s.patchRelease)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -16,6 +17,7 @@ const operatorKey = "operator.v1"
 
 type operatorPolicy struct {
 	Enabled  bool            `json:"enabled"`
+	Mode     string          `json:"mode,omitempty"` // "auto" (默认直接生效) | "confirm" (推荐+人工确认)
 	Grants   map[string]bool `json:"grants"`
 	Brief    string          `json:"brief"`
 	Limit    int             `json:"limit"`
@@ -26,14 +28,32 @@ type operatorPolicy struct {
 	Change   int             `json:"change"`
 }
 
+func defaultOperatorPolicy() operatorPolicy {
+	return operatorPolicy{
+		Mode: "auto", Grants: map[string]bool{}, Limit: 10, Gift: 1, Discount: 10, Hours: 24, Markup: 20, Change: 10,
+	}
+}
+
+func (p operatorPolicy) effectiveMode() string {
+	if p.Mode == "confirm" {
+		return "confirm"
+	}
+	return "auto"
+}
+
 func (p operatorPolicy) valid() bool {
+	if p.Mode != "" && p.Mode != "auto" && p.Mode != "confirm" {
+		return false
+	}
 	if len(p.Brief) > 4000 || p.Limit < 1 || p.Limit > 100 || p.Gift < 0.01 || p.Gift > 1000 || p.Discount < 1 || p.Discount > 90 || p.Hours < 1 || p.Hours > 168 || p.Markup < 0 || p.Markup > 500 || p.Change < 1 || p.Change > 50 {
 		return false
 	}
 	for k := range p.Grants {
 		switch k {
 		case "library", "approve", "restrict", "credits", "reset", "plan", "price", "sale",
-			"discover", "research", "scope", "picker", "health":
+			"discover", "research", "scope", "picker", "health",
+			"quota_scale", "quota_boost", "quota_reset", "plan_quota",
+			"announce", "model_promo", "risk_ops", "channel_ops", "reg_guard", "support_ops":
 		default:
 			return false
 		}
@@ -55,18 +75,21 @@ type opChoice struct {
 	Meta      map[string]any `json:"meta,omitempty"`
 }
 type opReport struct {
-	Library     int            `json:"library,omitempty"`
-	Prices      int            `json:"prices,omitempty"`
-	Discovered  int            `json:"discovered,omitempty"`
-	RoutesAdded int            `json:"routesAdded,omitempty"`
-	Researched  int            `json:"researched,omitempty"`
-	Sources     []string       `json:"sources,omitempty"`
-	Problems    []string       `json:"problems,omitempty"`
-	Choices     []opChoice     `json:"choices,omitempty"`
-	Channels    []opChanHealth `json:"channels,omitempty"`
-	Intel       []opIntelItem  `json:"intel,omitempty"`
-	PickerAfter []string       `json:"pickerAfter,omitempty"`
-	Candidates  int            `json:"candidates"`
+	Mode        string            `json:"mode,omitempty"`
+	Queued      int               `json:"queued,omitempty"`
+	Library     int               `json:"library,omitempty"`
+	Prices      int               `json:"prices,omitempty"`
+	Discovered  int               `json:"discovered,omitempty"`
+	RoutesAdded int               `json:"routesAdded,omitempty"`
+	Researched  int               `json:"researched,omitempty"`
+	Sources     []string          `json:"sources,omitempty"`
+	Problems    []string          `json:"problems,omitempty"`
+	Choices     []opChoice        `json:"choices,omitempty"`
+	Channels    []opChanHealth    `json:"channels,omitempty"`
+	Intel       []opIntelItem     `json:"intel,omitempty"`
+	PickerAfter []string          `json:"pickerAfter,omitempty"`
+	Support     *opSupportSummary `json:"support,omitempty"`
+	Candidates  int               `json:"candidates"`
 }
 
 func operatorReady() bool {
@@ -83,11 +106,14 @@ func operatorReady() bool {
 }
 func (s *Server) operatorPanel(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p := operatorPolicy{Grants: map[string]bool{}, Limit: 10, Gift: 1, Discount: 10, Hours: 24, Markup: 20, Change: 10}
+	p := defaultOperatorPolicy()
 	switch r.Method {
 	case "PUT":
 		if !decode(w, r, &p) {
 			return
+		}
+		if p.Mode == "" {
+			p.Mode = "auto"
 		}
 		if !p.valid() || p.Grants == nil {
 			writeErr(w, 400, "request.invalid", "参数无效")
@@ -106,31 +132,45 @@ func (s *Server) operatorPanel(w http.ResponseWriter, r *http.Request) {
 		if !decode(w, r, &undo) {
 			return
 		}
-		tag, err := s.DB.Exec(ctx, "UPDATE operator_actions SET expires=now() WHERE run_id=$1 AND target=$2 AND expires>now() AND kind IN ('restrict','sale')", undo.Run, undo.Target)
-		if err != nil || tag.RowsAffected() != 1 {
+		var kind string
+		var detail json.RawMessage
+		err := s.DB.QueryRow(ctx, `UPDATE operator_actions SET expires=now()
+			WHERE run_id=$1 AND target=$2 AND expires>now()
+			  AND kind IN ('restrict','sale','announce','model_promo','quota_scale','quota_boost','risk_ops','channel_ops')
+			RETURNING kind, detail`, undo.Run, undo.Target).Scan(&kind, &detail)
+		if err != nil {
 			writeErr(w, 409, "request.invalid", "参数无效")
 			return
 		}
+		s.undoControlAction(ctx, kind, detail)
 		s.audit(r, "operator.stop", "operator", undo.Target, undo)
 		s.loadSetting(ctx, operatorKey, &p)
 	case "POST":
 		var arg struct {
-			Preview bool `json:"preview"`
+			Preview bool   `json:"preview"`
+			Mode    string `json:"mode"` // 可选覆盖本次运行模式：auto | confirm
 		}
 		if !decode(w, r, &arg) {
 			return
 		}
-		id := s.runOperator(ctx, true, arg.Preview)
+		if arg.Mode != "" && arg.Mode != "auto" && arg.Mode != "confirm" {
+			writeErr(w, 400, "request.invalid", "mode 只能是 auto 或 confirm")
+			return
+		}
+		id := s.runOperatorMode(ctx, true, arg.Preview, arg.Mode)
 		if id == 0 {
 			writeErr(w, 409, "operator.busy", "请先保存并启用次属运营，或等待上一轮结束")
 			return
 		}
-		s.audit(r, "operator.run", "setting", operatorKey, map[string]any{"run": id, "preview": arg.Preview})
+		s.audit(r, "operator.run", "setting", operatorKey, map[string]any{"run": id, "preview": arg.Preview, "mode": arg.Mode})
 	default:
 		s.loadSetting(ctx, operatorKey, &p)
 	}
 	if r.Method == "POST" {
 		s.loadSetting(ctx, operatorKey, &p)
+	}
+	if p.Mode == "" {
+		p.Mode = "auto"
 	}
 	rows, err := s.DB.Query(ctx, `SELECT json_build_object('id',id,'started',started,'finished',finished,'preview',preview,'report',report,'active',(SELECT json_object_agg(target,expires) FROM operator_actions a WHERE a.run_id=operator_runs.id AND a.expires>now())) FROM operator_runs ORDER BY id DESC LIMIT 20`)
 	if err != nil {
@@ -145,17 +185,49 @@ func (s *Server) operatorPanel(w http.ResponseWriter, r *http.Request) {
 			runs = append(runs, b)
 		}
 	}
-	writeJSON(w, 200, map[string]any{"policy": p, "runs": runs, "ready": operatorReady(), "model": os.Getenv("LUNARIS_OPS_AI_MODEL"), "currency": s.billingCfg(ctx).Currency})
+	proposals := []json.RawMessage{}
+	pendingCount := 0
+	if prows, perr := s.DB.Query(ctx, `SELECT json_build_object('id',id,'runId',run_id,'createdAt',created_at,'decidedAt',decided_at,'status',status,'kind',kind,'target',target,'label',label,'reason',reason,'choice',choice), status
+		FROM operator_proposals ORDER BY (status='pending') DESC, id DESC LIMIT 60`); perr == nil {
+		for prows.Next() {
+			var b json.RawMessage
+			var st string
+			if prows.Scan(&b, &st) == nil {
+				proposals = append(proposals, b)
+				if st == "pending" {
+					pendingCount++
+				}
+			}
+		}
+		prows.Close()
+	}
+	writeJSON(w, 200, map[string]any{
+		"policy":       p,
+		"runs":         runs,
+		"proposals":    proposals,
+		"pendingCount": pendingCount,
+		"ready":        operatorReady(),
+		"model":        os.Getenv("LUNARIS_OPS_AI_MODEL"),
+		"currency":     s.billingCfg(ctx).Currency,
+	})
 }
 
 // Claim the daily slot across replicas, including manual execution. A preview never consumes it.
 func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
+	return s.runOperatorMode(ctx, manual, preview, "")
+}
+
+func (s *Server) runOperatorMode(ctx context.Context, manual, preview bool, modeOverride string) int64 {
 	var p operatorPolicy
 	if !s.loadSetting(ctx, operatorKey, &p) && preview {
-		p = operatorPolicy{Grants: map[string]bool{}, Limit: 10, Gift: 1, Discount: 10, Hours: 24, Markup: 20, Change: 10}
+		p = defaultOperatorPolicy()
 	}
 	if !p.valid() || (!preview && !p.Enabled) {
 		return 0
+	}
+	runMode := p.effectiveMode()
+	if modeOverride == "auto" || modeOverride == "confirm" {
+		runMode = modeOverride
 	}
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
@@ -172,9 +244,9 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 	if err != nil || tx.Commit(ctx) != nil {
 		return 0
 	}
-	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 210*time.Second)
 	defer cancel()
-	var out opReport
+	out := opReport{Mode: runMode}
 	defer func() {
 		end, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer stop()
@@ -185,46 +257,58 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 	}()
 	table := s.ensurePriceTable(ctx)
 	if p.Grants["library"] && !preview {
-		ov, sources := s.updatePresetLibrary(ctx)
-		if ov == nil {
-			out.Problems = append(out.Problems, "library")
-		} else {
-			out.Library = ov.Updated
-		}
-		for _, source := range sources {
-			if source.OK {
-				out.Sources = append(out.Sources, source.Name)
-			} else {
-				out.Problems = append(out.Problems, source.Name)
-			}
-		}
-		table, err = s.refreshPriceTable(ctx)
-		if err != nil {
-			out.Problems = append(out.Problems, "prices")
-			table = nil
-		} else {
+		var recentLib bool
+		_ = s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM operator_runs WHERE id<>$1 AND NOT preview AND finished IS NOT NULL AND started>now()-interval '6 hours' AND COALESCE((report->>'library')::int,0)>0)`, id).Scan(&recentLib)
+		if recentLib && table != nil {
 			out.Prices = len(table.Prices)
+			out.Sources = append(out.Sources, "cache:6h")
+		} else {
+			ov, sources := s.updatePresetLibrary(ctx)
+			if ov == nil {
+				out.Problems = append(out.Problems, "library")
+			} else {
+				out.Library = ov.Updated
+			}
+			for _, source := range sources {
+				if source.OK {
+					out.Sources = append(out.Sources, source.Name)
+				} else {
+					out.Problems = append(out.Problems, source.Name)
+				}
+			}
+			table, err = s.refreshPriceTable(ctx)
+			if err != nil {
+				out.Problems = append(out.Problems, "prices")
+				table = nil
+			} else {
+				out.Prices = len(table.Prices)
+			}
 		}
 	}
 	var scan *opScanState
-	if p.Grants["discover"] || p.Grants["health"] || p.Grants["research"] || p.Grants["scope"] || p.Grants["picker"] {
-		scan = s.scanActiveChannels(ctx, p.Grants["discover"] || p.Grants["health"])
-		if p.Grants["health"] || p.Grants["discover"] {
+	if p.Grants["discover"] || p.Grants["health"] || p.Grants["research"] || p.Grants["scope"] || p.Grants["picker"] || p.Grants["channel_ops"] || p.Grants["announce"] {
+		scan = s.scanActiveChannels(ctx, p.Grants["discover"] || p.Grants["health"] || p.Grants["channel_ops"])
+		if p.Grants["health"] || p.Grants["discover"] || p.Grants["channel_ops"] {
 			out.Channels = scan.Channels
 		}
 	}
-	// 若授权了联网情报调研且尚有搜索预算，补充一条最新行业模型发布与官方定价情报
-	if p.Grants["research"] && operatorReady() && scan != nil && scan.SearchBudget > 0 {
-		if intel, src := s.researchMarketIntel(ctx, p.Brief); len(intel) > 0 {
-			out.Intel = intel
-			if src != "" && scan.LLMSource == "" {
-				scan.LLMSource = src
+	// 若授权了联网情报调研且尚有充足时间预算，补充一条最新行业模型发布与官方定价情报
+	if p.Grants["research"] && operatorReady() && scan != nil {
+		if dl, ok := ctx.Deadline(); !ok || time.Until(dl) > 120*time.Second {
+			if intel, src := s.researchMarketIntel(ctx, p.Brief); len(intel) > 0 {
+				out.Intel = intel
+				if src != "" && scan.LLMSource == "" {
+					scan.LLMSource = src
+				}
 			}
 		}
 	}
+	bill := s.billingCfg(ctx)
+	// 先运行全平台控制面扫描（含客服工单巡检）
+	ctrlChoices, _ := s.buildControlChoices(ctx, p, bill, scan, &out)
 	onlyPassive := true
 	for k, on := range p.Grants {
-		if on && k != "library" && k != "health" {
+		if on && k != "library" && k != "health" && k != "support_ops" {
 			onlyPassive = false
 			break
 		}
@@ -236,7 +320,6 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 		out.Problems = append(out.Problems, "offline")
 		return id
 	}
-	bill := s.billingCfg(ctx)
 	choices, err := s.operatorChoices(ctx, p, table, bill)
 	if err != nil {
 		out.Problems = append(out.Problems, "data")
@@ -244,6 +327,9 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 	}
 	if autoChoices, aerr := s.buildAutonomyChoices(ctx, p, table, bill, scan); aerr == nil && len(autoChoices) > 0 {
 		choices = append(choices, autoChoices...)
+	}
+	if len(ctrlChoices) > 0 {
+		choices = append(choices, ctrlChoices...)
 	}
 	if scan != nil && scan.Researched > 0 {
 		out.Researched = scan.Researched
@@ -270,9 +356,24 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 			continue
 		}
 		seen[c.Target] = true
-		if !preview && !s.applyOperator(ctx, id, p, c, bill) {
-			out.Problems = append(out.Problems, "skipped")
-			continue
+		if !preview {
+			if runMode == "confirm" {
+				// 推荐 + 人工确认模式：落入待审提案队列，等待管理员一键批准或驳回
+				cb, _ := json.Marshal(c)
+				if _, qerr := s.DB.Exec(ctx, `INSERT INTO operator_proposals (run_id, status, kind, target, label, reason, choice)
+					VALUES ($1, 'pending', $2, $3, $4, $5, $6::jsonb)`,
+					id, c.Kind, c.Target, c.Label, p.Brief, cb); qerr != nil {
+					out.Problems = append(out.Problems, "skipped")
+					continue
+				}
+				out.Queued++
+				out.Choices = append(out.Choices, c)
+				continue
+			}
+			if !s.applyOperator(ctx, id, p, c, bill) {
+				out.Problems = append(out.Problems, "skipped")
+				continue
+			}
 		}
 		switch c.Kind {
 		case "discover":
@@ -289,16 +390,18 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 
 const operatorSystemPrompt = `You operate an AI subscription platform. Return only JSON {"select":[0,2]} with zero-based Index values, at most policy.limit, one per Entity. Abstain if uncertain.
 Action kinds:
-- approve: pending signup
-- restrict: temporary chat/payment block for repeat risk flags in 24h
+- approve: pending signup; restrict: temporary block for repeat risk flags in 24h
 - credits/reset: welcome cards for verified new users (uses=24h requests)
-- price: existing model rates per million; init_price: set initial non-zero rate for unpriced model
-- plan: personal SKU price in cents; sale: limited discount
-- discover: onboard newly found upstream channel model with researched specs/pricing/routes
-- route_add: attach failover route on an active channel for an existing model
-- tier: align model min_tier (free/plus/pro/max) to cost & positioning
-- retire/revive: disable dead model with no active routes or revive recovered model
-- picker: update curated model selector pinned list; default_fix: repair broken default model slot
+- quota_scale: silent user quota multiplier shrink (risk) or expand (high trust/loyal), invisible to user
+- quota_boost: visible temporary +5h/+7d quota bonus; quota_reset: immediate 5h/7d window reset
+- plan_quota: bounded personal plan 5h/7d window limit adjustment
+- announce: publish multi-platform announcement banner; model_promo: timed model discount/unlock
+- risk_ops: silent chat RPM throttle or expiring-soon loyalty discount
+- channel_ops: demote degraded primary channel priority or restore healthy channel
+- reg_guard: tighten registration/chat email verification under abuse spikes
+- price/init_price: model rates per million; plan: SKU price in cents; sale: limited discount
+- discover/route_add: onboard channel models & wire failover routes
+- tier/retire/revive: model min_tier alignment & dead-model lifecycle; picker/default_fix: selector & defaults
 Follow the administrator brief. No flags or uses means zero. Missing verified means false.`
 
 // extractOperatorJSON 兼容模型用 ```json ... ``` 代码块包裹 JSON 的情况，提取最外层 JSON 对象。
@@ -321,13 +424,14 @@ func extractOperatorJSON(raw string) []byte {
 
 func isCatalogChoiceKind(kind string) bool {
 	switch kind {
-	case "discover", "route_add", "init_price", "tier", "retire", "revive", "picker", "default_fix":
+	case "discover", "route_add", "init_price", "tier", "retire", "revive", "picker", "default_fix",
+		"announce", "model_promo", "plan_quota", "channel_ops", "reg_guard":
 		return true
 	}
 	return false
 }
 
-// Only indexes (and non-PII catalog metadata) cross the trust boundary. No account IDs, email, messages, or SQL reach the model.
+// Only indexes (and concise non-PII catalog summaries) cross the trust boundary. No account IDs, email, messages, or SQL reach the model.
 func (s *Server) operatorDecide(ctx context.Context, p operatorPolicy, choices []opChoice) ([]int, string, error) {
 	data := append([]opChoice(nil), choices...)
 	ids := map[string]int{}
@@ -336,9 +440,9 @@ func (s *Server) operatorDecide(ctx context.Context, p operatorPolicy, choices [
 			ids[c.Target] = len(ids) + 1
 		}
 		data[i].Target = ""
-		if !isCatalogChoiceKind(c.Kind) {
+		data[i].Meta = nil // 仅发送紧凑字段，避免大 JSON 挤占推理窗口或截断输出
+		if !isCatalogChoiceKind(c.Kind) && c.Kind != "quota_scale" && c.Kind != "quota_boost" && c.Kind != "quota_reset" && c.Kind != "risk_ops" {
 			data[i].Label = ""
-			data[i].Meta = nil
 		}
 	}
 	type input struct {
@@ -350,12 +454,14 @@ func (s *Server) operatorDecide(ctx context.Context, p operatorPolicy, choices [
 		options[i] = input{i, ids[choices[i].Target], c}
 	}
 	payload, _ := json.Marshal(map[string]any{"policy": p, "options": options})
-	content, llmSrc, err := s.operatorCallLLM(ctx, operatorSystemPrompt, string(payload), 1024)
+	content, llmSrc, err := s.operatorCallLLM(ctx, operatorSystemPrompt, string(payload), 2048)
 	if err != nil {
+		slog.Warn("operator.decide_llm_error", "err", err, "candidates", len(choices))
 		return nil, llmSrc, err
 	}
 	var selection struct{ Select []int }
 	if json.Unmarshal(extractOperatorJSON(content), &selection) != nil || selection.Select == nil {
+		slog.Warn("operator.decide_parse_error", "llm", llmSrc, "raw", trunc(content, 240))
 		return nil, llmSrc, errors.New("invalid decision")
 	}
 	return selection.Select, llmSrc, nil
@@ -489,7 +595,11 @@ func operatorGrantForKind(kind string) string {
 }
 
 func (s *Server) applyOperator(ctx context.Context, id int64, p operatorPolicy, c opChoice, b billingCfg) bool {
-	if !p.Enabled || !p.Grants[operatorGrantForKind(c.Kind)] || !p.valid() {
+	return s.applyOperatorWithOverride(ctx, id, p, c, b, false)
+}
+
+func (s *Server) applyOperatorWithOverride(ctx context.Context, id int64, p operatorPolicy, c opChoice, b billingCfg, manualApproved bool) bool {
+	if !manualApproved && (!p.Enabled || !p.Grants[operatorGrantForKind(c.Kind)] || !p.valid()) {
 		return false
 	}
 	tx, err := s.DB.Begin(ctx)
@@ -498,14 +608,16 @@ func (s *Server) applyOperator(ctx context.Context, id int64, p operatorPolicy, 
 	}
 	defer tx.Rollback(ctx)
 	var n int
-	if tx.QueryRow(ctx, "SELECT 1 FROM settings WHERE key=$1 AND value=$2::jsonb FOR UPDATE", operatorKey, p).Scan(&n) != nil {
-		return false
-	}
-	if tx.QueryRow(ctx, `SELECT count(*) FROM operator_actions WHERE created>now()-interval '1 day'`).Scan(&n) != nil || n >= p.Limit {
-		return false
-	}
-	if tx.QueryRow(ctx, `SELECT count(*) FROM operator_actions WHERE target=$1 AND (created>now()-interval '1 day' OR expires>now() OR ($2 IN ('reset','credits') AND kind IN ('reset','credits')) OR ($2 IN ('sale','plan') AND created>now()-interval '7 days'))`, c.Target, c.Kind).Scan(&n) != nil || n != 0 {
-		return false
+	if !manualApproved {
+		if tx.QueryRow(ctx, "SELECT 1 FROM settings WHERE key=$1 AND value=$2::jsonb FOR UPDATE", operatorKey, p).Scan(&n) != nil {
+			return false
+		}
+		if tx.QueryRow(ctx, `SELECT count(*) FROM operator_actions WHERE created>now()-interval '1 day'`).Scan(&n) != nil || n >= p.Limit {
+			return false
+		}
+		if tx.QueryRow(ctx, `SELECT count(*) FROM operator_actions WHERE target=$1 AND (created>now()-interval '1 day' OR expires>now() OR ($2 IN ('reset','credits') AND kind IN ('reset','credits')) OR ($2 IN ('sale','plan') AND created>now()-interval '7 days'))`, c.Target, c.Kind).Scan(&n) != nil || n != 0 {
+			return false
+		}
 	}
 	one := func(q string, args ...any) bool {
 		tag, e := tx.Exec(ctx, q, args...)
@@ -552,10 +664,24 @@ func (s *Server) applyOperator(ctx context.Context, id int64, p operatorPolicy, 
 		if !s.applyAutonomyChoice(ctx, tx, c, b) {
 			return false
 		}
+	case "quota_scale", "quota_boost", "quota_reset", "plan_quota", "risk_ops", "channel_ops", "reg_guard", "model_promo", "announce":
+		ok, extra := s.applyControlChoice(ctx, tx, p, c, b)
+		if !ok {
+			return false
+		}
+		if len(extra) > 0 {
+			if c.Meta == nil {
+				c.Meta = map[string]any{}
+			}
+			for k, v := range extra {
+				c.Meta[k] = v
+			}
+		}
 	default:
 		return false
 	}
-	if c.Kind == "restrict" || c.Kind == "sale" {
+	switch c.Kind {
+	case "restrict", "sale", "announce", "model_promo", "quota_scale", "quota_boost", "risk_ops", "channel_ops":
 		end := time.Now().Add(time.Duration(p.Hours) * time.Hour)
 		expires = &end
 	}
