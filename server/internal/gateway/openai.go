@@ -104,14 +104,51 @@ func IsRetryable(err error) bool {
 	return true
 }
 
-// CanTryNext 决定要不要换下一条渠道：除了 IsRetryable 的情况，这条渠道自己的密钥失效、没有权限或欠费（401 / 402 / 403）
-// 也应换到备用渠道；同一条渠道重试没有意义，所以不算 IsRetryable。
+// CanTryNext 决定要不要换下一条渠道：除了 IsRetryable（429 / 5xx / 网络错误）外，
+// 当主渠道密钥失效、无权限、欠费（401 / 402 / 403 / 408），或中转/聚合网关（如 Sub2API、NewAPI）
+// 返回额度不足、限速、上游不可用、无可用渠道/账号、模型暂不可用等报错（含部分 400 / 404 / 422 及数字错误码）时，
+// 也应立即切到备用渠道；真正属于用户输入问题（如上下文超长、内容合规）则不切换。
 func CanTryNext(err error) bool {
 	var ue *UpstreamError
-	if errors.As(err, &ue) && (ue.Status == http.StatusUnauthorized || ue.Status == http.StatusPaymentRequired || ue.Status == http.StatusForbidden) {
-		return true
+	if errors.As(err, &ue) {
+		switch ue.Status {
+		case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden, http.StatusRequestTimeout:
+			return true
+		case http.StatusBadRequest, http.StatusNotFound, http.StatusUnprocessableEntity:
+			if isUpstreamRelayFailure(ue.Body) {
+				return true
+			}
+		}
 	}
 	return IsRetryable(err)
+}
+
+func isUpstreamRelayFailure(body string) bool {
+	b := strings.ToLower(strings.TrimSpace(body))
+	if b == "" {
+		return false
+	}
+	for _, userErr := range []string{
+		"context_length_exceeded", "maximum context length", "content_policy",
+		"safety", "invalid_image", "unsupported_image",
+	} {
+		if strings.Contains(b, userErr) {
+			return false
+		}
+	}
+	for _, kw := range []string{
+		"sub2api", "insufficient", "quota", "balance", "credit", "billing",
+		"rate_limit", "rate limit", "too many", "exhausted", "overloaded",
+		"service unavailable", "temporarily unavailable", "no available",
+		"channel", "upstream", "bad gateway", "gateway timeout",
+		"model_not_found", "model not found", "does not exist", "not supported",
+		"额度", "余额", "欠费", "限速", "限流", "频率", "渠道", "上游", "不可用", "无可用", "繁忙", "超限",
+	} {
+		if strings.Contains(b, kw) {
+			return true
+		}
+	}
+	return false
 }
 
 // StreamIdleTimeout：流式回复连续这么久没有任何数据（心跳也算数据）就按超时处理，不让用户一直等。

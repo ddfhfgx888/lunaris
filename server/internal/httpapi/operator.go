@@ -7,10 +7,14 @@ import (
 	"errors"
 	"io"
 	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
+
+	"github.com/lunaris-ai/lunaris/server/internal/gateway"
 )
 
 const operatorKey = "operator.v1"
@@ -63,8 +67,16 @@ type opReport struct {
 }
 
 func operatorReady() bool {
-	u, err := url.Parse(os.Getenv("LUNARIS_OPS_AI_URL"))
-	return err == nil && u.Host != "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost")) && os.Getenv("LUNARIS_OPS_AI_MODEL") != ""
+	model := strings.TrimSpace(os.Getenv("LUNARIS_OPS_AI_MODEL"))
+	if model == "" {
+		return false
+	}
+	rawURL := strings.TrimSpace(os.Getenv("LUNARIS_OPS_AI_URL"))
+	if strings.HasPrefix(rawURL, "internal://") {
+		return true
+	}
+	u, err := url.Parse(rawURL)
+	return err == nil && u.Host != "" && u.User == nil && (u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost"))
 }
 func (s *Server) operatorPanel(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -208,7 +220,7 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 	if len(choices) == 0 {
 		return id
 	}
-	picks, err := operatorDecide(ctx, p, choices)
+	picks, err := s.operatorDecide(ctx, p, choices)
 	if err != nil {
 		out.Problems = append(out.Problems, "ai")
 		return id
@@ -232,8 +244,28 @@ func (s *Server) runOperator(ctx context.Context, manual, preview bool) int64 {
 	return id
 }
 
+const operatorSystemPrompt = `You operate a subscription platform. Return only JSON {"select":[0,2]} with zero-based Index values, at most policy.limit, one per Entity. Abstain if uncertain. approve=pending signup, restrict=temporary chat/payment block for repeat risk flags in 24h, credits/reset=welcome cards for verified new users, uses=24h requests, price=model rates per million, plan=personal SKU price in cents, sale=limited discount. Follow the administrator brief. No flags or uses means zero. Missing verified means false.`
+
+// extractOperatorJSON 兼容模型用 ```json ... ``` 代码块包裹 JSON 的情况，提取最外层 JSON 对象。
+func extractOperatorJSON(raw string) []byte {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "```") {
+		if idx := strings.IndexByte(s, '\n'); idx >= 0 {
+			s = s[idx+1:]
+		}
+		if end := strings.LastIndex(s, "```"); end >= 0 {
+			s = s[:end]
+		}
+		s = strings.TrimSpace(s)
+	}
+	if a, b := strings.IndexByte(s, '{'), strings.LastIndexByte(s, '}'); a >= 0 && b > a {
+		return []byte(s[a : b+1])
+	}
+	return []byte(s)
+}
+
 // Only indexes cross the trust boundary. No account IDs, email, messages, or SQL reach the model.
-func operatorDecide(ctx context.Context, p operatorPolicy, choices []opChoice) ([]int, error) {
+func (s *Server) operatorDecide(ctx context.Context, p operatorPolicy, choices []opChoice) ([]int, error) {
 	data := append([]opChoice(nil), choices...)
 	ids := map[string]int{}
 	for i, c := range data {
@@ -252,30 +284,94 @@ func operatorDecide(ctx context.Context, p operatorPolicy, choices []opChoice) (
 		options[i] = input{i, ids[choices[i].Target], c}
 	}
 	payload, _ := json.Marshal(map[string]any{"policy": p, "options": options})
-	body, _ := json.Marshal(map[string]any{"model": os.Getenv("LUNARIS_OPS_AI_MODEL"), "messages": []map[string]string{
-		{"role": "system", "content": `You operate a subscription platform. Return only JSON {"select":[0,2]} with zero-based Index values, at most policy.limit, one per Entity. Abstain if uncertain. approve=pending signup, restrict=temporary chat/payment block for repeat risk flags in 24h, credits/reset=welcome cards for verified new users, uses=24h requests, price=model rates per million, plan=personal SKU price in cents, sale=limited discount. Follow the administrator brief. No flags or uses means zero. Missing verified means false.`},
-		{"role": "user", "content": string(payload)}}})
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", os.Getenv("LUNARIS_OPS_AI_URL"), bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if key := os.Getenv("LUNARIS_OPS_AI_KEY"); key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
-	cl := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := cl.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	var answer struct {
-		Choices []struct{ Message struct{ Content string } }
+	rawURL := strings.TrimSpace(os.Getenv("LUNARIS_OPS_AI_URL"))
+	model := strings.TrimSpace(os.Getenv("LUNARIS_OPS_AI_MODEL"))
+
+	var content string
+	if strings.HasPrefix(rawURL, "internal://") {
+		cands, err := s.routeCandsFor(ctx, model, "", "")
+		if err != nil || len(cands) == 0 {
+			return nil, errors.New("no operator model route")
+		}
+		cands = orderRoutes(cands, routeBreaker, rand.Float64)
+		// 对临时 429 限流做一次短退避重试，提升 Vertex AI 等上游稳定性
+		var lastErr error
+		for attempt := 0; attempt < 2; attempt++ {
+			if attempt > 0 {
+				select {
+				case <-time.After(3 * time.Second):
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+			outCh := make(chan gateway.Event, 32)
+			var buf strings.Builder
+			var streamErr error
+			go s.streamRouted(callCtx, cands, func(c routeCand, apiKey string) gateway.Request {
+				return gateway.Request{
+					BaseURL:   c.BaseURL,
+					APIKey:    apiKey,
+					Model:     c.Upstream,
+					MaxTokens: 1024,
+					Messages: []gateway.Message{
+						{Role: "system", Content: operatorSystemPrompt},
+						{Role: "user", Content: string(payload)},
+					},
+				}
+			}, outCh)
+			for ev := range outCh {
+				if ev.Text != "" {
+					buf.WriteString(ev.Text)
+				}
+				if ev.Err != nil {
+					streamErr = ev.Err
+				}
+			}
+			cancel()
+			if streamErr == nil && strings.TrimSpace(buf.String()) != "" {
+				content = buf.String()
+				lastErr = nil
+				break
+			}
+			lastErr = streamErr
+			if !gateway.IsRetryable(streamErr) {
+				break
+			}
+		}
+		if lastErr != nil || strings.TrimSpace(content) == "" {
+			return nil, errors.New("operator model failed")
+		}
+	} else {
+		body, _ := json.Marshal(map[string]any{"model": model, "messages": []map[string]string{
+			{"role": "system", "content": operatorSystemPrompt},
+			{"role": "user", "content": string(payload)}}})
+		callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(callCtx, "POST", rawURL, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if key := os.Getenv("LUNARIS_OPS_AI_KEY"); key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		cl := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		resp, err := cl.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		var answer struct {
+			Choices []struct{ Message struct{ Content string } }
+		}
+		if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer) != nil || len(answer.Choices) == 0 {
+			return nil, errors.New("invalid decision")
+		}
+		content = answer.Choices[0].Message.Content
 	}
 	var selection struct{ Select []int }
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&answer) != nil || len(answer.Choices) == 0 || json.Unmarshal([]byte(answer.Choices[0].Message.Content), &selection) != nil || selection.Select == nil {
+	if json.Unmarshal(extractOperatorJSON(content), &selection) != nil || selection.Select == nil {
 		return nil, errors.New("invalid decision")
 	}
 	return selection.Select, nil
