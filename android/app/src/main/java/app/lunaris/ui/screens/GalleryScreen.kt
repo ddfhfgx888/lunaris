@@ -182,10 +182,14 @@ fun GalleryScreen(onBack: () -> Unit, onRegenerate: (Generation) -> Unit = {}) {
         runCatching { api.generations() }.onSuccess { items.clear(); items.addAll(it.data.filter { g -> g.kind == "image" }); next = it.nextCursor }.onFailure { toast(it.userMessage()) }
         loaded = true
     }
-    LaunchedEffect(Unit) {
+    val hasRunning = items.any { it.running }
+    LaunchedEffect(hasRunning) {
+        if (!hasRunning) return@LaunchedEffect
         while (true) {
             delay(2000)
-            items.filter { it.running }.forEach { g -> runCatching { api.generation(g.id) }.onSuccess(::upsert) }
+            val running = items.filter { it.running }
+            if (running.isEmpty()) break
+            running.forEach { g -> runCatching { api.generation(g.id) }.onSuccess(::upsert) }
         }
     }
 

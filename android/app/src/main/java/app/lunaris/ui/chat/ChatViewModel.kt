@@ -44,6 +44,9 @@ import kotlinx.serialization.json.longOrNull
 
 data class ChatUiState(
     val chats: List<ChatItem> = emptyList(),
+    /** 所有端（网页 / 桌面 / 手机）的 Code 与远程控制会话，独立归类在 Code 专页中 */
+    val codeChatsList: List<ChatItem> = emptyList(),
+    val codeHubLoading: Boolean = false,
     val chatId: String? = null,
     val msgs: List<Msg> = emptyList(),
     val leaf: String? = null,
@@ -142,7 +145,7 @@ data class ChatUiState(
     val path: List<Msg> get() = MessageTree.pathTo(msgs, leaf)
     val empty: Boolean get() = leaf == null && msgs.isEmpty()
     val searchEffective: String get() = searchOverride ?: searchMode
-    val currentTitle: String get() = chats.firstOrNull { it.id == chatId }?.title?.takeIf { it.isNotBlank() } ?: chatTitle
+    val currentTitle: String get() = (chats + codeChatsList).firstOrNull { it.id == chatId }?.title?.takeIf { it.isNotBlank() } ?: chatTitle
 }
 
 /** [editId] 不为空：这是对那条消息的编辑，退回编辑框而不是输入框。 */
@@ -195,6 +198,7 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
         viewModelScope.launch { runCatching { api.connectors() }.onSuccess { c -> _state.update { it.copy(connectors = c) } } }
         viewModelScope.launch { runCatching { api.projects() }.onSuccess { p -> _state.update { it.copy(projects = p) } } }
         viewModelScope.launch { runCatching { api.assistants() }.onSuccess { a -> _state.update { it.copy(assistants = a) } } }
+        loadDevices()
         viewModelScope.launch { runCatching { api.me() }.onSuccess { me ->
             val p = me.preferences
             val pers = p?.personalization
@@ -583,8 +587,45 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
 
     fun clearError() = _state.update { it.copy(error = null) }
 
+    fun refreshCodeHub() {
+        viewModelScope.launch {
+            _state.update { it.copy(codeHubLoading = true) }
+            try {
+                runCatching { api.chatsByMode("code") }.onSuccess { list -> _state.update { it.copy(codeChatsList = list) } }
+                runCatching { api.projects() }.onSuccess { p -> _state.update { it.copy(projects = p) } }
+                runCatching { api.devices() }.onSuccess { r -> _state.update { it.copy(devices = r.data, remoteLevel = r.remote.level) } }
+            } finally {
+                _state.update { it.copy(codeHubLoading = false) }
+            }
+        }
+    }
+
+    /** 从独立的 Code / 远程控制专页新建会话：支持指定项目、远程电脑，以及直接发送首条任务指令。 */
+    fun startCodeSession(projectId: String? = null, deviceId: String? = null, prompt: String? = null) {
+        newChat(keepTemporary = false)
+        _state.update { st ->
+            st.copy(
+                mode = "code",
+                projectId = projectId,
+                deviceId = deviceId,
+                remoteNoticeSeen = if (deviceId != null) true else st.remoteNoticeSeen,
+                pendingDevice = null,
+                error = null,
+            )
+        }
+        viewModelScope.launch {
+            settings.setMode("code")
+            if (deviceId != null) settings.setRemoteNoticeSeen()
+        }
+        val text = prompt?.trim().orEmpty()
+        if (text.isNotEmpty()) {
+            send(text)
+        }
+    }
+
     private suspend fun loadChats() {
-        runCatching { api.chatsByMode(_state.value.mode) }.onSuccess { c -> _state.update { it.copy(chats = c) } }
+        runCatching { api.chatsByMode("chat") }.onSuccess { c -> _state.update { it.copy(chats = c) } }
+        runCatching { api.chatsByMode("code") }.onSuccess { c -> _state.update { it.copy(codeChatsList = c) } }
     }
 
     /** 正在加载中的历史对话；点“新对话”或打开别的对话时要取消，否则晚到的结果会把界面切回旧对话。 */
@@ -705,6 +746,12 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
     fun stop() {
         job?.cancel()
         job = null
+        val cid = _state.value.chatId
+        if (!cid.isNullOrBlank()) {
+            viewModelScope.launch {
+                runCatching { api.client.call<Unit, Unit>("/chats/$cid/stop", io.ktor.http.HttpMethod.Post, null) }
+            }
+        }
     }
 
     fun attach(name: String, mime: String, bytes: ByteArray) {
@@ -786,11 +833,12 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
         val back = if (regenerate) null else Returned(text, editId)
 
         settleJob?.cancel()
+        // 同步置 busy=true，确保 LiveVoiceOverlay 等观察者在首帧不会把尚在排队的请求误判为已结束
+        _state.update { it.copy(busy = true, error = null) }
         job = viewModelScope.launch {
             var chatId = s0.chatId
             var started = false
             var ended = false
-            _state.update { it.copy(busy = true, error = null) }
             try {
                 val cid: String = chatId ?: api.createChat(
                     CreateChatReq(

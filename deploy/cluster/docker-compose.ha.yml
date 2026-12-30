@@ -52,7 +52,7 @@ services:
       LUNARIS_STORAGE_PRESIGN_REDIRECT: ${LUNARIS_STORAGE_PRESIGN_REDIRECT:-true}
       LUNARIS_STORAGE_LOCAL_FALLBACK: "true"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/readyz || exit 1"]
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/api/v1/readyz || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 5
@@ -64,7 +64,7 @@ services:
     build:
       context: ../..
       dockerfile: Dockerfile
-    command: ["/usr/local/bin/lunaris-worker"]
+    entrypoint: ["/usr/local/bin/lunaris-worker"]
     restart: unless-stopped
     depends_on:
       postgres:
@@ -91,7 +91,7 @@ services:
       LUNARIS_STORAGE_FORCE_PATH_STYLE: ${LUNARIS_STORAGE_FORCE_PATH_STYLE:-true}
       LUNARIS_STORAGE_LOCAL_FALLBACK: "true"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8081/readyz || exit 1"]
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8081/readyz || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 5

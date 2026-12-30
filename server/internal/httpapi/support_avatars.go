@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -27,11 +28,39 @@ const (
 	avatarProxyTTL        = 20 * time.Minute
 )
 
-var avatarProxySecret = func() []byte {
+var avatarProxyFallbackSecret = func() []byte {
 	var b [32]byte
 	_, _ = rand.Read(b[:])
 	return b[:]
 }()
+
+// avatarProxyKey 从共享集群密钥派生稳定 HMAC 密钥，确保多副本签名互通。
+func (s *Server) avatarProxyKey() []byte {
+	if secret := strings.TrimSpace(os.Getenv("LUNARIS_JWT_SECRET")); secret != "" {
+		sum := sha256.Sum256([]byte("lunaris-avatar-proxy|" + secret))
+		return sum[:]
+	}
+	if secret := strings.TrimSpace(os.Getenv("LUNARIS_SECRET_KEY")); secret != "" {
+		sum := sha256.Sum256([]byte("lunaris-avatar-proxy|" + secret))
+		return sum[:]
+	}
+	return avatarProxyFallbackSecret
+}
+
+func signAvatarProxyURL(rawURL string, now time.Time) string {
+	return ((*Server)(nil)).signAvatarProxyURL(rawURL, now)
+}
+
+func verifyAvatarProxySig(rawURL string, exp int64, sig string, now time.Time) bool {
+	return ((*Server)(nil)).verifyAvatarProxySig(rawURL, exp, sig, now)
+}
+
+var safeRasterImageMIME = map[string]bool{
+	"image/png":  true,
+	"image/jpeg": true,
+	"image/webp": true,
+	"image/gif":  true,
+}
 
 type avatarGalleryStyle struct {
 	ID       string `json:"id"`
@@ -59,9 +88,9 @@ type avatarGalleryItem struct {
 	Label      string `json:"label,omitempty"`
 }
 
-func signAvatarProxyURL(rawURL string, now time.Time) string {
+func (s *Server) signAvatarProxyURL(rawURL string, now time.Time) string {
 	exp := now.Add(avatarProxyTTL).Unix()
-	mac := hmac.New(sha256.New, avatarProxySecret)
+	mac := hmac.New(sha256.New, s.avatarProxyKey())
 	fmt.Fprintf(mac, "%d|%s", exp, rawURL)
 	sig := hex.EncodeToString(mac.Sum(nil))[:32]
 	q := url.Values{}
@@ -71,11 +100,11 @@ func signAvatarProxyURL(rawURL string, now time.Time) string {
 	return "/api/v1/support/avatar-proxy?" + q.Encode()
 }
 
-func verifyAvatarProxySig(rawURL string, exp int64, sig string, now time.Time) bool {
+func (s *Server) verifyAvatarProxySig(rawURL string, exp int64, sig string, now time.Time) bool {
 	if rawURL == "" || exp <= now.Unix() || len(sig) != 32 {
 		return false
 	}
-	mac := hmac.New(sha256.New, avatarProxySecret)
+	mac := hmac.New(sha256.New, s.avatarProxyKey())
 	fmt.Fprintf(mac, "%d|%s", exp, rawURL)
 	want := hex.EncodeToString(mac.Sum(nil))[:32]
 	return hmac.Equal([]byte(want), []byte(sig))
@@ -177,24 +206,24 @@ func (s *Server) serveSupportAvatarProxy(w http.ResponseWriter, r *http.Request)
 	rawURL := r.URL.Query().Get("u")
 	exp, _ := strconv.ParseInt(r.URL.Query().Get("exp"), 10, 64)
 	sig := r.URL.Query().Get("sig")
-	if !verifyAvatarProxySig(rawURL, exp, sig, time.Now()) {
+	if !s.verifyAvatarProxySig(rawURL, exp, sig, time.Now()) {
 		http.Error(w, "invalid signature", http.StatusForbidden)
 		return
 	}
-	data, ct, err := s.fetchExternalBytes(r.Context(), rawURL, maxSupportAvatarBytes)
+	data, _, err := s.fetchExternalBytes(r.Context(), rawURL, maxSupportAvatarBytes)
 	if err != nil {
 		http.Error(w, "fetch failed", http.StatusBadGateway)
 		return
 	}
-	if !strings.HasPrefix(strings.ToLower(ct), "image/") {
-		ct = http.DetectContentType(data)
-	}
-	if !strings.HasPrefix(strings.ToLower(ct), "image/") {
-		http.Error(w, "not image", http.StatusBadGateway)
+	// 仅信任字节嗅探出的光栅位图格式，彻底阻断 image/svg+xml 同源 XSS
+	detected := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(data), ";")[0]))
+	if !safeRasterImageMIME[detected] {
+		http.Error(w, "unsupported image type", http.StatusBadGateway)
 		return
 	}
-	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Content-Type", detected)
 	w.Header().Set("Cache-Control", "private, max-age=600")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
@@ -302,7 +331,7 @@ func (s *Server) supportAvatarGalleryHandler(w http.ResponseWriter, r *http.Requ
 					}
 					items = append(items, avatarGalleryItem{
 						URL:        it.URL,
-						PreviewURL: signAvatarProxyURL(it.URL, now),
+						PreviewURL: s.signAvatarProxyURL(it.URL, now),
 						Artist:     it.ArtistName,
 						SourceURL:  it.SourceURL,
 					})
@@ -324,7 +353,7 @@ func (s *Server) supportAvatarGalleryHandler(w http.ResponseWriter, r *http.Requ
 			u := fmt.Sprintf("https://api.dicebear.com/9.x/%s/png?seed=%s&size=256&backgroundColor=%s", dStyle, url.QueryEscape(sd), bg)
 			items = append(items, avatarGalleryItem{
 				URL:        u,
-				PreviewURL: signAvatarProxyURL(u, now),
+				PreviewURL: s.signAvatarProxyURL(u, now),
 				Label:      fmt.Sprintf("%s #%d", dStyle, i+1),
 			})
 		}
@@ -339,7 +368,7 @@ func (s *Server) supportAvatarGalleryHandler(w http.ResponseWriter, r *http.Requ
 			} else {
 				parsed := parseCustomGalleryPayload(raw, ct, customURL)
 				for _, it := range parsed {
-					it.PreviewURL = signAvatarProxyURL(it.URL, now)
+					it.PreviewURL = s.signAvatarProxyURL(it.URL, now)
 					items = append(items, it)
 				}
 				if len(items) == 0 {

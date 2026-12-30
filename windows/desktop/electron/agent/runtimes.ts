@@ -30,9 +30,11 @@ export function runtimeStatus(): RuntimeStatus {
 
 const arch = () => (process.arch === 'arm64' ? 'arm64' : 'x64');
 
-/** 下载地址：官方 GitHub 发布页；mirror 非空时把 https://github.com 换成镜像前缀（国内网络用）。 */
+/** 下载地址：官方 GitHub 发布页；mirror 非空时仅接受 HTTPS 镜像前缀（防止 HTTP 中间人篡改二进制与校验和）。 */
 export function runtimeUrls(id: RuntimeId, mirror = '') {
-  const base = (u: string) => (mirror ? u.replace('https://github.com', mirror.replace(/\/+$/, '')) : u);
+  const cleanMirror = mirror.trim().replace(/\/+$/, '');
+  const safeMirror = /^https:\/\//i.test(cleanMirror) ? cleanMirror : '';
+  const base = (u: string) => (safeMirror ? u.replace('https://github.com', safeMirror) : u);
   if (process.platform === 'darwin') {
     if (id === 'bun') {
       const file = `bun-darwin-${arch() === 'arm64' ? 'aarch64' : 'x64'}.zip`;

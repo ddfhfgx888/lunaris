@@ -1,4 +1,5 @@
 import { tr } from '../i18n';
+import { safeHttpUrl } from '../lib/safeUrl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Search, ShieldAlert } from 'lucide-react';
 import { api, ApiError, getHost } from '../lib/api';
@@ -153,7 +154,9 @@ function Card({ it, busy, note, onInstall }: { it: CatalogItem; busy: boolean; n
         <div className="flex-1 min-w-0">
           <div className="text-[15px] font-medium break-words">{it.name}</div>
           <div className="text-[12.5px] text-[var(--lx-text-2)] truncate">{it.author}{it.source.repo ? ' · ' : ''}{it.source.repo && (
-            <a href={it.source.url} onClick={e => { e.preventDefault(); openLink(it.source.url); }} className="hover:underline">{it.source.repo}</a>)}</div>
+            safeHttpUrl(it.source.url)
+              ? <a href={safeHttpUrl(it.source.url)} onClick={e => { e.preventDefault(); openLink(safeHttpUrl(it.source.url)); }} className="hover:underline">{it.source.repo}</a>
+              : <span>{it.source.repo}</span>)}</div>
         </div>
         <LicenseBadge item={it} />
       </div>

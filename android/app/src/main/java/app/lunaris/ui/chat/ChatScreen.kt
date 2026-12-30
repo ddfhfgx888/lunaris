@@ -409,9 +409,10 @@ fun ChatScreen(
                 avatarUrl = session.me.avatarUrl,
                 activeOrg = activeOrg,
                 onSpaces = { spaces = true },
-                chats = state.chats,
+                chats = state.chats.filter { it.mode != "code" },
+                onlineDevices = state.devices.count { it.online },
                 current = state.chatId,
-                onNew = { vm.newChat(); scope.launch { drawer.close() } },
+                onNew = { vm.setMode("chat"); vm.newChat(); scope.launch { drawer.close() } },
                 onOpen = { vm.open(it); scope.launch { drawer.close() } },
                 onPin = vm::togglePin,
                 onRename = vm::rename,
@@ -749,7 +750,7 @@ fun ChatScreen(
             speech = speech,
             serverBaseUrl = vm.serverBaseUrl,
             transcribeAvailable = session.boot.transcribeConfigured && plan.has("transcribe"),
-            realtimeModel = "",
+            realtimeModel = session.me.realtimeModel,
             onPickModel = { vm.refreshModels(); modelSheet = true },
             onClose = { liveOpen = false },
             modifier = Modifier.zIndex(60f),
@@ -1311,6 +1312,7 @@ private val teamNavItems = listOf(
 )
 
 private val navItems = listOf(
+    NavItem(Dest.CodeHub, "Code", Icons.Outlined.Terminal),
     NavItem(Dest.Projects, tr("项目"), Icons.Outlined.Folder),
     NavItem(Dest.Artifacts, "Artifacts", Icons.Outlined.Interests),
     NavItem(Dest.PersonaMarket, tr("个性化市场"), Icons.Outlined.Palette),
@@ -1318,7 +1320,7 @@ private val navItems = listOf(
     NavItem(Dest.Tasks, tr("定时任务"), Icons.Outlined.Schedule),
 )
 
-/** 侧栏（参照 Claude 安卓版）：品牌名 + 搜索；功能入口（带图标）；已置顶 / 最近使用；底部头像与“新建会话”。 */
+/** 侧栏（参照 Claude 安卓版）：品牌名 + 搜索；功能入口（含独立的 Code / 远程控制专页）；已置顶 / 最近使用（仅日常对话）；底部头像与“新建会话”。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Sidebar(
@@ -1327,6 +1329,7 @@ private fun Sidebar(
     avatarUrl: String?,
     activeOrg: app.lunaris.net.OrgInfo?,
     chats: List<ChatItem>,
+    onlineDevices: Int = 0,
     current: String?,
     onNew: () -> Unit,
     onOpen: (String) -> Unit,
@@ -1346,7 +1349,7 @@ private fun Sidebar(
     val shown = if (query.isBlank()) chats else chats.filter { it.title.contains(query.trim(), ignoreCase = true) }
     val navigation = if (activeOrg?.type == "team") teamNavItems + navItems else navItems
     val (primary, secondary) = navigation.partition {
-        it.dest == Dest.TeamHome || it.dest == Dest.Projects || it.dest == Dest.Artifacts || it.dest == Dest.Assistants
+        it.dest == Dest.CodeHub || it.dest == Dest.TeamHome || it.dest == Dest.Projects || it.dest == Dest.Artifacts || it.dest == Dest.Assistants
     }
     var more by remember(activeOrg?.type, searching) { mutableStateOf(false) }
     val pinned = shown.filter { it.pinned }
@@ -1449,7 +1452,20 @@ private fun Sidebar(
                         horizontalArrangement = Arrangement.spacedBy(11.dp),
                     ) {
                         Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(n.icon, null, Modifier.size(19.dp), tint = c.text2) }
-                        Text(n.label, style = MaterialTheme.typography.bodyLarge, color = c.text)
+                        Text(n.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = c.text)
+                        if (n.dest == Dest.CodeHub && onlineDevices > 0) {
+                            Row(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF2E8B57).copy(alpha = 0.14f))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF2E8B57)))
+                                Text("$onlineDevices", style = MaterialTheme.typography.labelSmall, color = Color(0xFF2E8B57))
+                            }
+                        }
                     }
                 }
                 item(key = "nav-more") {

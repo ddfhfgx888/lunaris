@@ -115,18 +115,22 @@ func parseSkillZip(data []byte) (*parsedSkill, error) {
 			return nil, fmt.Errorf("压缩包必须只有一个顶层目录或直接放在根目录")
 		}
 		rel := strings.TrimPrefix(name, prefix)
-		total += int64(f.UncompressedSize64)
-		if total > maxSkillUnzip {
+		remain := maxSkillUnzip - total
+		if remain < 0 {
 			return nil, fmt.Errorf("解压后超过 %dMB", maxSkillUnzip>>20)
 		}
 		rc, err := f.Open()
 		if err != nil {
 			return nil, err
 		}
-		b, err := io.ReadAll(io.LimitReader(rc, maxSkillUnzip))
+		b, err := io.ReadAll(io.LimitReader(rc, remain+1))
 		rc.Close()
 		if err != nil {
 			return nil, err
+		}
+		total += int64(len(b))
+		if total > maxSkillUnzip {
+			return nil, fmt.Errorf("解压后超过 %dMB", maxSkillUnzip>>20)
 		}
 		if strings.EqualFold(rel, "SKILL.md") {
 			skillMD = b

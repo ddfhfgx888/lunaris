@@ -90,7 +90,7 @@ func (s *Server) switchOrg(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "org.not_member", "你不属于该组织")
 		return
 	}
-	tag, _ := s.DB.Exec(ctx, `UPDATE user_sessions SET revoked_at=now() WHERE refresh_hash=$1 AND user_id=$2 AND revoked_at IS NULL`, auth.HashToken(in.RefreshToken), c.UserID)
+	tag, _ := s.DB.Exec(ctx, `UPDATE user_sessions SET revoked_at=now() WHERE refresh_hash=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now()`, auth.HashToken(in.RefreshToken), c.UserID)
 	if tag.RowsAffected() == 0 {
 		writeErr(w, http.StatusUnauthorized, "auth.invalid_token", "登录已过期，请重新登录")
 		return

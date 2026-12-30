@@ -151,10 +151,13 @@ function registerOrigin() {
     if (url.pathname.startsWith('/api/v1/') || url.pathname === '/api/v1') return proxyApi(req, url);
     // 开放 API（/v1）和更新文件（/downloads/）直接交给真实服务器
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/downloads/')) return fetchOutside(req, direct, true);
-    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
-    let file = path.normalize(path.join(dist, rel));
-    if (!file.startsWith(dist)) return new Response('forbidden', { status: 403 });
-    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(dist, 'index.html');
+    let decodedPath: string;
+    try { decodedPath = decodeURIComponent(url.pathname); } catch { return new Response('bad request', { status: 400 }); }
+    const rel = decodedPath.replace(/^\/+/, '') || 'index.html';
+    const distResolved = path.resolve(dist);
+    let file = path.resolve(distResolved, rel);
+    if (file !== distResolved && !file.startsWith(distResolved + path.sep)) return new Response('forbidden', { status: 403 });
+    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(distResolved, 'index.html');
     const type = MIME_BY_EXT[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
     return new Response(fs.readFileSync(file), { headers: { 'content-type': type, ...(type.startsWith('text/html') ? { 'content-security-policy': APP_CSP } : {}) } });
   };

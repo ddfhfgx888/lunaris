@@ -81,13 +81,13 @@ function MiniPicker({ icon, label, value, none, items, onPick }: { icon: React.R
   );
 }
 
-export function ChatView({ brand, logoUrl, email, displayName, personalizationPref, balance, plan, models, lockedModels, isAdmin, ops, orgs, canCreateOrg, searchEnabled, searchPref: searchPref0, sandboxEnabled, codeEngines, theme, onTheme, focusPref, speechEnabled, transcribeEnabled, researchEnabled, allowAutoApproval, toolApproval, onAdmin, onConsole, onSwitchOrg, onRefresh, onLogout }: {
+export function ChatView({ brand, logoUrl, email, displayName, personalizationPref, balance, plan, models, lockedModels, isAdmin, orgs, canCreateOrg, searchEnabled, searchPref: searchPref0, sandboxEnabled, codeEngines, theme, onTheme, focusPref, speechEnabled, transcribeEnabled, researchEnabled, allowAutoApproval, toolApproval, onConsole, onSwitchOrg, onRefresh, onLogout }: {
   brand: string; logoUrl?: string | null; email: string; displayName?: string | null;
   personalizationPref?: { nickname?: string; greetingName?: string; showGreetingName?: boolean; personaName?: string };
-  balance: number; plan?: string; models: Model[]; lockedModels?: Model[]; isAdmin: boolean; ops?: boolean; orgs: OrgInfo[]; canCreateOrg?: boolean;
+  balance: number; plan?: string; models: Model[]; lockedModels?: Model[]; isAdmin: boolean; orgs: OrgInfo[]; canCreateOrg?: boolean;
   searchEnabled: boolean; searchPref?: SearchMode; sandboxEnabled: boolean; codeEngines?: { pi?: { local: boolean; cloud: boolean } }; theme: Theme; onTheme: (t: Theme) => void; focusPref?: Partial<Focus>; speechEnabled?: boolean;
   transcribeEnabled: boolean; researchEnabled: boolean; allowAutoApproval: boolean; toolApproval: 'ask' | 'auto' | 'turbo';
-  onAdmin: () => void; onConsole: () => void; onSwitchOrg: (id: string) => void; onRefresh: () => void; onLogout: () => void;
+  onConsole: () => void; onSwitchOrg: (id: string) => void; onRefresh: () => void; onLogout: () => void;
 }) {
   const { can, plan: planInfo } = usePlan();
   const refreshPlan = useRefreshPlan();
@@ -1134,8 +1134,8 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       onPin={async c => { await api(`/chats/${c.id}`, 'PATCH', { pinned: !c.pinned }); loadChats(); }}
       onRename={async c => { const t = await promptDialog({ title: tr('重命名对话'), defaultValue: c.title, confirmText: tr('保存') }); if (t?.trim()) { await api(`/chats/${c.id}`, 'PATCH', { title: t.trim() }); loadChats(); if (c.id === chatId) setChatTitle(t.trim()); } }}
       onDelete={async c => { if (!(await confirmDialog({ title: tr('删除对话'), message: tr('确定删除「{0}」吗？删除后无法恢复。', c.title || tr('新对话')), confirmText: tr('删除'), danger: true }))) return; await api(`/chats/${c.id}`, 'DELETE'); if (c.id === chatId) newChat(); loadChats(); }}
-      isAdmin={isAdmin || !!ops} canConsole={canConsole} canCreateOrg={canCreateOrg}
-      onSettings={openSettings} onAccount={() => openSettings('profile')} onAdmin={onAdmin} onConsole={onConsole} onImport={() => setImportOpen(true)} onLogout={onLogout}
+      canConsole={canConsole} canCreateOrg={canCreateOrg}
+      onSettings={openSettings} onAccount={() => openSettings('profile')} onConsole={onConsole} onImport={() => setImportOpen(true)} onLogout={onLogout}
       theme={theme} onTheme={onTheme} onClose={() => setSidebar(false)}
     />
   );

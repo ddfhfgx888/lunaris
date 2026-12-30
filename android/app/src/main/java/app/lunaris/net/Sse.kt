@@ -36,4 +36,13 @@ class SseParser {
         }
         return out
     }
+
+    /** 流结束时冲洗尚未以空行结尾的末帧事件，防止 EOF 丢帧。 */
+    fun flush(): List<Pair<String, String>> {
+        if (buf.isBlank()) {
+            buf.clear()
+            return emptyList()
+        }
+        return feed("\n\n")
+    }
 }

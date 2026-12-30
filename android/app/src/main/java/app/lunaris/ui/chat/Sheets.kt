@@ -474,9 +474,20 @@ private fun SandboxedWebView(html: String, height: androidx.compose.ui.unit.Dp =
                 settings.domStorageEnabled = false
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
+                settings.blockNetworkLoads = true
                 settings.setGeolocationEnabled(false)
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                }
+                webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onPermissionRequest(request: android.webkit.PermissionRequest) { request.deny() }
+                    override fun onJsAlert(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean { result?.cancel(); return true }
+                    override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: android.webkit.JsResult?): Boolean { result?.cancel(); return true }
+                    override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: android.webkit.JsPromptResult?): Boolean { result?.cancel(); return true }
                 }
                 setBackgroundColor(android.graphics.Color.WHITE)
             }

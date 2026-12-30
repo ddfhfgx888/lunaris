@@ -16,6 +16,7 @@ class VoiceRecorder(private val context: Context) {
     fun maxAmplitude(): Int = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
 
     fun start() {
+        if (recorder != null) cancel()
         val f = File(context.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
         fun tryStart(audioSource: Int): MediaRecorder {
             @Suppress("DEPRECATION")

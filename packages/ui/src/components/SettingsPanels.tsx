@@ -539,6 +539,10 @@ export function ReflectPanel() {
     setBusy(true); setErr('');
     try { const r = await api<Reflection>('/me/reflect', 'POST', { period }); await load(); setOpen(r.id); } catch (x) { setErr(failMsg(x)); } finally { setBusy(false); }
   }
+  async function del(id: string) {
+    setErr('');
+    try { await api(`/me/reflections/${id}`, 'DELETE'); if (open === id) setOpen(null); await load(); } catch (x) { setErr(failMsg(x)); }
+  }
   return (
     <div>
       <p className="text-[13px] text-[var(--lx-text-2)] mb-3">{tr('让模型回顾你最近的对话，总结做了什么、有哪些进展和值得跟进的事。会调用模型，产生少量用量。')}</p>
@@ -548,9 +552,12 @@ export function ReflectPanel() {
       <div className="flex flex-col gap-2 mt-3">
         {list?.map(r => (
           <div key={r.id} className="rounded-xl bg-[var(--lx-card)]">
-            <button type="button" className="w-full text-left p-4 flex items-center gap-3" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
-              <span className="flex-1">{r.title || (r.period === 'month' ? tr('月度回顾') : tr('周回顾'))}</span><span className="text-xs text-[var(--lx-text-3)]">{new Date(r.createdAt).toLocaleDateString(locale)}</span>
-            </button>
+            <div className="flex items-center gap-2 pr-3">
+              <button type="button" className="flex-1 text-left p-4 flex items-center gap-3" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
+                <span className="flex-1">{r.title || (r.period === 'month' ? tr('月度回顾') : tr('周回顾'))}</span><span className="text-xs text-[var(--lx-text-3)]">{new Date(r.createdAt).toLocaleDateString(locale)}</span>
+              </button>
+              <Button size="sm" variant="ghost" onClick={() => void del(r.id)}>{tr('删除')}</Button>
+            </div>
             {open === r.id && <div className="px-4 pb-4 text-sm whitespace-pre-wrap leading-relaxed">{r.content}</div>}
           </div>
         ))}
@@ -602,6 +609,10 @@ export function CodePanel() {
     e.preventDefault(); setMsg(null);
     try { await api('/me/git', 'PUT', git); setGitSet(true); setGit({ ...git, token: '' }); setMsg({ ok: true, text: tr('已保存') }); } catch (x) { setMsg({ ok: false, text: failMsg(x) }); }
   }
+  async function clearGit() {
+    setMsg(null);
+    try { await api('/me/git', 'DELETE'); setGitSet(false); setGit({ username: '', token: '', name: '', email: '' }); setMsg({ ok: true, text: tr('已清除') }); } catch (x) { setMsg({ ok: false, text: failMsg(x) }); }
+  }
   return (
     <div>
       <H>{tr('新会话默认值')}</H>
@@ -614,7 +625,11 @@ export function CodePanel() {
         <label className="flex flex-col gap-1 text-sm">{tr('访问令牌')}<Input type="password" autoComplete="off" value={git.token} onChange={e => setGit({ ...git, token: e.target.value })} placeholder={gitSet ? tr('留空表示不修改') : ''} required={!gitSet} /></label>
         <label className="flex flex-col gap-1 text-sm">{tr('提交者名称')}<Input value={git.name} onChange={e => setGit({ ...git, name: e.target.value })} /></label>
         <label className="flex flex-col gap-1 text-sm">{tr('提交者邮箱')}<Input type="email" value={git.email} onChange={e => setGit({ ...git, email: e.target.value })} /></label>
-        <div className="col-span-full flex items-center gap-3"><Button type="submit" variant="primary">{tr('保存')}</Button><Note m={msg} /></div>
+        <div className="col-span-full flex items-center gap-3">
+          <Button type="submit" variant="primary">{tr('保存')}</Button>
+          {gitSet && <Button type="button" variant="danger" onClick={() => void clearGit()}>{tr('清除凭据')}</Button>}
+          <Note m={msg} />
+        </div>
       </form>
     </div>
   );

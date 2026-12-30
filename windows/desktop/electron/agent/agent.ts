@@ -216,6 +216,10 @@ export class LocalAgent {
         ...(riskReason ? { riskReason } : {}),
       };
       const ans = await this.confirmer(call, PI_CODE_SPEC, req, signal);
+      if (ans === 'always' && !req.alwaysAsk) {
+        this.policy.modes[PI_CODE_SPEC.name] = 'allow';
+        this.onPolicyChanged();
+      }
       return ans !== 'deny';
     };
 
@@ -260,7 +264,12 @@ export class LocalAgent {
     if (mode === 'deny') return { ok: false, text: `已禁止：用户禁用了工具 ${spec.name}` };
     const callMode = call.policy?.mode;
     const isTurbo = callMode === 'turbo';
-    const execOpts = { turbo: isTurbo, extraRoots: this.sessionRoots };
+    const isPlan = callMode === 'plan';
+    const forceConfirm = !!(call.policy?.forceConfirm || call.policy?.untrustedSeen);
+    if (isPlan && spec.mutating && spec.name !== 'request_access') {
+      return { ok: false, text: `当前为计划（只读）模式，已阻止写入/执行类工具 ${spec.name}` };
+    }
+    const execOpts = { turbo: isTurbo && !forceConfirm, extraRoots: this.sessionRoots };
     try {
       // 自主申报权限（所有模式均可用）：始终交由用户确认，同意后立即授予目录与操作权限
       if (builtin && spec.name === 'request_access') {
@@ -276,11 +285,11 @@ export class LocalAgent {
         return { ok: true, text: parts.join('\n') };
       }
       const totalRoots = this.policy.roots.length + this.sessionRoots.length;
-      if (!isTurbo && builtin && NEEDS_ROOT.has(spec.name) && totalRoots === 0) await this.ensureRoot();
+      if (!execOpts.turbo && builtin && NEEDS_ROOT.has(spec.name) && totalRoots === 0) await this.ensureRoot();
       const req: ConfirmRequest = builtin
         ? await builtin.describe(call.args, this.policy, execOpts)
         : { title: tr('调用 MCP 工具 {0} · {1}', mcpTool!.server, mcpTool!.toolName), detail: JSON.stringify(call.args, null, 2), kind: 'command' };
-      const needsConfirm = req.alwaysAsk
+      const needsConfirm = req.alwaysAsk || (forceConfirm && spec.mutating)
         ? true
         : isTurbo || callMode === 'auto' || this.sessionOps.has(spec.name)
           ? false

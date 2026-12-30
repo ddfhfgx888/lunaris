@@ -1,5 +1,4 @@
-import { OpsPanel } from './components/AdminProtection';
-import { initialScope, applyLangScope } from './i18n';
+import { applyLangScope } from './i18n';
 import { tr } from './i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { applyAppearance, syncFromServer } from './lib/appearance';
@@ -11,13 +10,12 @@ import { SESSION_EXPIRED_EVENT } from './lib/draft';
 import { SavedAccountsOnLogin } from './components/AccountMenu';
 import { CrashScreen, ErrorBoundary } from './components/ErrorBoundary';
 import { showToast, ToastHost } from './lib/copy';
-import { confirmDialog, DialogHost } from './lib/dialogs';
+import { DialogHost } from './lib/dialogs';
 import { Button } from './components/Button';
 import { exchangeOAuthCode, oauthErrorText, takeOAuthResult, type AuthBoot } from './lib/authExtras';
-import { Admin } from './components/Admin';
 import type { BrandConfig } from './components/AdminBrand';
 import { AuthView } from './components/AuthView';
-import { SupportDesk } from './components/SupportDesk';
+import { EnterprisePortal } from './components/EnterprisePortal';
 import { configureHelp } from './lib/help';
 import { SupportWidget, type SupportBoot } from './components/SupportWidget';
 import { SharedChatPage } from './components/SharedChatPage';
@@ -29,7 +27,6 @@ import { TeamSetup } from './components/TeamSetup';
 import { LockedDialog } from './components/TeamUi';
 import { TEAM_NAV_EVENT, useTeamLockedPrompt, type InviteCard, type SetupStep, type TeamNav, type TeamTab } from './lib/team';
 import { rememberTeamLink, takeTeamLink } from './lib/teamLink';
-import { SetupView } from './components/SetupView';
 import { SetupWizard } from './components/SetupWizard';
 import { DeviceAuthorize } from './components/DeviceAuthorize';
 import type { Theme } from './components/Sidebar';
@@ -47,7 +44,7 @@ type Boot = AuthBoot & {
   /** 客服系统公开配置 */
   support?: SupportBoot;
 };
-type Me = { id: string; email: string; displayName?: string | null; avatarUrl?: string | null; mustChangePassword?: boolean; platformRole?: string; balance: number; balanceAmount?: number; currency?: string; plan?: string; preferences?: { memory?: boolean; toolApproval?: 'ask' | 'auto' | 'turbo'; searchMode?: 'auto' | 'on' | 'off'; focus?: Record<string, unknown>; personalization?: { nickname?: string; greetingName?: string; showGreetingName?: boolean; personaName?: string } } };
+type Me = { realtimeModel?: string; id: string; email: string; displayName?: string | null; avatarUrl?: string | null; mustChangePassword?: boolean; platformRole?: string; balance: number; balanceAmount?: number; currency?: string; plan?: string; preferences?: { memory?: boolean; toolApproval?: 'ask' | 'auto' | 'turbo'; searchMode?: 'auto' | 'on' | 'off'; focus?: Record<string, unknown>; personalization?: { nickname?: string; greetingName?: string; showGreetingName?: boolean; personaName?: string } } };
 
 function isDarkTheme(t: Theme) {
   return t === 'dark' || (t === 'system' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches);
@@ -121,9 +118,8 @@ function LunarisAppInner({ host }: LunarisAppProps) {
   const [models, setModels] = useState<Model[]>([]);
   const [lockedModels, setLockedModels] = useState<Model[]>([]); // 套餐档位不够的模型（灰显、不可选）
   const [modelsReady, setModelsReady] = useState(false); // 避免登录后 /me 先返回、/models 尚未返回时误闪配置页
-  const [setup, setSetup] = useState(false);
-  const [adminTab, setAdminTab] = useState<string | undefined>(); // 添加渠道后直接到“渠道与模型”，接着导入模型
-  const [view, setView] = useState<'chat' | 'admin' | 'console' | 'team-setup'>(initialScope === 'admin' || location.hash.startsWith('#admin/') ? 'admin' : 'chat');
+  const [view, setView] = useState<'chat' | 'console' | 'team-setup'>('chat');
+  const isPortalPath = /\/(admin|staff|support-desk)\/?$/.test(location.pathname);
   const [orgs, setOrgs] = useState<OrgInfo[]>([]);
   const [invite, setInvite] = useState(() => new URLSearchParams(location.search).get('invite') ?? undefined);
   const inviteRef = useRef(invite); // 登录后还要处理的邀请；处理一次就清空
@@ -166,7 +162,7 @@ function LunarisAppInner({ host }: LunarisAppProps) {
       } else if (oauth.error) {
         if (hasTokens()) showToast(oauthErrorText(oauth.error), 'err'); else setAuthErr(oauthErrorText(oauth.error));
       } else if (oauth.linked) showToast(tr('已绑定第三方账号'));
-      if (hasTokens()) {
+      if (!isPortalPath && hasTokens()) {
         try {
           // 打开邀请链接的人先看清是哪个团队再决定；凭邀请注册的新账号已经加入，直接切过去
           const pending = inviteRef.current;
@@ -205,18 +201,11 @@ function LunarisAppInner({ host }: LunarisAppProps) {
     } catch { if (!ready.current) setOffline(true); } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  // 从后台返回应用后，浏览器后退可以再回到后台的那一页
-  useEffect(() => {
-    const on = () => { if (location.hash.startsWith('#admin/')) setView('admin'); };
-    window.addEventListener('popstate', on);
-    return () => window.removeEventListener('popstate', on);
-  }, []);
-  // 管理后台可以单独选语言；两边不同时进出后台会刷新一次
-  useEffect(() => { if (me) applyLangScope(view === 'admin' && me.platformRole === 'admin' ? 'admin' : 'app'); }, [me, view]);
+  useEffect(() => { if (!isPortalPath && me) applyLangScope('app'); }, [isPortalPath, me]);
   // 只刷新套餐与用量（对话结束、切换额外用量后调用，比整页 load 轻）
   const refreshPlan = useCallback(() => { api<PlanInfo>('/me/plan').then(setPlanInfo).catch(() => {}); }, []);
 
-  const inTeamSpace = !!me && view !== 'admin' && orgs.some(o => o.active && o.type === 'team');
+  const inTeamSpace = !isPortalPath && !!me && orgs.some(o => o.active && o.type === 'team');
   useEffect(() => { // 团队空间用自己的强调色
     if (inTeamSpace) document.body.dataset.space = 'team'; else delete document.body.dataset.space;
     return () => { delete document.body.dataset.space; };
@@ -264,19 +253,30 @@ function LunarisAppInner({ host }: LunarisAppProps) {
   const dark = isDarkTheme(theme);
   const logoUrl = (dark ? boot.brand.logoDarkUrl || boot.brand.logoUrl : boot.brand.logoUrl) || null;
 
-  // 独立客服专管工作台（/app/support-desk 或 /support-desk）：完全独立于普通用户账号体系
-  if (/\/support-desk\/?$/.test(location.pathname)) {
-    return <SupportDesk brandName={brand} logoUrl={logoUrl} />;
+  // 1. 首次部署：无论打开哪个路径，第一屏均强制进入初始化配置向导
+  if (boot.setupWizard || boot.needsDatabase) {
+    return <SetupWizard key={boot.needsDatabase ? 'db' : 'admin'} needsDatabase={!!boot.needsDatabase} onDone={() => { setLoading(true); load(); }} />;
   }
-  // 公开只读对话分享页（/app/share/<token> 或 /share/<token>）：无需登录即可浏览
+
+  // 2. 独立企业内部系统（/app/admin、/app/staff、/app/support-desk）：管理员、运营与客服统一门户，与普通用户端完全分离
+  if (isPortalPath) {
+    return (
+      <EnterprisePortal
+        brand={brand}
+        logoUrl={logoUrl}
+        initialMode={/\/support-desk\/?$/.test(location.pathname) ? 'support' : 'admin'}
+        onBrandUpdated={next => {
+          setBoot(prev => (prev ? { ...prev, brand: next } : prev));
+          applyBrandMeta(next);
+        }}
+      />
+    );
+  }
+
+  // 3. 公开只读对话分享页（/app/share/<token> 或 /share/<token>）：无需登录即可浏览
   const shareMatch = /\/share\/([A-Za-z0-9_-]{16,64})\/?$/.exec(location.pathname);
   if (shareMatch) {
     return <SharedChatPage token={shareMatch[1]} brandName={brand} logoUrl={logoUrl} theme={theme} onTheme={setTheme} />;
-  }
-
-  // 空实例：先走初始化向导（已有令牌的旧账号信息一律忽略）
-  if (boot.setupWizard) {
-    return <SetupWizard key={boot.needsDatabase ? 'db' : 'admin'} needsDatabase={!!boot.needsDatabase} onDone={() => { setLoading(true); load(); }} />;
   }
 
   if (new URLSearchParams(location.search).get('support') === '1') {
@@ -313,9 +313,9 @@ function LunarisAppInner({ host }: LunarisAppProps) {
     return <ForcedPasswordView brand={brand} logoUrl={logoUrl} email={me.email} onDone={() => { setLoading(true); load(); }}
       onLogout={() => { setTokens(null); setMe(null); }} />;
   }
-  // /device：设备码授权页（Lunaris Code 命令行等），登录后显示
-  if (location.pathname === '/device') {
-    return <DeviceAuthorize brand={brand} onDone={() => location.assign('/')} />;
+  // /device 或 /app/device：设备码授权页（Lunaris Code 命令行等），登录后显示
+  if (location.pathname === '/device' || location.pathname === '/app/device') {
+    return <DeviceAuthorize brand={brand} onDone={() => location.assign('/app/')} />;
   }
   const isAdmin = me.platformRole === 'admin';
   const activeOrg = orgs.find(o => o.active);
@@ -327,6 +327,7 @@ function LunarisAppInner({ host }: LunarisAppProps) {
       {joining && <JoinDialog token={joining} onClose={() => setJoining('')} onJoined={goSpace} />}
       {picking && <TeamPicker orgs={orgs} notMember={picking === 'not-member'} canCreate={canCreateTeam} onPick={id => void openTeamPlan(id)} onCreate={() => { setPicking(null); setSetupAt(s => ({ n: s.n + 1 })); setView('team-setup'); }} onClose={() => setPicking(null)} />}
       {locked.open && activeOrg?.type === 'team' && <LockedDialog canManage={activeOrg.permissions.includes('billing:manage')} onClose={locked.close} />}
+      <SupportWidget isLoggedIn={true} config={boot.support} brandName={brand} source="app" />
     </>
   );
   if (view === 'team-setup') {
@@ -352,38 +353,20 @@ function LunarisAppInner({ host }: LunarisAppProps) {
       </PlanRefreshCtx.Provider></PlanCtx.Provider>
     );
   }
-  if (me.platformRole === 'ops' && view === 'admin') return <OpsPanel back={()=>setView('chat')}/>;
-  if (isAdmin && view === 'admin' && !setup) {
-    return (
-      <Admin
-        brandName={brand}
-        onBrandUpdated={next => {
-          setBoot(prev => (prev ? { ...prev, brand: next } : prev));
-          applyBrandMeta(next);
-        }}
-        initialTab={adminTab}
-        onBack={() => { setAdminTab(undefined); setView('chat'); load(); }}
-        onAddChannel={() => setSetup(true)}
-      />
-    );
-  }
   if (!modelsReady) return <div className="h-full bg-[var(--lx-bg)]" />;
   // 有模型但当前套餐都不能用（只有锁定的）：仍进入对话页，能看历史、能升级，不是“还没配置模型”
   const noModels = models.length === 0 && lockedModels.length === 0;
-  if (setup || (isAdmin && noModels && view !== 'admin')) {
-    return <SetupView onDone={() => { setSetup(false); setAdminTab('models'); setView('admin'); load(); }} cancelLabel={models.length || view === 'admin' ? undefined : tr('稍后添加')} onCancel={() => { setSetup(false); if (noModels) setView('admin'); }} />;
-  }
   if (noModels) {
-    return <div className="h-full grid place-items-center bg-[var(--lx-bg)] p-6 text-center text-[var(--lx-text-2)]">{tr('管理员尚未配置模型，请联系管理员。')}{teamLayer}</div>;
+    return <div className="h-full grid place-items-center bg-[var(--lx-bg)] p-6 text-center text-[var(--lx-text-2)]">{tr('平台正在初始化模型配置，请稍后再试。')}{teamLayer}</div>;
   }
   return (
     <PlanCtx.Provider value={planInfo}><PlanRefreshCtx.Provider value={refreshPlan}>
-      <ChatView key={activeOrg?.id} focusPref={me.preferences?.focus as any} personalizationPref={me.preferences?.personalization} displayName={me.displayName} onRefresh={load} brand={brand} logoUrl={logoUrl} email={me.email} balance={me.balanceAmount ?? me.balance} plan={me.plan} models={models} lockedModels={lockedModels} ops={me.platformRole==='ops'} isAdmin={isAdmin}
+      <ChatView key={activeOrg?.id} focusPref={me.preferences?.focus as any} personalizationPref={me.preferences?.personalization} displayName={me.displayName} onRefresh={load} brand={brand} logoUrl={logoUrl} email={me.email} balance={me.balanceAmount ?? me.balance} plan={me.plan} models={models} lockedModels={lockedModels} isAdmin={isAdmin}
         orgs={orgs} canCreateOrg={isAdmin || boot.orgCreation?.enabled !== false} searchEnabled={!!boot.searchConfigured} sandboxEnabled={!!boot.sandboxConfigured} codeEngines={boot.codeEngines} theme={theme} onTheme={setTheme}
         speechEnabled={!!boot.speechConfigured} transcribeEnabled={!!boot.transcribeConfigured} researchEnabled={!!boot.researchConfigured}
         allowAutoApproval={boot.allowAutoApproval !== false} toolApproval={boot.allowAutoApproval !== false && (me.preferences?.toolApproval === 'auto' || me.preferences?.toolApproval === 'turbo') ? me.preferences.toolApproval : 'ask'}
         searchPref={asSearchMode(me.preferences?.searchMode)}
-        onAdmin={() => setView('admin')} onConsole={() => { setTeamNav(undefined); setView('console'); }}
+        onConsole={() => { setTeamNav(undefined); setView('console'); }}
         onSwitchOrg={goSpace}
         onLogout={() => { void signOutAccount(me.id); }} />
       {teamLayer}

@@ -1254,7 +1254,10 @@ private fun Live2DWebViewStage(
     onStageError: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val allowedHost = remember(url) { runCatching { Uri.parse(url).host.orEmpty() }.getOrDefault("") }
+    val allowedUri = remember(url) { runCatching { Uri.parse(url) }.getOrNull() }
+    val allowedHost = allowedUri?.host.orEmpty()
+    val allowedScheme = allowedUri?.scheme.orEmpty()
+    val allowedPort = allowedUri?.port ?: -1
     var activeView by remember { mutableStateOf<WebView?>(null) }
 
     DisposableEffect(Unit) {
@@ -1289,10 +1292,19 @@ private fun Live2DWebViewStage(
                 settings.loadWithOverviewMode = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
                 settings.mediaPlaybackRequiresUserGesture = false
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        return request.url.host != allowedHost
+                        val u = request.url
+                        val sameOrigin = u.scheme.equals(allowedScheme, true) &&
+                            u.host.equals(allowedHost, true) &&
+                            u.port == allowedPort
+                        val safePath = (u.path ?: "").startsWith("/app")
+                        return !(sameOrigin && safePath)
                     }
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                         if (request.isForMainFrame) {

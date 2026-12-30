@@ -124,7 +124,7 @@ export function VideoOptionsPopover({
     if (opts.resolution && !media.resolutions?.includes(opts.resolution)) fix.resolution = '';
     if (opts.duration > 0 && !media.durations?.includes(opts.duration)) fix.duration = 0;
     if (Object.keys(fix).length) onChange({ ...opts, ...fix });
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cur?.id, opts.model, opts.aspect, opts.resolution, opts.duration]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const customParts = [
     opts.aspect,

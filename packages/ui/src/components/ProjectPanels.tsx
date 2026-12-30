@@ -3,7 +3,7 @@ import { locale, tr } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { SearchCheck, ChevronDown, ChevronRight, Ellipsis, FileCode2, Maximize2, Minimize2, FileText, Filter, Folder, FolderUp, LayoutGrid, List, ListTree, Lightbulb, Plus, Search, Square, Trash2, X } from 'lucide-react';
-import { api, ApiError, apiUpload } from '../lib/api';
+import { api, ApiError, apiRaw, apiUpload } from '../lib/api';
 import { confirmDialog } from '../lib/dialogs';
 import { showToast } from '../lib/copy';
 import { EASE_DRAWER, EASE_OUT, useEscapeLayer, useReducedMotion } from '../lib/overlay';
@@ -272,7 +272,24 @@ export function LibraryPanel({ projectId, onClose, onOpenArtifact, refreshKey }:
     setBusy(''); setMsg(tr('已添加 {0} 个文件{1}', files.length - bad, bad ? tr('，{0} 个失败', bad) : '')); load();
   }
   const del = async (e: Entry) => { if (e.kind !== 'file' || !(await confirmDialog({ title: tr('删除文件'), message: tr('确定删除「{0}」吗？', e.name), danger: true }))) return; try { await api(`/projects/${projectId}/files/${e.id}`, 'DELETE'); load(); } catch (x) { setMsg(x instanceof ApiError ? x.message : tr('删除失败')); } };
-  const openEntry = (e: Entry) => { if (e.kind === 'artifact' && e.chatId && e.identifier) onOpenArtifact(e.chatId, e.identifier); };
+  const openEntry = (e: Entry) => {
+    if (e.kind === 'artifact' && e.chatId && e.identifier) {
+      onOpenArtifact(e.chatId, e.identifier);
+      return;
+    }
+    if (e.kind === 'file') {
+      void apiRaw(`/files/${e.id}`).then(async r => {
+        if (!r.ok) return;
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = e.name.split('/').pop() || 'file';
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }).catch(() => {});
+    }
+  };
   const toggle = (p: string) => setOpen(s => { const x = new Set(s); if (x.has(p)) x.delete(p); else x.add(p); return x; });
 
   const fileRow = (e: Entry, depth: number) => (
@@ -330,7 +347,11 @@ export function LibraryPanel({ projectId, onClose, onOpenArtifact, refreshKey }:
         {view !== 'grid' && (
           <div className="grid grid-cols-[1fr_64px_56px_24px] gap-2 px-1 pb-1 text-[12px] text-[var(--lx-text-3)] border-b border-[var(--lx-border)]"><span className="pl-6">{tr('名称')}</span><span>{tr('修改日期')}</span><span>{tr('大小')}</span><span /></div>
         )}
-        {view === 'tree' || view === 'list' ? renderNode(root, 0) : (
+        {view === 'tree' ? renderNode(root, 0) : view === 'list' ? (
+          <div className="flex flex-col">
+            {shown.map(e => fileRow(e, 0))}
+          </div>
+        ) : (
           <div className="grid grid-cols-2 gap-3 pt-3">
             {shown.map(e => (
               <button key={e.id} type="button" onClick={() => openEntry(e)} className="flex flex-col gap-1 p-3 rounded-xl border border-[var(--lx-border)] hover:bg-[var(--lx-card)] text-left min-w-0">

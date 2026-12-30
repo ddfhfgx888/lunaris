@@ -34,9 +34,9 @@ async function auth(origin) {
       method:'POST',redirect:'error',body:new URLSearchParams(fields),
       signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])
     });
-    const data=await r.json();
+    const data=await r.json().catch(()=>({}));
     if(!r.ok && !['authorization_pending','slow_down'].includes(data.error))
-      throw Error(data.error_description || data.message || data.error || String(r.status));
+      throw Error(data.error_description || data.message || data.error || ('HTTP '+r.status));
     return data;
   }
   function accept(data) {
@@ -48,7 +48,7 @@ async function auth(origin) {
     const d=await post('code',{client_name:'Lunaris Code CLI',scope:'v1:chat'});
     if(!d.device_code || !d.user_code) throw Error('未取得设备码');
     console.error('在浏览器登录并核对设备码',origin+'/device?user_code='+encodeURIComponent(d.user_code),clean(d.user_code));
-    const until=Date.now()+d.expires_in*1000;
+    const until=Date.now()+(Number(d.expires_in)||300)*1000;
     let seconds=Math.max(1, Number(d.interval)||5);
     while(Date.now()<until){
       await sleep(seconds*1000,undefined,{signal});
@@ -65,6 +65,10 @@ async function auth(origin) {
     refresh:async()=>{
       if(!refreshToken)throw Error('代理令牌已过期，请重新授权');
       return refreshing??=post('token',{grant_type:'refresh_token',refresh_token:refreshToken}).then(accept).finally(()=>{refreshing=undefined});
+    },
+    revoke:async()=>{
+      if(!refreshToken)return;
+      try{await fetch(origin+'/api/v1/agent/device/revoke',{method:'POST',body:new URLSearchParams({token:refreshToken}),signal:AbortSignal.timeout(3000)});}catch{}
     }
   };
 }
@@ -120,7 +124,8 @@ async function main(){
     const {baseUrl,key}=gateway.register('code');
     const res=await fetch(baseUrl+'/models',{headers:{Authorization:'Bearer '+key},signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])});
     if(!res.ok)throw Error('获取模型失败 HTTP '+res.status);
-    const models=(await res.json()).data.map(m=>m.id).filter(id=>typeof id==='string'&&id&&clean(id)===id&&!id.startsWith('-')&&!id.includes('\n'));
+    const body=await res.json().catch(()=>({}));
+    const models=(Array.isArray(body?.data)?body.data:[]).map(m=>m.id).filter(id=>typeof id==='string'&&id&&clean(id)===id&&!id.startsWith('-')&&!id.includes('\n'));
     if(o.models){console.log(models.join('\n'));return}
     if(o.setup){
       if(!models.length)throw Error('此账号暂无可用模型');
@@ -172,6 +177,7 @@ async function main(){
     rl?.close();
     await session?.dispose().catch(()=>{});
     await gateway.stop();
+    await tokens.revoke?.().catch(()=>{});
     fs.rmSync(temp,{recursive:true,force:true});
   }
 }

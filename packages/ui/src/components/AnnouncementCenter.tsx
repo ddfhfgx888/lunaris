@@ -1,5 +1,6 @@
 // 富内容公告（Web / Desktop 共用）：顶部克制横幅 + 富内容弹窗（支持 Markdown、配图、亮点指标卡、可一键切换的模型特惠卡、快捷行动按钮）。
 import { locale, tr } from '../i18n';
+import { safeHttpUrl } from '../lib/safeUrl';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, Bell, Cpu, ExternalLink, Info, Tag, X } from 'lucide-react';
 import { api, getHost, hostPlatform } from '../lib/api';
@@ -90,7 +91,8 @@ export function AnnouncementRichBody({
       onOpenSettings?.(target);
       onDone?.();
     } else if (type === 'open_url') {
-      getHost().openExternal(target);
+      const safe = safeHttpUrl(target);
+      if (safe) getHost().openExternal(safe);
     }
   };
 

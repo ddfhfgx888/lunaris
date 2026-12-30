@@ -72,6 +72,7 @@ class UpdateManager(private val context: Context, private val client: ApiClient)
     fun dismiss() {
         val s = _state.value
         if (s is UpdateState.Available && !s.info.force) _state.value = UpdateState.Idle
+        if (s is UpdateState.Ready && !s.info.force) _state.value = UpdateState.Idle
         if (s is UpdateState.Failed && !s.info.force) _state.value = UpdateState.Idle
     }
 
@@ -86,7 +87,15 @@ class UpdateManager(private val context: Context, private val client: ApiClient)
     }
 
     private fun fetch(info: UpdateInfo): File {
+        if (info.sha256.isBlank()) error(tr("服务端未提供安装包 SHA-256 校验值，出于安全策略已中止下载"))
+        if (!Regex("^[0-9A-Za-z._-]{1,64}$").matches(info.version)) error(tr("版本号格式异常，已拒绝下载"))
         val full = if (info.url.startsWith("/")) client.baseUrl.trimEnd('/') + info.url else info.url
+        val targetUri = Uri.parse(full)
+        val baseUri = Uri.parse(client.baseUrl)
+        val sameBase = targetUri.scheme.equals(baseUri.scheme, true) && targetUri.host.equals(baseUri.host, true)
+        if (!targetUri.scheme.equals("https", true) && !sameBase) {
+            error(tr("安装包下载地址不安全，仅允许 HTTPS 链接"))
+        }
         val dir = File(context.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val out = File(dir, "lunaris-${info.version}.apk")
         val conn = (URL(full).openConnection() as HttpURLConnection).apply { connectTimeout = 15000; readTimeout = 30000 }
@@ -109,7 +118,7 @@ class UpdateManager(private val context: Context, private val client: ApiClient)
                 }
             }
             val hex = md.digest().joinToString("") { "%02x".format(it) }
-            if (info.sha256.isNotBlank() && !hex.equals(info.sha256, ignoreCase = true)) {
+            if (!hex.equals(info.sha256.trim(), ignoreCase = true)) {
                 out.delete()
                 error(tr("安装包校验失败，已丢弃，请重试"))
             }

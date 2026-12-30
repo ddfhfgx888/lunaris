@@ -110,6 +110,9 @@ fun AuthScreen(
     onClearError: () -> Unit = {},
     inviteCode: String? = null,
     onCancelAdd: (() -> Unit)? = null,
+    totpRequired: Boolean = false,
+    onSubmitTotp: (String) -> Unit = {},
+    onCancelTotp: () -> Unit = {},
 ) {
     val c = LunarisTheme.colors
     val canRegister = boot.registration != "closed"
@@ -152,7 +155,7 @@ fun AuthScreen(
     val codeRow: @Composable (String) -> Unit = { purpose ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s2), verticalAlignment = Alignment.CenterVertically) {
             Field(code, { code = it.filter(Char::isDigit).take(6) }, tr("6 位验证码"), Modifier.weight(1f), keyboardType = KeyboardType.Number)
-            SecondaryButton(if (cooldown > 0) tr("{0} 秒", cooldown) else tr("获取验证码"), { sendCode(purpose, purpose != "login") }, enabled = email.contains("@") && cooldown == 0 && !sending)
+            SecondaryButton(if (cooldown > 0) tr("{0} 秒", cooldown) else tr("获取验证码"), { sendCode(purpose, true) }, enabled = email.contains("@") && cooldown == 0 && !sending)
         }
     }
     AuthFrame(boot.brand.name, subtitle) {
@@ -220,12 +223,30 @@ fun AuthScreen(
         if (onCancelAdd != null) TextAction(tr("取消，回到原来的账号"), onCancelAdd) else TextAction(tr("更换服务器"), onChangeServer)
     }
     gate?.let { g -> TurnstileDialog(widgetUrl, onToken = { t -> gate = null; g(t) }, onDismiss = { gate = null }) }
+    if (totpRequired) {
+        var totp by remember { mutableStateOf("") }
+        androidx.compose.ui.window.Dialog(onDismissRequest = onCancelTotp) {
+            Column(
+                Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(LunarisTheme.colors.surface).padding(Space.s4),
+                verticalArrangement = Arrangement.spacedBy(Space.s3),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(tr("两步验证"), style = MaterialTheme.typography.titleMedium, color = c.text)
+                Text(tr("请输入身份验证器中的 6 位动态验证码，或一次性备用恢复码"), style = MaterialTheme.typography.bodySmall, color = c.text2, textAlign = TextAlign.Center)
+                Field(totp, { totp = it.take(16) }, tr("6 位验证码或备用码"), Modifier.fillMaxWidth())
+                if (error != null) Text(error, color = c.danger, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                PrimaryButton(tr("验证并登录"), { onSubmitTotp(totp) }, Modifier.fillMaxWidth(), enabled = totp.trim().length >= 6, loading = busy)
+                TextAction(tr("取消"), onCancelTotp)
+            }
+        }
+    }
 }
 
-/** Cloudflare Turnstile 人机校验：用 WebView 加载服务器自带的校验页，拿到一次性令牌后回调；令牌每次提交都要重新取。 */
+/** 人机校验对话框（兼容 Turnstile / 腾讯云 / 阿里云弹出式验证码）：限制来源白名单、禁止本地文件访问并及时销毁 WebView。 */
 @Composable
 private fun TurnstileDialog(widgetUrl: String, onToken: (String) -> Unit, onDismiss: () -> Unit) {
     val latest by androidx.compose.runtime.rememberUpdatedState(onToken)
+    val allowedHost = remember(widgetUrl) { runCatching { android.net.Uri.parse(widgetUrl).host.orEmpty() }.getOrDefault("") }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).background(LunarisTheme.colors.surface).padding(Space.s4),
@@ -235,10 +256,44 @@ private fun TurnstileDialog(widgetUrl: String, onToken: (String) -> Unit, onDism
             androidx.compose.ui.viewinterop.AndroidView(
                 factory = { ctx ->
                     android.webkit.WebView(ctx).apply {
+                        layoutParams = android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        @Suppress("DEPRECATION")
+                        settings.allowFileAccessFromFileURLs = false
+                        @Suppress("DEPRECATION")
+                        settings.allowUniversalAccessFromFileURLs = false
                         setBackgroundColor(android.graphics.Color.WHITE)
                         val main = android.os.Handler(android.os.Looper.getMainLooper())
+                        webViewClient = object : android.webkit.WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: android.webkit.WebView, req: android.webkit.WebResourceRequest): Boolean {
+                                val u = req.url
+                                if (u.scheme == "lunaris" && u.host == "turnstile") {
+                                    val frag = u.fragment.orEmpty()
+                                    val tok = frag.substringAfter("token=", "").substringBefore("&")
+                                    if (tok.isNotBlank()) main.post { latest(android.net.Uri.decode(tok)) }
+                                    return true
+                                }
+                                val host = u.host.orEmpty().lowercase()
+                                val trusted = u.scheme.equals("https", true) && (
+                                    host == allowedHost.lowercase() ||
+                                        host.endsWith(".cloudflare.com") ||
+                                        host.endsWith(".qq.com") ||
+                                        host.endsWith(".captcha.qcloud.com") ||
+                                        host.endsWith(".alicdn.com") ||
+                                        host.endsWith(".aliyuncs.com") ||
+                                        host.endsWith(".hcaptcha.com") ||
+                                        host.endsWith(".google.com") ||
+                                        host.endsWith(".gstatic.com")
+                                )
+                                return !trusted
+                            }
+                        }
                         addJavascriptInterface(object {
                             @android.webkit.JavascriptInterface
                             fun onTurnstileToken(token: String) { main.post { latest(token) } }
@@ -246,7 +301,11 @@ private fun TurnstileDialog(widgetUrl: String, onToken: (String) -> Unit, onDism
                         loadUrl(widgetUrl)
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(260.dp),
+                onRelease = {
+                    runCatching { it.stopLoading() }
+                    runCatching { it.destroy() }
+                },
+                modifier = Modifier.fillMaxWidth().height(380.dp),
             )
             TextAction(tr("取消"), onDismiss)
         }

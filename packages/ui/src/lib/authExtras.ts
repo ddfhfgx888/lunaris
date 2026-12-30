@@ -1,6 +1,6 @@
 // 登录扩展（邮箱验证码、找回密码、第三方登录、Turnstile）在前端用到的类型与小工具。见 api/CHANGES.md 对应一节。
 import { tr } from '../i18n';
-import { api, apiUrl, getHost, hostPlatform, type Tokens } from './api';
+import { api, apiUrl, getHost, hostPlatform, resolveApiUrl, type Tokens } from './api';
 
 /** bootstrap 里与登录方式有关的字段（只含公开信息） */
 export type AuthBoot = {
@@ -74,7 +74,7 @@ export async function nativeGoogleLogin(provider = 'google'): Promise<Tokens> {
 /** 原生客户端绑定 Google：用系统浏览器打开一次性绑定地址，完成后回到应用刷新 */
 export async function nativeGoogleLink(provider = 'google') {
   const r = await api<{ url: string }>('/me/identities/' + provider + '/link', 'POST', { return: '/' });
-  getHost().openExternal(new URL(r.url, location.origin).href);
+  getHost().openExternal(resolveApiUrl(r.url));
 }
 
 export function startGoogleLogin(provider = 'google') {

@@ -562,6 +562,29 @@ func (m *Manager) RedirectURL(ctx context.Context, key string) string {
 	return u
 }
 
+// PrivateRedirectURL returns a short-lived SigV4 presigned GET URL for private/authenticated objects,
+// intentionally bypassing unauthenticated PublicBaseURL redirects.
+func (m *Manager) PrivateRedirectURL(ctx context.Context, key string) string {
+	m.mu.RLock()
+	cfg, st, local := m.cfg, m.active, m.local
+	m.mu.RUnlock()
+	if st == local || !cfg.PresignRedirect {
+		return ""
+	}
+	s3, ok := st.(*S3Store)
+	if !ok {
+		return ""
+	}
+	if _, err := st.Head(ctx, key); err != nil {
+		return ""
+	}
+	u, err := s3.PresignGetSigned(key, time.Duration(cfg.PresignTTLSeconds)*time.Second)
+	if err != nil {
+		return ""
+	}
+	return u
+}
+
 func (m *Manager) Test(ctx context.Context) (time.Duration, error) {
 	m.mu.RLock()
 	st := m.active

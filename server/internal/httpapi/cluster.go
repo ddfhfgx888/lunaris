@@ -410,7 +410,27 @@ func (s *Server) executeAsyncJob(ctx context.Context, j *AsyncJob) {
 	s.activeJobs.Add(1)
 	defer s.activeJobs.Add(-1)
 
+	// 后台租约续期：避免耗时超过 2 分钟的任务被其他 Worker 误回收导致并发重跑
+	renewDone := make(chan struct{})
+	go func() {
+		tk := time.NewTicker(45 * time.Second)
+		defer tk.Stop()
+		for {
+			select {
+			case <-renewDone:
+				return
+			case <-ctx.Done():
+				return
+			case <-tk.C:
+				_, _ = s.DB.Exec(context.WithoutCancel(ctx),
+					`UPDATE async_jobs SET lease_until = now() + interval '2 minutes' WHERE id=$1 AND status='running' AND worker_instance=$2`,
+					j.ID, s.instanceID)
+			}
+		}
+	}()
+
 	res, err := s.dispatchAsyncJob(ctx, j)
+	close(renewDone)
 	finCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 
@@ -498,6 +518,24 @@ func (s *Server) dispatchAsyncJob(ctx context.Context, j *AsyncJob) (any, error)
 			return nil, fmt.Errorf("webhook status %d", resp.StatusCode)
 		}
 		return map[string]any{"status": resp.StatusCode}, nil
+
+	case "email.send":
+		var p struct {
+			Kind    string `json:"kind"`
+			To      string `json:"to"`
+			Subject string `json:"subject"`
+			Text    string `json:"text"`
+			HTML    string `json:"html"`
+		}
+		if err := json.Unmarshal(j.Payload, &p); err != nil || strings.TrimSpace(p.To) == "" || strings.TrimSpace(p.Subject) == "" {
+			return nil, errors.New("missing email recipient or subject")
+		}
+		kind := p.Kind
+		if kind == "" {
+			kind = "async"
+		}
+		s.enqueueMail(kind, mailerMessage{To: p.To, Subject: p.Subject, Text: p.Text, HTML: p.HTML})
+		return map[string]any{"queued": true, "to": p.To}, nil
 
 	case "maintenance.cleanup":
 		s.failInterruptedReplies(ctx)

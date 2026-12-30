@@ -14,9 +14,10 @@ import java.util.concurrent.atomic.AtomicInteger
 class SpeechPlayer(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private val seq = AtomicInteger(0)
-    private var player: MediaPlayer? = null
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    @Volatile private var player: MediaPlayer? = null
+    @Volatile private var activeFile: File? = null
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ttsReady = false
     private var pendingText: String? = null
     private var pendingCallback: (() -> Unit)? = null
     private var activeTtsCallback: (() -> Unit)? = null
@@ -38,31 +39,48 @@ class SpeechPlayer(private val context: Context) {
     fun play(bytes: ByteArray, onComplete: (() -> Unit)? = null) {
         stop()
         val token = seq.incrementAndGet()
-        val f = File(context.cacheDir, "exports/speech_$token.mp3").apply { parentFile?.mkdirs(); writeBytes(bytes) }
-        val p = MediaPlayer()
-        try {
-            p.setDataSource(f.path)
-            p.setOnCompletionListener {
-                it.release()
-                if (player === it) player = null
+        val f = File(context.cacheDir, "exports/speech_$token.mp3")
+        activeFile = f
+        Thread {
+            try {
+                f.parentFile?.mkdirs()
+                f.writeBytes(bytes)
+                if (seq.get() != token) {
+                    f.delete()
+                    return@Thread
+                }
+                val p = MediaPlayer()
+                p.setDataSource(f.path)
+                p.setOnPreparedListener { mp ->
+                    if (seq.get() != token) {
+                        mp.release()
+                        f.delete()
+                        return@setOnPreparedListener
+                    }
+                    mp.start()
+                }
+                p.setOnCompletionListener {
+                    it.release()
+                    if (player === it) player = null
+                    if (activeFile === f) activeFile = null
+                    f.delete()
+                    if (seq.get() == token) main.post { onComplete?.invoke() }
+                }
+                p.setOnErrorListener { mp, _, _ ->
+                    mp.release()
+                    if (player === mp) player = null
+                    if (activeFile === f) activeFile = null
+                    f.delete()
+                    if (seq.get() == token) main.post { onComplete?.invoke() }
+                    true
+                }
+                player = p
+                p.prepareAsync()
+            } catch (_: Exception) {
                 f.delete()
                 if (seq.get() == token) main.post { onComplete?.invoke() }
             }
-            p.setOnErrorListener { mp, _, _ ->
-                mp.release()
-                if (player === mp) player = null
-                f.delete()
-                if (seq.get() == token) main.post { onComplete?.invoke() }
-                true
-            }
-            p.prepare()
-            p.start()
-            player = p
-        } catch (e: Exception) {
-            p.release()
-            f.delete()
-            throw e
-        }
+        }.start()
     }
 
     fun speakLocal(rawText: String, onComplete: (() -> Unit)? = null) {
@@ -93,6 +111,8 @@ class SpeechPlayer(private val context: Context) {
                         speakWithEngine(engine, queued, seq.get(), cb)
                     }
                 } else {
+                    tts = null
+                    ttsReady = false
                     val cb = pendingCallback
                     pendingText = null
                     pendingCallback = null
@@ -152,6 +172,8 @@ class SpeechPlayer(private val context: Context) {
         activeTtsCallback = null
         runCatching { player?.release() }
         player = null
+        activeFile?.delete()
+        activeFile = null
         runCatching { tts?.stop() }
     }
 

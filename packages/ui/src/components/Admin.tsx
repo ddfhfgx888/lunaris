@@ -129,9 +129,11 @@ export const Input = ({ className = '', ...p }: React.InputHTMLAttributes<HTMLIn
 );
 export const fmt = (s?: string | null) => (s ? new Date(s).toLocaleString(locale, { hour12: false }) : '—');
 
-export function Admin({ onBack, onAddChannel, brandName, onBrandUpdated, initialTab }: {
+export function Admin({ onBack, backLabel, onAddChannel, onOpenSupportDesk, brandName, onBrandUpdated, initialTab }: {
   onBack: () => void;
+  backLabel?: string;
   onAddChannel: () => void;
+  onOpenSupportDesk?: () => void;
   brandName?: string;
   onBrandUpdated?: (b: BrandConfig) => void;
   /** 打开后先显示哪一页（页面名或旧名称，如 models）；默认取地址里的页面，再默认概览 */
@@ -208,18 +210,30 @@ export function Admin({ onBack, onAddChannel, brandName, onBrandUpdated, initial
         tab={loc.page}
         onTab={id => { if (id !== loc.page || loc.sub || Object.keys(loc.params).length) goto(id); }}
         onBack={leave}
+        backLabel={backLabel}
         footer={
           <div className="flex flex-col gap-1">
-            <a
-              href="/app/support-desk"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full flex items-center gap-2.5 h-8.5 px-2.5 rounded-lg text-[13px] font-medium text-[var(--lx-link)] bg-[color-mix(in_srgb,var(--lx-link)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--lx-link)_14%,transparent)] transition-colors"
-            >
-              <Headphones size={15} className="shrink-0" />
-              <span className="truncate flex-1">{tr('独立客服工作台')}</span>
-              <ExternalLink size={12} className="shrink-0 opacity-70" />
-            </a>
+            {onOpenSupportDesk ? (
+              <button
+                type="button"
+                onClick={onOpenSupportDesk}
+                className="w-full flex items-center gap-2.5 h-8.5 px-2.5 rounded-lg text-[13px] font-medium text-[var(--lx-link)] bg-[color-mix(in_srgb,var(--lx-link)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--lx-link)_14%,transparent)] transition-colors"
+              >
+                <Headphones size={15} className="shrink-0" />
+                <span className="truncate flex-1 text-left">{tr('客服工作台')}</span>
+              </button>
+            ) : (
+              <a
+                href="/app/support-desk"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center gap-2.5 h-8.5 px-2.5 rounded-lg text-[13px] font-medium text-[var(--lx-link)] bg-[color-mix(in_srgb,var(--lx-link)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--lx-link)_14%,transparent)] transition-colors"
+              >
+                <Headphones size={15} className="shrink-0" />
+                <span className="truncate flex-1">{tr('独立客服工作台')}</span>
+                <ExternalLink size={12} className="shrink-0 opacity-70" />
+              </a>
+            )}
             <LanguageSelect scope="admin" className="w-full h-8 px-2 rounded-full text-[13px] bg-transparent text-[var(--lx-text-2)]" />
           </div>
         }

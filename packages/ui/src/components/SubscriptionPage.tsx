@@ -6,7 +6,7 @@ import { api, ApiError, getHost } from '../lib/api';
 import { billingOn, money } from '../lib/money';
 import { usePlan, useRefreshPlan } from '../lib/plan';
 import { openTeamSettings, useApi } from '../lib/team';
-import { isReducedMotion } from '../lib/overlay';
+import { isReducedMotion, useEscapeLayer } from '../lib/overlay';
 import { Button } from './Button';
 import { PurchaseSection } from './PurchasePanel';
 import { cx, fieldCls, fieldStyle } from './ui';
@@ -164,11 +164,7 @@ export function SubscriptionPage({ onBack, onChanged, focus }: {
     }
   }, [focus, scrollRedeem]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onBack(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onBack]);
+  useEscapeLayer(true, onBack);
 
   const hasTeam = useMemo(() => plans.some(p => p.audience === 'team'), [plans]);
   const visiblePlans = useMemo(() => {

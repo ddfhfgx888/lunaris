@@ -322,6 +322,7 @@ export function SupportWidget({
         setMessages(res.messages ?? []);
       }
     } catch (e) {
+      setMessages(prev => prev.filter(m => m.id !== optMsg.id));
       showToast(e instanceof ApiError ? e.message : tr('发送失败'), 'err');
       setInput(text);
     } finally {

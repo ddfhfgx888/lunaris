@@ -381,9 +381,10 @@ func (s *Server) supportDeskClaimTicket(w http.ResponseWriter, r *http.Request) 
 	tag, err := s.DB.Exec(ctx, `
 		UPDATE support_tickets
 		SET assigned_agent_id=$2::uuid, handler_mode='human', status='open', unread_for_agent=0, updated_at=now()
-		WHERE id=$1::uuid`, id, a.ID)
+		WHERE id=$1::uuid AND (assigned_agent_id IS NULL OR assigned_agent_id=$2::uuid OR $3)`,
+		id, a.ID, a.has("ticket:view_all"))
 	if err != nil || tag.RowsAffected() == 0 {
-		writeErr(w, http.StatusNotFound, "support.not_found", "工单不存在")
+		writeErr(w, http.StatusConflict, "support.claim_conflict", "工单不存在或已由其他坐席接管")
 		return
 	}
 	_, _ = s.insertSupportMessage(ctx, id, "system", a.ID, "系统", fmt.Sprintf("人工客服「%s」已接入本次对话。", a.DisplayName), false, nil)
@@ -416,6 +417,10 @@ func (s *Server) supportDeskReplyTicket(w http.ResponseWriter, r *http.Request) 
 	t, err := scanSupportTicket(s.DB.QueryRow(ctx, `SELECT `+supportTicketSelect+` WHERE t.id=$1::uuid`, id).Scan)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "support.not_found", "工单不存在")
+		return
+	}
+	if !s.supportDeskCanAccessTicket(a, t) {
+		writeErr(w, http.StatusForbidden, "support.forbidden", "无权操作其他坐席的工单（需 ticket:view_all 权限）")
 		return
 	}
 	if !s.supportDeskCanAccessTicket(a, t) {
@@ -461,6 +466,10 @@ func (s *Server) supportDeskPatchTicket(w http.ResponseWriter, r *http.Request) 
 	t, err := scanSupportTicket(s.DB.QueryRow(ctx, `SELECT `+supportTicketSelect+` WHERE t.id=$1::uuid`, id).Scan)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "support.not_found", "工单不存在")
+		return
+	}
+	if !s.supportDeskCanAccessTicket(a, t) {
+		writeErr(w, http.StatusForbidden, "support.forbidden", "无权操作其他坐席的工单（需 ticket:view_all 权限）")
 		return
 	}
 	if in.HandlerMode != nil && *in.HandlerMode != t.HandlerMode {
@@ -517,7 +526,15 @@ func (s *Server) supportDeskPatchTicket(w http.ResponseWriter, r *http.Request) 
 			s.logSupportAudit(ctx, a, id, t.UserID, "ticket.transfer", "转派给 "+targetName, map[string]any{"toAgentId": aid})
 		}
 	}
-	if in.Priority != nil && (*in.Priority == "low" || *in.Priority == "normal" || *in.Priority == "high" || *in.Priority == "urgent") {
+	if in.Priority != nil {
+		if !a.has("ticket:assign") && !a.has("ticket:reply") {
+			writeErr(w, http.StatusForbidden, "support.forbidden", "缺少修改工单优先级的权限")
+			return
+		}
+		if *in.Priority != "low" && *in.Priority != "normal" && *in.Priority != "high" && *in.Priority != "urgent" {
+			writeErr(w, http.StatusBadRequest, "request.invalid", "优先级无效")
+			return
+		}
 		_, _ = s.DB.Exec(ctx, `UPDATE support_tickets SET priority=$2, updated_at=now() WHERE id=$1::uuid`, id, *in.Priority)
 	}
 	t2, _ := scanSupportTicket(s.DB.QueryRow(ctx, `SELECT `+supportTicketSelect+` WHERE t.id=$1::uuid`, id).Scan)
@@ -622,10 +639,26 @@ func (s *Server) supportDeskUserContext(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, out)
 }
 
+// canPostTicketNoteForUser 校验工单属于目标用户且当前坐席有权访问，防止向无关工单注入系统消息。
+func (s *Server) canPostTicketNoteForUser(ctx context.Context, a *supportAgentInfo, ticketID, userID string) bool {
+	if !uuidRe.MatchString(ticketID) || !uuidRe.MatchString(userID) {
+		return false
+	}
+	t, err := scanSupportTicket(s.DB.QueryRow(ctx, `SELECT `+supportTicketSelect+` WHERE t.id=$1::uuid`, ticketID).Scan)
+	if err != nil || t.UserID != userID {
+		return false
+	}
+	return s.supportDeskCanAccessTicket(a, t)
+}
+
 func (s *Server) supportDeskResetLimits(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	a := agentOf(r)
 	uid := chi.URLParam(r, "userId")
+	if !uuidRe.MatchString(uid) {
+		writeErr(w, http.StatusBadRequest, "request.invalid", "用户 ID 无效")
+		return
+	}
 	var in struct {
 		TicketID string `json:"ticketId"`
 		Reason   string `json:"reason"`
@@ -643,7 +676,7 @@ func (s *Server) supportDeskResetLimits(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.logSupportAudit(ctx, a, in.TicketID, uid, "user.reset_limits", reason, nil)
-	if uuidRe.MatchString(in.TicketID) {
+	if s.canPostTicketNoteForUser(ctx, a, in.TicketID, uid) {
 		_, _ = s.insertSupportMessage(ctx, in.TicketID, "system", a.ID, "系统", fmt.Sprintf("客服「%s」已为你重置 5 小时与 7 天用量限额窗口。", a.DisplayName), false, nil)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -653,6 +686,10 @@ func (s *Server) supportDeskAdjustCredits(w http.ResponseWriter, r *http.Request
 	ctx := r.Context()
 	a := agentOf(r)
 	uid := chi.URLParam(r, "userId")
+	if !uuidRe.MatchString(uid) {
+		writeErr(w, http.StatusBadRequest, "request.invalid", "用户 ID 无效")
+		return
+	}
 	var in struct {
 		TicketID    string  `json:"ticketId"`
 		AmountDelta float64 `json:"amountDelta"`
@@ -693,7 +730,7 @@ func (s *Server) supportDeskAdjustCredits(w http.ResponseWriter, r *http.Request
 	}
 	s.logSupportAudit(ctx, a, in.TicketID, uid, "user.adjust_credits", reason, map[string]any{"amountDelta": in.AmountDelta, "newBalance": amtOf(newBal)})
 	s.accountNotice(ctx, uid, "balance.changed")
-	if uuidRe.MatchString(in.TicketID) {
+	if s.canPostTicketNoteForUser(ctx, a, in.TicketID, uid) {
 		sign := "+"
 		if in.AmountDelta < 0 {
 			sign = ""
@@ -708,6 +745,10 @@ func (s *Server) supportDeskGrantPlan(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	a := agentOf(r)
 	uid := chi.URLParam(r, "userId")
+	if !uuidRe.MatchString(uid) {
+		writeErr(w, http.StatusBadRequest, "request.invalid", "用户 ID 无效")
+		return
+	}
 	var in struct {
 		TicketID string `json:"ticketId"`
 		PlanID   string `json:"planId"`
@@ -749,7 +790,7 @@ func (s *Server) supportDeskGrantPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logSupportAudit(ctx, a, in.TicketID, uid, "user.manage_plan", reason, map[string]any{"planId": pid, "planName": pname, "days": in.Days})
 	s.accountNotice(ctx, uid, "user.subscription_set")
-	if uuidRe.MatchString(in.TicketID) {
+	if s.canPostTicketNoteForUser(ctx, a, in.TicketID, uid) {
 		_, _ = s.insertSupportMessage(ctx, in.TicketID, "system", a.ID, "系统",
 			fmt.Sprintf("客服「%s」已为你开通/延长套餐「%s」%d 天。", a.DisplayName, pname, in.Days), false, nil)
 	}
@@ -760,6 +801,10 @@ func (s *Server) supportDeskResetPassword(w http.ResponseWriter, r *http.Request
 	ctx := r.Context()
 	a := agentOf(r)
 	uid := chi.URLParam(r, "userId")
+	if !uuidRe.MatchString(uid) {
+		writeErr(w, http.StatusBadRequest, "request.invalid", "用户 ID 无效")
+		return
+	}
 	var in struct {
 		TicketID string `json:"ticketId"`
 		Reason   string `json:"reason"`
@@ -772,8 +817,8 @@ func (s *Server) supportDeskResetPassword(w http.ResponseWriter, r *http.Request
 		writeErr(w, http.StatusNotFound, "user.not_found", "用户不存在")
 		return
 	}
-	if role == "admin" {
-		writeErr(w, http.StatusForbidden, "support.admin_protected", "出于安全策略，客服无权重置平台管理员密码")
+	if role == "admin" || role == "ops" {
+		writeErr(w, http.StatusForbidden, "support.admin_protected", "出于安全策略，客服无权重置平台管理员或运维人员密码")
 		return
 	}
 	tempPw := "Lx" + randToken(8)
@@ -800,7 +845,7 @@ func (s *Server) supportDeskResetPassword(w http.ResponseWriter, r *http.Request
 	}
 	s.logSupportAudit(ctx, a, in.TicketID, uid, "user.reset_password", reason, nil)
 	s.accountNotice(ctx, uid, "user.password_reset")
-	if uuidRe.MatchString(in.TicketID) {
+	if s.canPostTicketNoteForUser(ctx, a, in.TicketID, uid) {
 		_, _ = s.insertSupportMessage(ctx, in.TicketID, "system", a.ID, "系统",
 			fmt.Sprintf("客服「%s」已重置账号临时密码（下次登录需修改密码）。", a.DisplayName), true, nil)
 	}
@@ -811,6 +856,10 @@ func (s *Server) supportDeskToggleUserStatus(w http.ResponseWriter, r *http.Requ
 	ctx := r.Context()
 	a := agentOf(r)
 	uid := chi.URLParam(r, "userId")
+	if !uuidRe.MatchString(uid) {
+		writeErr(w, http.StatusBadRequest, "request.invalid", "用户 ID 无效")
+		return
+	}
 	var in struct {
 		TicketID string `json:"ticketId"`
 		Status   string `json:"status"` // active | disabled
@@ -828,8 +877,8 @@ func (s *Server) supportDeskToggleUserStatus(w http.ResponseWriter, r *http.Requ
 		writeErr(w, http.StatusNotFound, "user.not_found", "用户不存在")
 		return
 	}
-	if role == "admin" {
-		writeErr(w, http.StatusForbidden, "support.admin_protected", "出于安全策略，客服无权变更平台管理员状态")
+	if role == "admin" || role == "ops" {
+		writeErr(w, http.StatusForbidden, "support.admin_protected", "出于安全策略，客服无权变更平台管理员或运维人员状态")
 		return
 	}
 	_, err := s.DB.Exec(ctx, `UPDATE users SET status=$2 WHERE id=$1::uuid`, uid, in.Status)

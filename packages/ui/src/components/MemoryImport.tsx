@@ -108,7 +108,11 @@ export function MemoryImportWizard({ onClose, onDone }: { onClose: () => void; o
   const [showAllChats, setShowAllChats] = useState(false);
   const [retry, setRetry] = useState<(() => void) | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; window.clearTimeout(timer.current); };
+  }, []);
 
   const g = GUIDES[src];
   const total = files.reduce((n, f) => n + f.file.size, 0);
@@ -135,13 +139,15 @@ export function MemoryImportWizard({ onClose, onDone }: { onClose: () => void; o
     const tick = async () => {
       try {
         const j = await api<ImportJob>(`/me/memory-import/${id}`);
+        if (!mounted.current) return;
         bad = 0;
         setJob(j);
         if (until.includes(j.status)) { then(j); return; }
       } catch (e) {
+        if (!mounted.current) return;
         if (++bad >= 5) { setErr(failMsg(e)); setRetry(() => () => { setErr(''); poll(id, until, then); }); return; }
       }
-      timer.current = window.setTimeout(tick, bad ? 2000 : 800);
+      if (mounted.current) timer.current = window.setTimeout(tick, bad ? 2000 : 800);
     };
     tick();
   };

@@ -3,6 +3,7 @@ import { tr } from '../i18n';
 import { copyText } from '../lib/copy';
 import { useEffect, useState } from 'react';
 import { api, ApiError, setTokens } from '../lib/api';
+import { qrSvg } from '../lib/qrcode';
 import { ShieldCheck } from 'lucide-react';
 import { Button } from './Button';
 import { Brand } from './AuthView';
@@ -180,11 +181,17 @@ function TwoFactorSection() {
       ) : (
         <form onSubmit={confirmEnable} className="flex flex-col gap-3 rounded-xl border border-[var(--lx-border)] p-4 bg-[var(--lx-surface)]">
           <div className="text-[13.5px] font-medium">{tr('第 1 步：在身份验证器中添加账号')}</div>
-          <p className="text-[12.5px] text-[var(--lx-text-2)]">{tr('打开验证器应用，选择“输入设置密钥”（基于时间 TOTP，30 秒刷新），填入下方密钥或直接打开配置链接：')}</p>
+          <p className="text-[12.5px] text-[var(--lx-text-2)]">{tr('使用身份验证器扫描下方二维码，或手动填入设置密钥（基于时间 TOTP，30 秒刷新）：')}</p>
+          {setup.uri && (
+            <div className="inline-flex p-2.5 bg-white rounded-xl border border-[var(--lx-border)] w-fit" aria-label={tr('两步验证二维码')}
+              dangerouslySetInnerHTML={{ __html: qrSvg(setup.uri, 168) }} />
+          )}
           <div className="flex items-center gap-2 flex-wrap">
             <code className="px-2.5 py-1.5 rounded-lg bg-[var(--lx-hover)] border border-[var(--lx-border)] font-mono text-[13.5px] tracking-wider select-all">{fmtSecret(setup.secret)}</code>
             <Button size="sm" type="button" onClick={() => void copy('secret', setup.secret)}>{copied === 'secret' ? tr('已复制') : tr('复制密钥')}</Button>
-            <a href={setup.uri} className="text-[12.5px] text-[var(--lx-accent)] underline underline-offset-2">{tr('在本地验证器中打开')}</a>
+            {setup.uri?.startsWith('otpauth://') && (
+              <a href={setup.uri} className="text-[12.5px] text-[var(--lx-accent)] underline underline-offset-2">{tr('在本地验证器中打开')}</a>
+            )}
           </div>
           <div className="text-[13.5px] font-medium mt-1">{tr('第 2 步：输入 6 位动态验证码完成验证')}</div>
           <div className="flex gap-2 max-w-xs">

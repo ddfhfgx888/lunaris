@@ -1,7 +1,7 @@
 import { tr } from '../i18n';
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookOpen, ChevronDown, ChevronRight, Clock, Code2, Download, Ellipsis, Headphones, House, Layers, LogOut, MessageSquareText, PanelLeft, Pencil, Pin, PinOff, Plus, RefreshCw, Search, Settings as SettingsIcon, Shapes, CreditCard, Store, ShieldCheck, Trash2, User, UserRound, Users } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Clock, Code2, Download, Ellipsis, Headphones, House, Layers, LogOut, MessageSquareText, PanelLeft, Pencil, Pin, PinOff, Plus, RefreshCw, Search, Settings as SettingsIcon, Shapes, SlidersHorizontal, CreditCard, Store, Trash2, User, UserRound, Users } from 'lucide-react';
 import { getHost, hostPlatform, type HostUpdaterState } from '../lib/api';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { Brand } from './AuthView';
@@ -73,8 +73,8 @@ export function Sidebar(p: {
   chats: ChatItem[]; activeId: string | null; onOpen: (id: string) => void; onNew: () => void;
   onPin: (c: ChatItem) => void; onRename: (c: ChatItem) => void; onDelete: (c: ChatItem) => void;
   orgs: OrgInfo[]; onSwitchOrg: (id: string) => void;
-  isAdmin: boolean; canConsole: boolean; canCreateOrg?: boolean;
-  onSettings: (tab?: string) => void; onAccount: () => void; onAdmin: () => void; onConsole: () => void; onImport?: () => void; onLogout: () => void;
+  canConsole: boolean; canCreateOrg?: boolean;
+  onSettings: (tab?: string) => void; onAccount: () => void; onConsole: () => void; onImport?: () => void; onLogout: () => void;
   theme: Theme; onTheme: (t: Theme) => void; onClose: () => void;
 }) {
   const updater = getHost().updater;
@@ -94,14 +94,9 @@ export function Sidebar(p: {
   const code = p.mode === 'code';
   const team = activeOrg?.type === 'team' ? activeOrg : undefined;
   const manageBilling = !!team?.permissions.includes('billing:manage');
-  const tools:{page:Page;label:string;icon:React.ReactNode}[]=[];
-  if(!code){
-    if(team)tools.push({page:'team-chats',label:tr('共享对话'),icon:<MessageSquareText size={17}/>},{page:'team-kb',label:tr('知识库'),icon:<BookOpen size={17}/>},{page:'team-members',label:tr('团队成员'),icon:<Users size={17}/>});
-    else tools.push({page:'team',label:tr('团队'),icon:<Users size={17}/>});
-  }
-  tools.push({page:'market',label:tr('个性化市场'),icon:<Store size={17}/>});
-  if(can('scheduledTasks'))tools.push({page:'tasks',label:tr('定时任务'),icon:<Clock size={17}/>});
-  const currentTool=tools.find(item=>item.page===p.page);
+  const extra: Page[] = ['artifacts', 'market', 'tasks'];
+  const [moreOpen, setMoreOpen] = useState(false);
+  const showMore = moreOpen || extra.includes(p.page); // 正在这些页面时保持展开
   const pinned = p.chats.filter(c => c.pinned);
   const recents = p.chats.filter(c => !c.pinned);
   const profile = useProfile();
@@ -140,8 +135,8 @@ export function Sidebar(p: {
   const modeBtn = (m: Mode, icon: React.ReactNode, label: string) => (
     <button type="button" role="radio" aria-checked={p.mode === m} aria-label={label} title={m === 'code' && !can('code') ? offText('code') : label} disabled={m === 'code' && !can('code')} onClick={() => p.onMode(m)}
       className={cx(
-        'grid place-items-center h-8 w-8 rounded-full transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.94] disabled:opacity-40',
-        p.mode === m ? 'bg-[var(--lx-selected)] text-[var(--lx-text)]' : 'text-[var(--lx-text-2)] hover:text-[var(--lx-text)]',
+        'grid place-items-center h-8 w-9 rounded-md transition-[background-color,color,box-shadow,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.94] disabled:opacity-40',
+        p.mode === m ? 'bg-[var(--lx-surface)] text-[var(--lx-text)] shadow-[0_0_0_1px_var(--lx-border-strong)]' : 'text-[var(--lx-text-2)] hover:text-[var(--lx-text)]',
       )}>{icon}</button>
   );
 
@@ -150,8 +145,7 @@ export function Sidebar(p: {
       <div className="flex items-center gap-2 px-2.5 h-[52px] shrink-0">
         <IconButton label={tr('收起侧边栏')} onClick={p.onClose} className="text-[var(--lx-text)]"><PanelLeft size={18} /></IconButton>
         <span className="flex-1 min-w-0 truncate"><Brand name={p.brand} logoUrl={p.logoUrl} size="sm" textOnly={!p.logoUrl} /></span>
-        {p.isAdmin&&<IconButton label={tr('管理后台')} onClick={p.onAdmin}><ShieldCheck size={17}/></IconButton>}
-        <div className="inline-flex p-0.5 gap-0.5" role="radiogroup" aria-label={tr('模式')}>
+        <div className="inline-flex p-0.5 rounded-lg bg-[var(--lx-hover)]" role="radiogroup" aria-label={tr('模式')}>
           {modeBtn('chat', <MessageSquareText size={17} strokeWidth={1.7} />, tr('对话'))}
           {modeBtn('code', <Code2 size={17} strokeWidth={1.7} />, 'Code')}
         </div>
@@ -159,21 +153,25 @@ export function Sidebar(p: {
 
       <div className="px-2 flex flex-col gap-px">
         <SpaceSwitcher orgs={p.orgs} canCreate={p.canCreateOrg} onSwitch={p.onSwitchOrg} />
-        <div className="flex items-center gap-1">
-          <NavRow icon={<Plus size={18} strokeWidth={1.6} />} label={code ? tr('新会话') : tr('新对话')} onClick={p.onNew} active={p.page === 'chat' && p.activeId === null} />
-          <IconButton label={tr('搜索')} onClick={p.onSearch}><Search size={17}/></IconButton>
-        </div>
-        {!code&&team&&<NavRow icon={<House size={18} strokeWidth={1.6} />} label={tr('首页')} onClick={() => p.onPage('team-home')} active={p.page === 'team-home'} />}
-        {!code&&<NavRow icon={<Layers size={18} strokeWidth={1.6} />} label={tr('项目')} onClick={() => p.onPage('projects')} active={p.page === 'projects'} />}
-        {!code&&<NavRow icon={<Shapes size={18} strokeWidth={1.6} />} label={tr('产物')} onClick={() => p.onPage('artifacts')} active={p.page === 'artifacts'} />}
-        {!code&&<NavRow icon={<UserRound size={18} strokeWidth={1.6}/>} label={team?tr('团队助手'):tr('助手')} active={p.page==='assistants'||p.page==='team-assistants'} onClick={()=>p.onPage(team?'team-assistants':'assistants')}/>}
-        <Popover width="w-[230px]" trigger={({open,toggle})=>(
-          <button type="button" aria-expanded={open} aria-label={tr('更多')} onClick={toggle} className={cx('flex w-full items-center gap-3 rounded-lg px-2.5 h-[34px] text-sm hover:bg-[var(--lx-hover)]',currentTool&&'bg-[var(--lx-selected)]')}>
-            {currentTool?.icon??<Ellipsis size={18}/>}<span className="flex-1 text-left">{currentTool?.label??tr('更多')}</span><ChevronRight size={14} className="text-[var(--lx-text-2)]"/>
+        <NavRow icon={<Plus size={18} strokeWidth={1.6} />} label={code ? tr('新会话') : tr('新对话')} onClick={p.onNew} active={p.page === 'chat' && p.activeId === null} />
+        <NavRow icon={<Search size={18} strokeWidth={1.6} />} label={tr('搜索')} onClick={p.onSearch} />
+        {!code && team && <>
+          <NavRow icon={<House size={18} strokeWidth={1.6} />} label={tr('首页')} onClick={() => p.onPage('team-home')} active={p.page === 'team-home'} />
+          <NavRow icon={<MessageSquareText size={18} strokeWidth={1.6} />} label={tr('共享对话')} onClick={() => p.onPage('team-chats')} active={p.page === 'team-chats'} />
+          <NavRow icon={<Layers size={18} strokeWidth={1.6} />} label={tr('项目')} onClick={() => p.onPage('projects')} active={p.page === 'projects'} />
+          <NavRow icon={<UserRound size={18} strokeWidth={1.6} />} label={tr('团队助手')} onClick={() => p.onPage('team-assistants')} active={p.page === 'team-assistants' || p.page === 'assistants'} />
+          <NavRow icon={<BookOpen size={18} strokeWidth={1.6} />} label={tr('知识库')} onClick={() => p.onPage('team-kb')} active={p.page === 'team-kb'} />
+          <NavRow icon={<Users size={18} strokeWidth={1.6} />} label={tr('团队成员')} onClick={() => p.onPage('team-members')} active={p.page === 'team-members'} />
+          <button type="button" aria-expanded={showMore} onClick={() => setMoreOpen(!showMore)} className="w-full flex items-center gap-3 h-[34px] px-2.5 rounded-lg text-[14px] text-left text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]">
+            <span className="w-[18px] grid place-items-center"><ChevronRight size={15} className={cx('transition-transform duration-150 ease-[var(--lx-ease-out)]', showMore && 'rotate-90')} /></span>{tr('更多')}
           </button>
-        )}>{close=><div role="menu">
-          {tools.map(item=><MenuItem key={item.page} icon={item.icon} title={item.label} onClick={()=>{close();p.onPage(item.page)}}/>)}
-        </div>}</Popover>
+        </>}
+        {!code && !team && <NavRow icon={<Layers size={18} strokeWidth={1.6} />} label={tr('项目')} onClick={() => p.onPage('projects')} active={p.page === 'projects'} />}
+        {!code && (!team || showMore) && <NavRow icon={<Shapes size={18} strokeWidth={1.6} />} label={tr('产物')} onClick={() => p.onPage('artifacts')} active={p.page === 'artifacts'} />}
+        {!code && !team && <NavRow icon={<UserRound size={18} strokeWidth={1.6} />} label={tr('助手')} onClick={() => p.onPage('assistants')} active={p.page === 'assistants'} />}
+        {!code && !team && <NavRow icon={<Users size={18} strokeWidth={1.6} />} label={tr('团队')} onClick={() => p.onPage('team')} active={p.page === 'team'} />}
+        {(code || !team || showMore) && <NavRow icon={<Store size={18} strokeWidth={1.6} />} label={tr('个性化市场')} onClick={() => p.onPage('market')} active={p.page === 'market'} />}
+        {can('scheduledTasks') && (code || !team || showMore) && <NavRow icon={<Clock size={18} strokeWidth={1.6} />} label={tr('定时任务')} onClick={() => p.onPage('tasks')} active={p.page === 'tasks'} />}
       </div>
 
       <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 pt-5 pb-2" aria-label={code ? tr('会话列表') : tr('对话列表')}>
@@ -226,6 +224,7 @@ export function Sidebar(p: {
               <AccountSection email={p.email} close={close} />
               <div className="my-1.5 border-t border-[var(--lx-border)]" />
               <MenuItem icon={<SettingsIcon size={17} />} title={tr('设置')} right={<span className="text-xs text-[var(--lx-text-3)]">Ctrl+,</span>} onClick={() => { close(); p.onSettings(); }} />
+              <MenuItem icon={<SlidersHorizontal size={17} />} title={tr('个性化')} hint={tr('风格 · 语气 · 首页称呼')} onClick={() => { close(); p.onSettings('personalization'); }} />
               <MenuItem icon={<User size={17} />} title={tr('使用情况')} hint={tight ? `${tight.label} ${Math.round(tight.w.percent * 100)}%` : paid && !team ? tr('额外用量积分 {0}', money(p.balance)) : undefined} onClick={() => { close(); p.onSettings('usage'); }} />
               {paid && manageBilling && <MenuItem icon={<CreditCard size={17} />} title={tr('团队套餐与席位')} onClick={() => { close(); openTeamSettings('billing'); }} />}
               {paid && !team && plan && <MenuItem icon={<CreditCard size={17} />} title={isFreePlan(plan) ? tr('升级订阅') : tr('订阅与方案')} hint={payOpen===false?tr('暂未开放 · 可用兑换码'):undefined} onClick={()=>{close();openUpgrade('buy')}}/>}

@@ -20,6 +20,22 @@ export type Generation = {
 
 const apiPath = (u: string) => u.replace(/^\/api\/v1/, '');
 const cache = new Map<string, string>();
+const MAX_BLOB_CACHE = 100;
+function putBlobCache(key: string, objUrl: string) {
+  if (cache.has(key)) {
+    const old = cache.get(key)!;
+    if (old !== objUrl) URL.revokeObjectURL(old);
+    cache.delete(key);
+  }
+  cache.set(key, objUrl);
+  while (cache.size > MAX_BLOB_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (!oldest) break;
+    const oldUrl = cache.get(oldest);
+    cache.delete(oldest);
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+  }
+}
 // 切换账号时释放上一个账号的图片 / 视频 blob（见 lib/accounts.ts）
 if (typeof window !== 'undefined') window.addEventListener('lx:account-reset', () => { cache.forEach(u => URL.revokeObjectURL(u)); cache.clear(); });
 
@@ -31,7 +47,13 @@ export function useAuthedUrl(url?: string | null) {
     const hit = cache.get(url);
     if (hit) { setSrc(hit); return; }
     let alive = true;
-    apiRaw(apiPath(url)).then(r => (r.ok ? r.blob() : null)).then(b => { if (b && alive) { const o = URL.createObjectURL(b); cache.set(url, o); setSrc(o); } }).catch(() => {});
+    apiRaw(apiPath(url)).then(r => (r.ok ? r.blob() : null)).then(b => {
+      if (!b) return;
+      if (!alive) return;
+      const o = URL.createObjectURL(b);
+      putBlobCache(url, o);
+      setSrc(o);
+    }).catch(() => {});
     return () => { alive = false; };
   }, [url]);
   return src;
@@ -280,7 +302,7 @@ export function Preview({ g, initialIdx = 0, onClose, onChanged, onReuse, onDele
           }}>
             <Share2 size={15} />{tr('分享')}</Button>
         )}
-        {onReuse && !shared && <Button onClick={() => { onClose(); onReuse(g); }}><RotateCcw size={15} />{tr('用此提示词再生成')}</Button>}
+        {onReuse && !shared && g.kind === 'image' && <Button onClick={() => { onClose(); onReuse(g); }}><RotateCcw size={15} />{tr('用此提示词再生成')}</Button>}
         {!shared && can('artifactShare') && <Button onClick={async () => { const e = await promptDialog({ title: tr('分享给同团队成员'), message: tr('输入对方的账号邮箱'), placeholder: 'colleague@company.com', confirmText: tr('分享') }); if (!e?.trim()) return; try { await api(`/generations/${g.id}/share`, 'POST', { email: e.trim() }); setMsg(tr('已分享')); } catch (x) { setMsg(x instanceof ApiError ? x.message : tr('分享失败')); } }}><Share2 size={15} />{tr('发给同事')}</Button>}
         <span className="flex-1" />
         {!shared && (askDel

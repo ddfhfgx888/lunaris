@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import { useRefreshPlan } from '../lib/plan';
 import { qrSvg } from '../lib/qrcode';
+import { safePaymentUrl } from '../lib/safeUrl';
 import { Button } from './Button';
 import { openSupport } from './SupportWidget';
 import { Modal, cx } from './ui';
@@ -210,13 +211,13 @@ export function PayDialog({ order: init, onClose, onPaid }: { order: PayOrder; o
             <div className="p-2 bg-white rounded-lg" aria-label={tr('付款二维码')} dangerouslySetInnerHTML={{ __html: svg }} />
             <div className="text-[13px] text-[var(--lx-text-2)]">{tr('请用')}{o.method === 'wxpay' ? tr('微信') : tr('支付宝')}{tr('扫一扫完成付款')}</div>
           </>}
-          {(narrow || !svg) && appLink && (
-            <a href={appLink} target={o.urlscheme ? undefined : '_blank'} rel="noreferrer"
+          {(narrow || !svg) && safePaymentUrl(appLink) && (
+            <a href={safePaymentUrl(appLink)} target={o.urlscheme ? undefined : '_blank'} rel="noreferrer"
               className="inline-flex items-center justify-center h-10 px-5 rounded-lg bg-[var(--lx-text)] text-[var(--lx-bg)] text-sm font-medium">
               {narrow ? tr('打开{0}付款', o.method === 'wxpay' ? tr('微信') : tr('支付宝')) : tr('前往支付页面')}
             </a>
           )}
-          {!narrow && svg && o.payUrl && o.payUrl !== qrText && <a href={o.payUrl} target="_blank" rel="noreferrer" className="text-[13px] underline-offset-4 hover:underline text-[var(--lx-text-2)]">{tr('在浏览器中打开支付页面')}</a>}
+          {!narrow && svg && safePaymentUrl(o.payUrl) && o.payUrl !== qrText && <a href={safePaymentUrl(o.payUrl)} target="_blank" rel="noreferrer" className="text-[13px] underline-offset-4 hover:underline text-[var(--lx-text-2)]">{tr('在浏览器中打开支付页面')}</a>}
           {narrow && o.method === 'alipay' && /MicroMessenger/i.test(navigator.userAgent) && <div className="text-[12px] text-[var(--lx-warning)]">{tr('微信内无法打开支付宝，请在浏览器中打开本页面。')}</div>}
           <div className="text-[12px] text-[var(--lx-text-3)]">{tr('剩余 ')}{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}{tr(' · 付款后自动到账，请勿关闭本窗口')}</div>
           <div className="flex gap-2">

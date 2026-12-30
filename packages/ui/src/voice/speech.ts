@@ -16,12 +16,18 @@ export interface SpeechHandle {
   stream?: MediaStream;
 }
 
+// Remember temporary server-TTS outages (e.g. upstream 404/503) for 5 minutes so continuous
+// Live mode speaks immediately via browser neural TTS without wasting ~1s per turn on failed calls.
 let serverSpeechBackoffUntil = 0;
 
 export function resetServerSpeechBackoff() {
   serverSpeechBackoffUntil = 0;
 }
 
+/**
+ * Split text into natural sentence chunks (<= 160 chars) so Chrome's Web Speech Synthesis
+ * never hits its ~15-second pause bug on long Chinese/English replies.
+ */
 export function splitSpeechChunks(clean: string, maxLen = 160): string[] {
   const parts = clean
     .split(/(?<=[。！？!?;；\n])\s*/)
@@ -42,6 +48,7 @@ export function splitSpeechChunks(clean: string, maxLen = 160): string[] {
         chunks.push(buf);
         buf = '';
       }
+      // Split overly long sentence on commas/spaces
       const sub = part.split(/(?<=[，,、：:])\s*/).filter(Boolean);
       let cur = '';
       for (const s of sub) {
@@ -73,6 +80,12 @@ function pickBrowserVoice(text: string): SpeechSynthesisVoice | null {
   return preferred ?? matches[0];
 }
 
+/**
+ * Play spoken audio for text.
+ * 1) Attempts server `/api/v1/speech` first (with optional MediaStream capture for Live2D FFT lip-sync).
+ * 2) Automatically falls back to chunked browser Web Speech Synthesis (`window.speechSynthesis`) if server TTS
+ *    is unavailable, with Chrome cancel/watchdog safeguards so continuous Live mode always resumes listening.
+ */
 export async function playSpeech(
   rawText: string,
   opts: {
@@ -103,19 +116,52 @@ export async function playSpeech(
         if (stopped) return { stop: () => {}, backend: 'server' };
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
-        const cleanup = () => {
-          if (stopped) return;
-          stopped = true;
+        let ctx: AudioContext | null = null;
+        let stream: MediaStream | undefined;
+
+        if (opts.captureStream) {
+          try {
+            ctx = new AudioContext();
+            const src = ctx.createMediaElementSource(audio);
+            const dest = ctx.createMediaStreamDestination();
+            src.connect(ctx.destination);
+            src.connect(dest);
+            stream = dest.stream;
+            void ctx.resume().catch(() => {});
+          } catch {
+            if (ctx) void ctx.close().catch(() => {});
+            ctx = null;
+            stream = undefined;
+          }
+        }
+
+        const releaseResources = () => {
           audio.pause();
           audio.src = '';
           URL.revokeObjectURL(url);
+          if (ctx) {
+            void ctx.close().catch(() => {});
+            ctx = null;
+          }
+        };
+
+        const cleanup = () => {
+          if (stopped) return;
+          stopped = true;
+          releaseResources();
           opts.onEnd?.();
         };
+
         audio.onended = cleanup;
         audio.onerror = cleanup;
-        opts.onStart?.({ backend: 'server' });
-        await audio.play();
-        return { stop: cleanup, backend: 'server' };
+        try {
+          await audio.play();
+          opts.onStart?.({ backend: 'server', stream });
+          return { stop: cleanup, backend: 'server', stream };
+        } catch (playErr) {
+          releaseResources();
+          throw playErr;
+        }
       }
       if (r.status === 404 || r.status === 502 || r.status === 503) {
         serverSpeechBackoffUntil = Date.now() + 5 * 60_000;
@@ -145,56 +191,106 @@ export async function playSpeech(
   const finish = () => {
     if (stopped) return;
     stopped = true;
-    if (watchdog) { clearTimeout(watchdog); watchdog = null; }
-    if (startTimer) { clearTimeout(startTimer); startTimer = null; }
+    if (watchdog) {
+      clearTimeout(watchdog);
+      watchdog = null;
+    }
+    if (startTimer) {
+      clearTimeout(startTimer);
+      startTimer = null;
+    }
     opts.onEnd?.();
   };
 
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    if (watchdog) { clearTimeout(watchdog); watchdog = null; }
-    if (startTimer) { clearTimeout(startTimer); startTimer = null; }
-    try { synth.cancel(); } catch { /* ignore */ }
+    if (watchdog) {
+      clearTimeout(watchdog);
+      watchdog = null;
+    }
+    if (startTimer) {
+      clearTimeout(startTimer);
+      startTimer = null;
+    }
+    try {
+      synth.cancel();
+    } catch {
+      /* ignore */
+    }
     opts.onEnd?.();
   };
 
   const speakIndex = (idx: number) => {
     if (stopped) return;
-    if (idx >= chunks.length) { finish(); return; }
+    if (idx >= chunks.length) {
+      finish();
+      return;
+    }
     const piece = chunks[idx];
     const utter = new SpeechSynthesisUtterance(piece);
     const voice = pickBrowserVoice(piece);
-    if (voice) { utter.voice = voice; utter.lang = voice.lang; }
-    else { utter.lang = /[\u4e00-\u9fff]/.test(piece) ? 'zh-CN' : 'en-US'; }
+    if (voice) {
+      utter.voice = voice;
+      utter.lang = voice.lang;
+    } else {
+      utter.lang = /[\u4e00-\u9fff]/.test(piece) ? 'zh-CN' : 'en-US';
+    }
     utter.rate = 1.04;
     utter.pitch = 1.02;
+
     if (watchdog) clearTimeout(watchdog);
+    // Conservative timeout per chunk (~250ms/char + 6s buffer) so Chrome can never hang Live mode forever
     const maxChunkMs = Math.max(8000, Math.min(35000, piece.length * 260 + 6000));
     watchdog = setTimeout(() => {
-      if (!stopped) {
-        try { synth.cancel(); } catch { /* ignore */ }
+      if (!stopped && !synth.speaking && !synth.pending) {
+        speakIndex(idx + 1);
+      } else if (!stopped) {
+        try {
+          synth.cancel();
+        } catch {
+          /* ignore */
+        }
         speakIndex(idx + 1);
       }
     }, maxChunkMs);
+
     let advanced = false;
     const next = () => {
       if (advanced || stopped) return;
       advanced = true;
-      if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+      if (watchdog) {
+        clearTimeout(watchdog);
+        watchdog = null;
+      }
       speakIndex(idx + 1);
     };
+
     utter.onend = next;
     utter.onerror = next;
-    try { synth.speak(utter); } catch { next(); }
+    try {
+      synth.speak(utter);
+    } catch {
+      next();
+    }
   };
 
   opts.onStart?.({ backend: 'browser' });
-  if (synth.speaking || synth.pending) {
-    try { synth.cancel(); } catch { /* ignore */ }
-    startTimer = setTimeout(() => { startTimer = null; speakIndex(0); }, 45);
+
+  const needsCancelDelay = synth.speaking || synth.pending;
+  if (needsCancelDelay) {
+    try {
+      synth.cancel();
+    } catch {
+      /* ignore */
+    }
+    startTimer = setTimeout(() => {
+      startTimer = null;
+      speakIndex(0);
+    }, 45);
   } else {
     speakIndex(0);
   }
+
   return { stop, backend: 'browser' };
 }

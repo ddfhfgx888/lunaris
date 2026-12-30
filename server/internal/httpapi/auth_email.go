@@ -179,14 +179,17 @@ type acctInfo struct {
 	id, status, role, orgID string
 	verified                bool
 	hasPassword             bool
+	totpEnabled             bool
+	totpSecretEnc           string
+	totpBackupHashes        []string
 }
 
 func (s *Server) accountByEmail(ctx context.Context, email string) (acctInfo, bool) {
 	var a acctInfo
 	var org *string
 	err := s.DB.QueryRow(ctx,
-		`SELECT u.id, u.status, u.platform_role, u.email_verified_at IS NOT NULL, u.password_hash<>'', `+orgPick+` FROM users u WHERE u.email=$1`,
-		email).Scan(&a.id, &a.status, &a.role, &a.verified, &a.hasPassword, &org)
+		`SELECT u.id, u.status, u.platform_role, u.email_verified_at IS NOT NULL, u.password_hash<>'', u.totp_enabled, COALESCE(u.totp_secret_enc,''), COALESCE(u.totp_backup_hashes, '{}'), `+orgPick+` FROM users u WHERE u.email=$1`,
+		email).Scan(&a.id, &a.status, &a.role, &a.verified, &a.hasPassword, &a.totpEnabled, &a.totpSecretEnc, &a.totpBackupHashes, &org)
 	if org != nil {
 		a.orgID = *org
 	}
@@ -327,8 +330,9 @@ func (s *Server) loginEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Email string `json:"email"`
-		Code  string `json:"code"`
+		Email    string `json:"email"`
+		Code     string `json:"code"`
+		TotpCode string `json:"totpCode"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -343,6 +347,18 @@ func (s *Server) loginEmail(w http.ResponseWriter, r *http.Request) {
 	if s.loginLocked(in.Email, ip) {
 		errLoginLocked.write(w)
 		return
+	}
+	// 如果已启用两步验证，先校验 TOTP 再消耗邮箱验证码，避免二次提交时验证码失效
+	if ex, ok := s.accountByEmail(ctx, in.Email); ok && ex.totpEnabled {
+		if strings.TrimSpace(in.TotpCode) == "" {
+			writeErr(w, http.StatusUnauthorized, "auth.totp_required", "该账号已开启两步验证，请输入 6 位动态验证码或备用码")
+			return
+		}
+		if !s.verifyUserTOTP(ctx, ex.id, ex.totpSecretEnc, ex.totpBackupHashes, in.TotpCode) {
+			s.loginFailed(in.Email, ip)
+			writeErr(w, http.StatusUnauthorized, "auth.totp_invalid", "两步验证码无效，请重试")
+			return
+		}
 	}
 	if err := s.consumeEmailCode(ctx, in.Email, "login", in.Code); err != nil {
 		s.loginFailed(in.Email, ip)

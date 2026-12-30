@@ -41,7 +41,7 @@ export function isLocalIp(ip: string): boolean {
   const v = mapped ? mapped[1] : ip;
   return isIP(v) === 4 ? LOCAL.check(v, 'ipv4') : isIP(v) === 6 ? LOCAL.check(v, 'ipv6') : false;
 }
-async function isLocalHost(hostname: string): Promise<boolean> {
+export async function isLocalHost(hostname: string): Promise<boolean> {
   const h = hostname.replace(/^\[|\]$/g, '');
   if (isIP(h)) return isLocalIp(h);
   if (/(^|\.)localhost\.?$/i.test(h)) return true;
@@ -53,19 +53,38 @@ const PLAIN_BODY = /^(application\/x-www-form-urlencoded|multipart\/form-data|te
 /** 页面不用跨域许可就能使用的资源类型（脚本、样式、图片、字体、音视频） */
 const EMBEDDABLE = /^(image|audio|video|font)\/|^(text|application)\/(javascript|x-javascript|ecmascript|css|wasm|font-[\w-]+)\b/i;
 
-/** 代发一个跨来源请求。strict：不管目标在哪都按内网规则处理（服务器自己的其它接口） */
+/** 代发一个跨来源请求。strict：不管目标在哪都按内网规则处理（服务器自己的其它接口）；手动跟随重定向并逐跳复查 SSRF */
 export async function fetchOutside(req: Request, send: (r: Request) => Promise<Response>, strict = false): Promise<Response> {
-  if (!strict && !(await isLocalHost(new URL(req.url).hostname))) return send(req);
   const no = () => Response.error(); // 和浏览器一样表现为网络错误
-  const names: string[] = [];
-  req.headers.forEach((_v, k) => { names.push(k); });
-  const type = req.headers.get('content-type');
-  // 浏览器会先发预检的请求（特殊方法、自定义请求头、JSON 请求体）：不代发
-  if (!['GET', 'HEAD', 'POST'].includes(req.method) || names.some(k => !PLAIN_HEADER.test(k)) || (type && !PLAIN_BODY.test(type))) return no();
-  const res = await send(req);
-  const allowed = res.headers.get('access-control-allow-origin');
-  if (allowed === '*' || allowed === 'null' || EMBEDDABLE.test(res.headers.get('content-type') ?? '')) return res;
-  await res.body?.cancel().catch(() => {});
+  const checkHeaders = (r: Request) => {
+    const names: string[] = [];
+    r.headers.forEach((_v, k) => { names.push(k); });
+    const type = r.headers.get('content-type');
+    return ['GET', 'HEAD', 'POST'].includes(r.method) && !names.some(k => !PLAIN_HEADER.test(k)) && (!type || PLAIN_BODY.test(type));
+  };
+  let cur = new Request(req, { redirect: 'manual' });
+  for (let hop = 0; hop < 6; hop++) {
+    const curUrl = new URL(cur.url);
+    const local = strict || (await isLocalHost(curUrl.hostname));
+    if (local && !checkHeaders(cur)) return no();
+    const res = await send(cur);
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      if (!loc) return res;
+      let nextUrl: URL;
+      try { nextUrl = new URL(loc, curUrl); } catch { return no(); }
+      if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') return no();
+      await res.body?.cancel().catch(() => {});
+      const nextMethod = res.status === 307 || res.status === 308 ? cur.method : 'GET';
+      cur = new Request(nextUrl.href, { method: nextMethod, headers: cur.headers, redirect: 'manual' });
+      continue;
+    }
+    if (!local) return res;
+    const allowed = res.headers.get('access-control-allow-origin');
+    if (allowed === '*' || allowed === 'null' || EMBEDDABLE.test(res.headers.get('content-type') ?? '')) return res;
+    await res.body?.cancel().catch(() => {});
+    return no();
+  }
   return no();
 }
 

@@ -9,7 +9,7 @@
 
 *不止是一个开源聊天框，更是一套 **100% 开源免费（Apache-2.0）、支持自由商用与品牌白标自部署、无任何商业授权套路** 的完整商业 AI 平台。* 接入任意主流大模型原生协议或 OpenAI 兼容网关，直接拥有属于你自己的白标 AI 商业平台：**多租户团队与知识库、本地/云端编码 Agent、订阅计费与多渠道支付、真实套餐盈亏分析、AI + 人工客服台、次属 AI 运营、风控审核与内置官网**——全部集成在同一套私有部署架构中。
 
-[在线实机演示](https://www.lunariscloud.com/) · [进入 Web 工作台](https://www.lunariscloud.com/app/) · [下载三端客户端](https://www.lunariscloud.com/download/) · [English](README.md) · [快速部署](#快速开始) · [模型协议](docs/PROVIDERS.md) · [API 契约](api/openapi.yaml)
+[在线实机演示](https://www.lunariscloud.com/) · [进入 Web 工作台](https://www.lunariscloud.com/app/) · [企业管理与客服入口说明](docs/ADMIN_PORTAL.md) · [下载三端客户端](https://www.lunariscloud.com/download/) · [English](README.md) · [快速部署](#快速开始) · [模型协议](docs/PROVIDERS.md) · [API 契约](api/openapi.yaml)
 
 [![在线演示](https://img.shields.io/badge/%E5%AE%9E%E6%9C%BA%E6%BC%94%E7%A4%BA-www.lunariscloud.com-C95E38?style=flat-square)](https://www.lunariscloud.com/)
 [![License](https://img.shields.io/badge/License-Apache--2.0-2563EB?style=flat-square)](LICENSE)
@@ -39,9 +39,14 @@
 | 入口 | 地址 | 说明 |
 | --- | --- | --- |
 | **官网与套餐页** | [www.lunariscloud.com](https://www.lunariscloud.com/) | 内置品牌官网、个人/团队套餐对比、帮助中心与合规协议页 |
-| **Web 工作台** | [www.lunariscloud.com/app/](https://www.lunariscloud.com/app/) | 完整体验对话、Artifacts、项目、Code、团队与个人设置 |
+| **Web 用户工作台** | [www.lunariscloud.com/app/](https://www.lunariscloud.com/app/) | 纯净面向用户的 AI 服务（对话、Artifacts、项目、Code、团队与设置，无任何后台入口） |
+| **企业内部管理与客服入口** | `https://<你的域名>/app/admin`（或 `/admin`、`/app/support-desk`） | **独立企业内部系统**：管理员、运营专员与客服坐席统一账号登录，支持一键切换管理后台与客服工作台（详见 [管理入口文档](docs/ADMIN_PORTAL.md)） |
 | **客户端下载** | [www.lunariscloud.com/download/](https://www.lunariscloud.com/download/) | Windows、macOS（Apple Silicon & Intel）、Android 原生包与 SHA-256 校验 |
 | **测试账号** | `test@884864.xyz` / `Hbl888808` | 公开演示账号，数据共享，请勿存放隐私内容 |
+
+> **双系统隔离架构与首次安装向导**：
+> - **面向用户的 AI 服务（`/app/`）** 与 **面向企业内部的管理/客服系统（`/app/admin`、`/app/support-desk`）** 彻底分离：普通用户界面已移除所有管理后台与客服工作台入口；平台管理员、运营专员与客服坐席统一从企业门户登录，管理员一次登录即可在顶部栏一键切换「管理后台」与「客服工作台」。
+> - **首次部署开箱即配**：初次安装完成后访问站点将直接进入**首次配置向导页**（数据库 → 初始管理员 → 站点品牌与注册策略 → 计费开关），完成后展示独立的 `/app/admin` 企业门户地址并引导配置首个模型渠道。详见 [docs/ADMIN_PORTAL.md](docs/ADMIN_PORTAL.md)。
 
 ---
 

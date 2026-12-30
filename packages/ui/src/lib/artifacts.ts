@@ -35,9 +35,18 @@ export function artifactsOf(text: string): Artifact[] {
   return splitArtifacts(text).flatMap(s => (s.kind === 'artifact' ? [s.artifact] : []));
 }
 
-// 预览用的 HTML 文档；脚本在无同源权限的沙箱 iframe 里运行
-export function previewDoc(a: Artifact): string | null {
-  if (a.type === 'html') return a.content;
-  if (a.type === 'svg') return `<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${a.content}</body>`;
-  return null;
+const THUMB_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;">`;
+
+function injectCsp(html: string, cspMeta: string): string {
+  if (/<head[\s>]/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${cspMeta}`);
+  return `<!doctype html><head><meta charset="utf-8">${cspMeta}</head><body>${html}</body>`;
+}
+
+// 预览用的 HTML 文档；脚本在无同源权限的沙箱 iframe 里运行；thumbnail=true 时注入零外联 CSP 阻断缩略图数据外泄
+export function previewDoc(a: Artifact, opts?: { thumbnail?: boolean }): string | null {
+  let doc: string | null = null;
+  if (a.type === 'html') doc = a.content;
+  else if (a.type === 'svg') doc = `<!doctype html><head><meta charset="utf-8"></head><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${a.content}</body>`;
+  if (doc !== null && opts?.thumbnail) return injectCsp(doc, THUMB_CSP);
+  return doc;
 }

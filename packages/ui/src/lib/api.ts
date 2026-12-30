@@ -198,7 +198,12 @@ async function refresh(): Promise<boolean> {
   if (adoptShared() && (claimsOf(tokens.accessToken).exp ?? 0) * 1000 > Date.now()) return true;
   const mine = tokens;
   const r = await fetch(apiUrl('/auth/refresh'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Lunaris-Platform': host.platform,
+      'Accept-Language': lang,
+    },
     body: JSON.stringify({ refreshToken: tokens.refreshToken }),
   });
   if (!r.ok) {
@@ -268,13 +273,13 @@ async function request<T>(path: string, method: string, body?: unknown): Promise
 export async function apiUpload<T = any>(path: string, form: FormData): Promise<T> {
   const r = await apiRaw(path, { method: 'POST', body: form });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, data.code ?? 'error', data.message ?? tr('上传失败'));
+  if (!r.ok) throw new ApiError(r.status, data.code ?? 'error', data.message ?? tr('上传失败'), data);
   return data as T;
 }
 
 export type StreamEvent = { event: string; data: any };
 
-// POST 并解析 SSE。signal 用于“停止生成”。
+// POST 并解析 SSE。signal 用于“停止生成”。兼容 \r\n、多行 data、EOF 末帧冲洗与非 JSON 容错。
 export async function stream(path: string, body: unknown, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
   const r = await apiRaw(path, { method: 'POST', body: JSON.stringify(body), signal });
   if (!r.ok) {
@@ -284,19 +289,40 @@ export async function stream(path: string, body: unknown, onEvent: (e: StreamEve
   const reader = r.body!.getReader();
   const dec = new TextDecoder();
   let buf = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let i: number;
-    while ((i = buf.indexOf('\n\n')) >= 0) {
-      const block = buf.slice(0, i); buf = buf.slice(i + 2);
-      let event = 'message', data = '';
-      for (const line of block.split('\n')) {
-        if (line.startsWith('event:')) event = line.slice(6).trim();
-        else if (line.startsWith('data:')) data += line.slice(5).trim();
-      }
-      if (data) onEvent({ event, data: JSON.parse(data) });
+  const flushBlock = (block: string) => {
+    let event = 'message';
+    const dataLines: string[] = [];
+    for (const rawLine of block.split('\n')) {
+      const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
     }
+    const data = dataLines.join('\n').trim();
+    if (!data) return;
+    try {
+      onEvent({ event, data: JSON.parse(data) });
+    } catch {
+      // 忽略代理保活或畸形非 JSON 帧，避免中断整条流
+    }
+  };
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) {
+        buf += dec.decode();
+        buf = buf.replace(/\r\n/g, '\n');
+        if (buf.trim()) flushBlock(buf);
+        break;
+      }
+      buf += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let i: number;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const block = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        flushBlock(block);
+      }
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* ignore */ }
   }
 }

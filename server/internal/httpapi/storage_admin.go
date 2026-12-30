@@ -41,21 +41,26 @@ func storageRootDir() string {
 }
 
 func (s *Server) initStorage(ctx context.Context) {
-	envCfg := storage.ConfigFromEnv(s.AllowPrivateNet)
-	mgr, _ := storage.NewManager(storageRootDir(), envCfg)
-	s.store = mgr
+	if s.store.Load() == nil {
+		envCfg := storage.ConfigFromEnv(s.AllowPrivateNet)
+		mgr, _ := storage.NewManager(storageRootDir(), envCfg)
+		s.store.CompareAndSwap(nil, mgr)
+	}
 	if s.DB != nil {
 		s.reloadStorageFromDB(ctx)
 	}
 }
 
 func (s *Server) storageManager() *storage.Manager {
-	if s.store == nil {
-		envCfg := storage.ConfigFromEnv(s.AllowPrivateNet)
-		mgr, _ := storage.NewManager(storageRootDir(), envCfg)
-		s.store = mgr
+	if mgr := s.store.Load(); mgr != nil {
+		return mgr
 	}
-	return s.store
+	envCfg := storage.ConfigFromEnv(s.AllowPrivateNet)
+	mgr, _ := storage.NewManager(storageRootDir(), envCfg)
+	if s.store.CompareAndSwap(nil, mgr) {
+		return mgr
+	}
+	return s.store.Load()
 }
 
 // reloadStorageFromDB applies settings.object_storage if present in PostgreSQL.
@@ -92,9 +97,16 @@ func (s *Server) reloadStorageFromDB(ctx context.Context) {
 
 // serveStoredObject streams an object from the active storage backend (with Range 206 support,
 // optional PresignRedirect to S3/R2/CDN, and automatic local-disk fallback reads).
-func (s *Server) serveStoredObject(w http.ResponseWriter, r *http.Request, key, contentType, disposition, cacheControl string) bool {
+// allowPublicCDN must be false for private/authenticated objects so they never redirect to an unauthenticated PublicBaseURL.
+func (s *Server) serveStoredObject(w http.ResponseWriter, r *http.Request, key, contentType, disposition, cacheControl string, allowPublicCDN bool) bool {
 	mgr := s.storageManager()
-	if redir := mgr.RedirectURL(r.Context(), key); redir != "" {
+	var redir string
+	if allowPublicCDN {
+		redir = mgr.RedirectURL(r.Context(), key)
+	} else {
+		redir = mgr.PrivateRedirectURL(r.Context(), key)
+	}
+	if redir != "" {
 		if cacheControl != "" {
 			w.Header().Set("Cache-Control", cacheControl)
 		}

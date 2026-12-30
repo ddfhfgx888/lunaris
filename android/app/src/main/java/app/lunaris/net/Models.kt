@@ -44,7 +44,7 @@ data class OAuthProvider(val enabled: Boolean = false)
 data class TurnstileInfo(val enabled: Boolean = false, val siteKey: String = "")
 
 @Serializable
-data class LoginReq(val email: String, val password: String, val cfTurnstileToken: String? = null)
+data class LoginReq(val email: String, val password: String, val cfTurnstileToken: String? = null, val totpCode: String? = null)
 
 @Serializable
 data class RegisterReq(
@@ -56,7 +56,7 @@ data class RegisterReq(
 data class EmailCodeReq(val email: String, val purpose: String, val cfTurnstileToken: String? = null)
 
 @Serializable
-data class EmailLoginReq(val email: String, val code: String)
+data class EmailLoginReq(val email: String, val code: String, val totpCode: String? = null)
 
 @Serializable
 data class ForgotReq(val email: String, val cfTurnstileToken: String? = null)
@@ -65,7 +65,7 @@ data class ForgotReq(val email: String, val cfTurnstileToken: String? = null)
 data class ResetReq(val email: String, val code: String, val newPassword: String)
 
 @Serializable
-data class OAuthExchangeReq(val code: String, val codeVerifier: String)
+data class OAuthExchangeReq(val code: String, val codeVerifier: String, val totpCode: String? = null)
 
 @Serializable
 data class OkResp(val ok: Boolean = true, val expiresIn: Int = 0, val resendAfter: Int = 60)
@@ -84,6 +84,7 @@ data class Credentials(val email: String, val password: String, val inviteToken:
 
 @Serializable
 data class Me(
+    val realtimeModel: String = "",
     val id: String,
     val email: String,
     val displayName: String? = null,
@@ -94,6 +95,7 @@ data class Me(
     val extraCreditsAmount: Double = 0.0,
     /** 管理员重置过密码：登录后只能先改密码。 */
     val mustChangePassword: Boolean = false,
+    val totpEnabled: Boolean = false,
     val plan: String? = null,
     val planEndsAt: String? = null,
     val preferences: MePrefs? = null,
@@ -224,7 +226,9 @@ data class ChatItem(
     val pinned: Boolean = false,
     val updatedAt: String = "",
     val projectId: String? = null,
+    val deviceId: String? = null,
     val mode: String = "chat",
+    val code: CodeCfg? = null,
 )
 
 @Serializable

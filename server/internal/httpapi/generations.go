@@ -911,9 +911,14 @@ func (s *Server) cancelUpstream(adapter string, c routeCand, taskID string) {
 	}()
 }
 
-// recoverGenerations 服务启动时调用：未完成的任务里，已有上游任务 id 的视频继续轮询，其余置为失败。
+// recoverGenerations 服务启动时调用：仅恢复租约已过期或所属节点已失联的残留任务，避免多副本滚动发布误杀兄弟节点在途任务。
 func (s *Server) recoverGenerations(ctx context.Context) {
-	rows, err := s.DB.Query(ctx, `SELECT id::text, user_id::text, kind, upstream_task_id, channel_id::text FROM generations WHERE `+activeStatusSQL())
+	rows, err := s.DB.Query(ctx, `
+		SELECT id::text, user_id::text, kind, upstream_task_id, channel_id::text
+		FROM generations
+		WHERE `+activeStatusSQL()+`
+		  AND (lease_until IS NULL OR lease_until < now())
+		  AND (worker_instance IS NULL OR worker_instance NOT IN (SELECT id FROM server_instances WHERE seen_at > now() - interval '90 seconds'))`)
 	if err != nil {
 		return
 	}
@@ -931,10 +936,13 @@ func (s *Server) recoverGenerations(ctx context.Context) {
 	rows.Close()
 	for _, it := range items {
 		if it.kind == mediaKindVideo && it.task != nil && *it.task != "" && it.ch != nil {
-			s.launchGeneration(it.id, false, it.uid)
+			// api-only 节点不直接拉起后台视频轮询，留给 worker 节点接管
+			if s.nodeRole() != "api" {
+				s.launchGeneration(it.id, false, it.uid)
+			}
 			continue
 		}
-		_, _ = s.DB.Exec(ctx, `UPDATE generations SET status='failed', error=$2, finished_at=now() WHERE id=$1 AND `+activeStatusSQL(), it.id, interruptedMsg)
+		_, _ = s.DB.Exec(ctx, `UPDATE generations SET status='failed', error=$2, lease_until=NULL, finished_at=now() WHERE id=$1 AND `+activeStatusSQL()+` AND (lease_until IS NULL OR lease_until < now())`, it.id, interruptedMsg)
 	}
 }
 
@@ -1237,6 +1245,7 @@ func (s *Server) cancelGeneration(w http.ResponseWriter, r *http.Request) {
 	if cf, ok := s.genCancels.Load(id); ok {
 		cf.(context.CancelFunc)()
 	}
+	s.publishClusterEvent(r.Context(), clusterEvent{Type: "gen.cancel", ID: id})
 	if task != nil && ch != nil {
 		s.cancelUpstream(adapter, routeCand{ChannelID: *ch, Upstream: upstream}, *task)
 	}
@@ -1356,7 +1365,7 @@ func (s *Server) serveOutputKind(w http.ResponseWriter, r *http.Request, thumb b
 		return
 	}
 	if s.storageManager().IsRemote() {
-		if s.serveStoredObject(w, r, genObjectKey(genID, fileName), mime, "inline", "private, max-age=3600") {
+		if s.serveStoredObject(w, r, genObjectKey(genID, fileName), mime, "inline", "private, max-age=3600", false) {
 			return
 		}
 	}

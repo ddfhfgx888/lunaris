@@ -71,9 +71,9 @@ type Server struct {
 	loginFails   *failTracker // 登录 / 验证码失败：按邮箱计（auth_email.go）
 	loginIPFail  *failTracker // 登录 / 验证码失败：按 IP 计
 	jwks         jwksCache        // OIDC 公钥缓存（oauth.go）
-	vid          videoRuntime     // 视频理解：媒体组件检测、本机处理并发、进行中任务（videos.go）
-	store        *storage.Manager // 插件化对象存储（本地磁盘 / S3 / Cloudflare R2 / OSS / COS / MinIO）
-	draining     atomic.Bool      // 优雅摘流状态（/readyz 立即返回 503）
+	vid          videoRuntime                     // 视频理解：媒体组件检测、本机处理并发、进行中任务（videos.go）
+	store        atomic.Pointer[storage.Manager] // 插件化对象存储（本地磁盘 / S3 / Cloudflare R2 / OSS / COS / MinIO），并发安全
+	draining     atomic.Bool                      // 优雅摘流状态（/readyz 立即返回 503）
 	activeReqs   atomic.Int64     // 当前处理中的 HTTP 请求数
 	activeJobs   atomic.Int64     // 当前执行中的异步任务数
 	asyncWake    chan struct{}    // 异步队列即时唤醒信号
@@ -141,6 +141,8 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 		r.Get("/support/guest/tickets/{id}", s.guestGetSupportTicket)
 		r.Post("/support/guest/tickets/{id}/messages", s.guestSendSupportMessage)
 		r.Post("/support/guest/tickets/{id}/escalate", s.guestEscalateSupportTicket)
+		// 独立企业内部门户统一登录（管理员 / 运营 / 客服坐席统一认证入口）
+		r.Post("/portal/auth/login", s.portalLogin)
 		// 独立客服工作台登录与专属鉴权路由（与普通用户账号体系完全隔离）
 		r.Post("/support-desk/auth/login", s.supportDeskLogin)
 		r.Route("/support-desk", func(r chi.Router) {
@@ -197,6 +199,7 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth, s.teamPlanGuard) // teamPlanGuard：团队没有有效套餐时只读（team_plan.go）
 			r.Get("/me", s.me)
+			r.Post("/portal/support-token", s.portalSupportToken)
 			r.Get("/me/plan", s.myPlan)
 			r.Get("/me/invite", s.myInvite)
 			r.Patch("/me", s.patchMe)
@@ -618,7 +621,7 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 		defer ct.Stop()
 		lt := time.NewTicker(time.Hour) // 实际花费补漏：每小时对最近 7 天仍未匹配的记录再同步一次（日志延迟、上游临时不可用、单次读取上限）
 		defer lt.Stop()
-		s.initStorage(ctx)
+		s.reloadStorageFromDB(ctx)
 		s.instanceBeat(ctx)
 		s.syncWG.Add(2)
 		go func() { defer s.syncWG.Done(); s.keepInstanceAlive(ctx) }()

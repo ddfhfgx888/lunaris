@@ -1,4 +1,5 @@
 import { tr } from '../i18n';
+import { safeHttpUrl } from '../lib/safeUrl';
 import { Check, Copy, Image as ImageIcon } from 'lucide-react';
 import { createContext, isValidElement, useContext, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -60,13 +61,17 @@ function Link({ href, children }: { href?: string; children?: React.ReactNode })
   const cites = useContext(CitesCtx);
   if (href?.startsWith('cite:')) {
     const c = cites.find(x => x.n === Number(href.slice(5)));
+    const url = safeHttpUrl(c?.url);
+    if (!url) return <span className="lx-cite">{children}</span>;
     return (
-      <a href={c?.url} target="_blank" rel="noreferrer noopener" title={c ? `${c.title}
-${c.url}` : undefined}
+      <a href={url} target="_blank" rel="noreferrer noopener" title={c ? `${c.title}
+${url}` : undefined}
         className="lx-cite">{children}</a>
     );
   }
-  return <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>;
+  const safe = safeHttpUrl(href);
+  if (!safe) return <span>{children}</span>;
+  return <a href={safe} target="_blank" rel="noreferrer noopener">{children}</a>;
 }
 
 const ImagesCtx = createContext(false);

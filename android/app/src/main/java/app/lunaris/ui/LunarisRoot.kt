@@ -62,6 +62,7 @@ import app.lunaris.ui.screens.ArtifactsScreen
 import app.lunaris.ui.screens.Prefs
 import app.lunaris.ui.screens.AssistantsScreen
 import app.lunaris.ui.screens.AuthScreen
+import app.lunaris.ui.screens.CodeHubScreen
 import app.lunaris.ui.screens.ConnectorsScreen
 import app.lunaris.ui.screens.LibraryViewModel
 import app.lunaris.ui.screens.MemoriesScreen
@@ -100,6 +101,7 @@ fun LunarisRoot() {
     val phase by app.phase.collectAsState()
     val busy by app.busy.collectAsState()
     val error by app.error.collectAsState()
+    val totpRequired by app.totpRequired.collectAsState()
     val snapshot by settings.flow.collectAsState(initial = null)
     val accent = (phase as? Phase.SignedIn)?.boot?.brand?.accent ?: (phase as? Phase.SignedOut)?.boot?.brand?.accent
     val mode = snapshot?.themeMode ?: "system"
@@ -172,6 +174,7 @@ fun LunarisRoot() {
                     onGoogle = { provider -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(app.googleStartUrl(provider)))) } },
                     widgetUrl = app.turnstileWidgetUrl, onChangeServer = app::changeServer, onClearError = app::clearError, inviteCode = inviteCode,
                     onCancelAdd = if (p.adding) app::cancelAddAccount else null,
+                    totpRequired = totpRequired, onSubmitTotp = app::submitTotp, onCancelTotp = app::cancelTotp,
                 )
                 is Phase.SignedIn ->
                     if (p.me.mustChangePassword) ChangePasswordScreen(forced = true, onSubmit = app::changePassword, onDone = {}, onBack = {}, onLogout = app::logout)
@@ -205,6 +208,8 @@ private fun SignedInContent(session: Phase.SignedIn, app: AppViewModel, prefs: P
     // 团队页面同样有两个入口：侧栏与团队主页 / 空间管理
     var teamFrom by remember { mutableStateOf(Dest.Chat) }
     var orgBack by remember { mutableStateOf(Dest.Organizations) }
+    var devicesFrom by remember { mutableStateOf(Dest.SettingsAccount) }
+    var fromCodeHub by rememberSaveable { mutableStateOf(false) }
     val activeTeam = session.orgs.firstOrNull { it.active && it.type == "team" }
     androidx.compose.runtime.SideEffect { account.onPlanChanged = { app.refreshPlan(); chat.refreshModels() } }
     val library: LibraryViewModel = koinViewModel()
@@ -265,9 +270,17 @@ private fun SignedInContent(session: Phase.SignedIn, app: AppViewModel, prefs: P
         ) {
             ChatScreen(
                 session, chat,
-                accounts = accountsState.first, activeEmail = accountsState.second, onSwitchAccount = { app.switchAccount(it) }, onAddAccount = { app.addAccount() }, onNavigate = { personaFrom = Dest.Chat; marketViaPersonalization = false; storeFrom = Dest.Chat; teamFrom = Dest.Chat; go(it) }, onSwitchOrg = { app.switchOrg(it) }, onBalance = app::setBalance,
-                onBackToProject = fromProject?.takeIf { chatState.chatId == fromChat || chatState.projectId == it }?.let { pid ->
-                    { projectId = pid; go(Dest.ProjectDetail) }
+                accounts = accountsState.first, activeEmail = accountsState.second, onSwitchAccount = { app.switchAccount(it) }, onAddAccount = { app.addAccount() }, onNavigate = { personaFrom = Dest.Chat; marketViaPersonalization = false; storeFrom = Dest.Chat; teamFrom = Dest.Chat; fromCodeHub = false; go(it) }, onSwitchOrg = { app.switchOrg(it) }, onBalance = app::setBalance,
+                onBackToProject = when {
+                    fromCodeHub && (chatState.mode == "code" || chatState.chatId == fromChat) -> ({
+                        fromCodeHub = false
+                        go(Dest.CodeHub)
+                    })
+                    fromProject != null && (chatState.chatId == fromChat || chatState.projectId == fromProject) -> ({
+                        projectId = fromProject
+                        go(Dest.ProjectDetail)
+                    })
+                    else -> null
                 },
             )
         }
@@ -279,6 +292,25 @@ private fun SignedInContent(session: Phase.SignedIn, app: AppViewModel, prefs: P
         ) { d ->
         when (d) {
                 Dest.Chat -> Unit
+                Dest.CodeHub -> CodeHubScreen(
+                    vm = chat,
+                    onBack = { go(Dest.Chat) },
+                    onOpenChat = { id ->
+                        fromProject = null
+                        fromChat = id
+                        fromCodeHub = true
+                        chat.open(id)
+                        go(Dest.Chat)
+                    },
+                    onStartSession = { pid, devId, prompt ->
+                        fromProject = null
+                        fromChat = null
+                        fromCodeHub = true
+                        chat.startCodeSession(projectId = pid, deviceId = devId, prompt = prompt)
+                        go(Dest.Chat)
+                    },
+                    onManageDevices = { devicesFrom = Dest.CodeHub; go(Dest.Devices) },
+                )
                 Dest.Settings -> SettingsScreen(
                     onHelp = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(session.boot.brand.helpUrl?.takeIf { it.startsWith("https://") } ?: (client.baseUrl + "/help/")))) } },
                     session = session, vm = account,
@@ -297,12 +329,12 @@ private fun SignedInContent(session: Phase.SignedIn, app: AppViewModel, prefs: P
                     onLogout = { go(Dest.Chat); app.logout() },
                     onProfile = app::refreshMe,
                     onChangePassword = { go(Dest.ChangePassword) },
-                    onDevices = { go(Dest.Devices) },
+                    onDevices = { devicesFrom = Dest.SettingsAccount; go(Dest.Devices) },
                     onSecurity = { go(Dest.Security) },
                     onInvite = { go(Dest.Invite) },
                     onOrganizations = { go(Dest.Organizations) },
                 )
-                Dest.Devices -> DevicesScreen(onBack = { go(Dest.SettingsAccount) })
+                Dest.Devices -> DevicesScreen(onBack = { go(devicesFrom) })
                 Dest.Security -> SecurityScreen(
                     onBack = { go(Dest.SettingsAccount) },
                     onPassword = { has -> go(if (has) Dest.ChangePassword else Dest.SetPassword) },

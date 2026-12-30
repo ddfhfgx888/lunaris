@@ -132,7 +132,8 @@ class ApiClient(private val settings: SettingsStore) {
             if (session == from) expire()
             return@withLock false
         }
-        val next = json.decodeFromString(TokenPair.serializer(), r.bodyAsText())
+        val next = runCatching { json.decodeFromString(TokenPair.serializer(), r.bodyAsText()) }.getOrNull()
+            ?: return@withLock false
         settings.replaceAccountTokens(cur, next) // 等待期间可能已经切换账号：按旧令牌找到它所属的那一份
         if (session != from) return@withLock false
         tokens = next
@@ -153,7 +154,8 @@ class ApiClient(private val settings: SettingsStore) {
         val used = tokens?.accessToken
         val from = session
         val r = http.request(url(path)) { this.method = method; common(auth); configure() }
-        if (r.status.value == 401 && auth && used != null && refresh(used, from)) {
+        // /me/password 输错旧密码也会返回 401 auth.invalid_password，不能误当作访问令牌过期去轮换刷新令牌并重发
+        if (r.status.value == 401 && auth && used != null && path != "/me/password" && refresh(used, from)) {
             return http.request(url(path)) { this.method = method; common(true); configure() }
         }
         return r
@@ -218,6 +220,11 @@ class ApiClient(private val settings: SettingsStore) {
                             .getOrElse { JsonObject(emptyMap()) }
                         onEvent(SseEvent(ev, obj))
                     }
+                }
+                for ((ev, data) in parser.flush()) {
+                    val obj = runCatching { json.parseToJsonElement(data).jsonObject }
+                        .getOrElse { JsonObject(emptyMap()) }
+                    onEvent(SseEvent(ev, obj))
                 }
             }
             if (!again) return

@@ -98,11 +98,12 @@ func Web(dir string, api http.Handler, site bool) http.Handler {
 			return
 		}
 		switch {
-		case p == "/" && !site || p == "/app" || p == "/login" || p == "/support-desk" || strings.HasPrefix(p, "/invite/") || strings.HasPrefix(p, "/share/"):
-			to := url.URL{Path: "/app" + strings.TrimPrefix(p, "/app"), RawQuery: r.URL.RawQuery}
-			if to.Path == "/app" {
-				to.Path = "/app/"
+		case p == "/" && !site || p == "/app" || p == "/login" || p == "/admin" || p == "/admin/" || p == "/staff" || p == "/staff/" || p == "/support-desk" || p == "/support-desk/" || strings.HasPrefix(p, "/invite/") || strings.HasPrefix(p, "/share/"):
+			trimmed := strings.TrimRight(strings.TrimPrefix(p, "/app"), "/")
+			if trimmed == "" {
+				trimmed = "/"
 			}
+			to := url.URL{Path: "/app" + trimmed, RawQuery: r.URL.RawQuery}
 			http.Redirect(w, r, to.String(), http.StatusFound)
 		case strings.HasPrefix(p, "/app/"), p == "/device": // /device：终端授权页，前端按路径识别
 			name := path.Clean("/" + strings.TrimPrefix(p, "/app/"))

@@ -48,6 +48,8 @@ func main() {
 
 	var handler atomic.Pointer[http.Handler]
 	var activeSrv atomic.Pointer[httpapi.Server]
+	bgDone := make(chan struct{})
+	var bgStarted atomic.Bool
 	set := func(h http.Handler, site bool) {
 		h = setup.Web(cfg.WebDir, h, site)
 		handler.Store(&h)
@@ -94,7 +96,12 @@ func main() {
 		}
 		srvObj, h, background := httpapi.NewServerWithBackground(deps)
 		activeSrv.Store(srvObj)
-		go background(ctx)
+		if bgStarted.CompareAndSwap(false, true) {
+			go func() {
+				defer close(bgDone)
+				background(ctx)
+			}()
+		}
 		set(httpapi.WithSite(deps, c.WebDir, h), true)
 		if deps.RequireSetup && users == 0 {
 			log.Warn("实例尚未初始化：打开网页完成向导", "setupToken", token)
@@ -165,4 +172,11 @@ func main() {
 	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(shutdown)
+	if bgStarted.Load() {
+		select {
+		case <-bgDone:
+		case <-time.After(15 * time.Second):
+			log.Warn("后台任务排空超时，继续退出")
+		}
+	}
 }

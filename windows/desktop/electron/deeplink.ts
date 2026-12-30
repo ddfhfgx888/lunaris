@@ -11,8 +11,11 @@ export function inviteFromDeepLink(raw: string): string | null {
   // lunaris://invite/CODE → host=invite, pathname=/CODE
   const kind = u.hostname.toLowerCase();
   let code = '';
-  if (kind === 'invite') code = decodeURIComponent(u.pathname.replace(/^\/+|\/+$/g, '')) || u.searchParams.get('code') || '';
-  else if (kind === 'register') code = u.searchParams.get('ref') ?? '';
+  if (kind === 'invite') {
+    let rawSeg = u.pathname.replace(/^\/+|\/+$/g, '');
+    try { rawSeg = decodeURIComponent(rawSeg); } catch { rawSeg = ''; }
+    code = rawSeg || u.searchParams.get('code') || '';
+  } else if (kind === 'register') code = u.searchParams.get('ref') ?? '';
   return CODE_RE.test(code) ? code.toUpperCase() : null;
 }
 

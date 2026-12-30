@@ -9,8 +9,17 @@ import (
 	"github.com/lunaris-ai/lunaris/server/internal/auth"
 )
 
-// failInterruptedRuns 把仍处于 running 的运行标为失败（服务重启时进程内的运行已经丢失）。
+// failInterruptedRuns 把已失联或超时的运行标为失败（避免多副本启动时误杀兄弟节点仍在执行的任务）。
 func (s *Server) failInterruptedRuns(ctx context.Context) {
+	var peers int
+	_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM server_instances WHERE id <> $1 AND seen_at > now() - interval '90 seconds'`, s.instanceID).Scan(&peers)
+	if peers > 0 {
+		// 集群有其他健康节点时，仅清理超过 30 分钟的僵死任务
+		_, _ = s.DB.Exec(ctx,
+			`WITH r AS (UPDATE scheduled_runs SET status='error', error='执行超时中断', finished_at=now() WHERE status='running' AND started_at < now() - interval '30 minutes' RETURNING task_id)
+			 UPDATE scheduled_tasks SET last_status='error', last_run_at=now() WHERE id IN (SELECT task_id FROM r)`)
+		return
+	}
 	_, _ = s.DB.Exec(ctx,
 		`WITH r AS (UPDATE scheduled_runs SET status='error', error='服务重启中断', finished_at=now() WHERE status='running' RETURNING task_id)
 		 UPDATE scheduled_tasks SET last_status='error', last_run_at=now() WHERE id IN (SELECT task_id FROM r)`)

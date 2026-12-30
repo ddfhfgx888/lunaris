@@ -129,13 +129,13 @@ func (s *Server) verifyUserTOTP(ctx context.Context, userID, secretEnc string, b
 		return true
 	}
 	wantHash := hashBackupCode(code)
-	for i, h := range backupHashes {
+	for _, h := range backupHashes {
 		if subtle.ConstantTimeCompare([]byte(h), []byte(wantHash)) == 1 {
-			next := make([]string, 0, len(backupHashes)-1)
-			next = append(next, backupHashes[:i]...)
-			next = append(next, backupHashes[i+1:]...)
-			_, _ = s.DB.Exec(ctx, `UPDATE users SET totp_backup_hashes=$2 WHERE id=$1`, userID, next)
-			return true
+			// 原子删除并确认确实消耗了 1 条备用码，防止并发登录重放
+			tag, err := s.DB.Exec(ctx,
+				`UPDATE users SET totp_backup_hashes = array_remove(totp_backup_hashes, $2) WHERE id=$1 AND $2 = ANY(totp_backup_hashes)`,
+				userID, wantHash)
+			return err == nil && tag.RowsAffected() > 0
 		}
 	}
 	return false

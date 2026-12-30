@@ -1,7 +1,9 @@
 import { tr } from '../i18n';
 import { LanguageSelect } from './LanguageSelect';
 import { useState } from 'react';
+import { CheckCircle2, Copy, ShieldCheck } from 'lucide-react';
 import { api, ApiError, setTokens } from '../lib/api';
+import { copyText } from '../lib/copy';
 import { Button } from './Button';
 import { fieldCls } from './ui';
 
@@ -51,8 +53,10 @@ export function SetupWizard({ needsDatabase, onDone }: { needsDatabase: boolean;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
+  const [completed, setCompleted] = useState(false);
   const index = steps.indexOf(step);
   const done = !needsDatabase && didDatabase ? 1 : 0;
+  const adminPortalUrl = `${(brand.siteUrl.trim().replace(/\/+$/, '') || location.origin)}/app/admin`;
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setErr(''); setOk('');
@@ -76,7 +80,7 @@ export function SetupWizard({ needsDatabase, onDone }: { needsDatabase: boolean;
     });
     keepToken('');
     setTokens(pair);
-    onDone();
+    setCompleted(true);
   });
 
   const submit = (e: React.FormEvent) => {
@@ -102,6 +106,44 @@ export function SetupWizard({ needsDatabase, onDone }: { needsDatabase: boolean;
     brand: [tr('站点信息'), tr('都可以保持默认，之后在“管理后台 → 系统 → 品牌”里修改。')],
     billing: [tr('计费（可选）'), tr('只给自己或团队用可以直接跳过：不限额、不扣费。')],
   };
+
+  if (completed) {
+    return (
+      <div className="h-full overflow-y-auto bg-[var(--lx-bg)]">
+        <div className="min-h-full grid place-items-center p-6">
+          <div className="w-full max-w-md flex flex-col gap-4 rounded-2xl border border-[var(--lx-border)] bg-[var(--lx-surface)] p-6">
+            <div className="flex items-center gap-2.5 text-[#16A34A]">
+              <CheckCircle2 size={22} />
+              <span className="text-xs font-medium uppercase tracking-wider">{tr('初始化完成')}</span>
+            </div>
+            <h1 className="lx-serif text-2xl">{tr('系统已准备就绪')}</h1>
+            <p className="text-sm text-[var(--lx-text-2)] leading-relaxed">
+              {tr('本系统采用用户端与企业内部门户分离设计：普通用户端不包含管理或客服入口，请妥善收藏下方企业内部管理入口。')}
+            </p>
+            <div className="rounded-xl border border-[var(--lx-border)] bg-[var(--lx-bg)] p-3.5 flex flex-col gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--lx-text-2)]">
+                <ShieldCheck size={14} className="text-[var(--lx-accent)]" />
+                {tr('企业内部管理与客服入口')}
+              </div>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 min-w-0 truncate text-xs font-mono text-[var(--lx-text)]">{adminPortalUrl}</code>
+                <Button size="sm" onClick={() => copyText(adminPortalUrl)}><Copy size={13} />{tr('复制')}</Button>
+              </div>
+              <div className="text-[11.5px] text-[var(--lx-text-3)]">
+                {tr('管理员、运营专员与客服坐席统一从此入口登录；用户端地址为 {0}', `${(brand.siteUrl.trim().replace(/\/+$/, '') || location.origin)}/app/`)}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2 pt-1">
+              <Button variant="primary" onClick={() => { location.assign('/app/admin'); }}>
+                {tr('进入企业管理后台并配置模型')}
+              </Button>
+              <Button onClick={onDone}>{tr('前往用户端')}</Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full overflow-y-auto bg-[var(--lx-bg)]">

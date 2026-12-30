@@ -10,8 +10,8 @@ import io.ktor.http.contentType
 class LunarisApi(val client: ApiClient) {
     suspend fun bootstrap(): Bootstrap = client.get<Bootstrap>("/bootstrap", auth = false).also { Billing.on = it.billing.enabled }
 
-    suspend fun login(email: String, password: String, turnstile: String? = null): TokenPair =
-        client.call("/auth/login", HttpMethod.Post, LoginReq(email, password, turnstile), auth = false)
+    suspend fun login(email: String, password: String, turnstile: String? = null, totpCode: String? = null): TokenPair =
+        client.call("/auth/login", HttpMethod.Post, LoginReq(email, password, turnstile, totpCode?.trim()?.ifBlank { null }), auth = false)
 
     /** 待审核时后端返回 202 + 错误体，这里会以 ApiException(code = auth.pending_approval) 抛出。 */
     suspend fun register(email: String, password: String, invite: String?, emailCode: String? = null, turnstile: String? = null): TokenPair {
@@ -32,6 +32,10 @@ class LunarisApi(val client: ApiClient) {
         client.setTokens(null)
     }
 
+    suspend fun realtime(sdp: String): String {
+        val response: Map<String,String> = client.call("/voice/realtime", HttpMethod.Post, mapOf("sdp" to sdp))
+        return response.getValue("sdp")
+    }
     suspend fun me(): Me = client.get("/me")
 
     suspend fun store(): StoreResp = client.get("/payments/store")
@@ -52,10 +56,10 @@ class LunarisApi(val client: ApiClient) {
         client.call("/auth/email/code", HttpMethod.Post, EmailCodeReq(email, purpose, turnstile), auth = false)
 
     /** 验证码登录；待审核同样以 ApiException(code = auth.pending_approval) 抛出。 */
-    suspend fun loginEmail(email: String, code: String): TokenPair {
+    suspend fun loginEmail(email: String, code: String, totpCode: String? = null): TokenPair {
         val r = client.send("/auth/login/email", HttpMethod.Post, auth = false) {
             contentType(ContentType.Application.Json)
-            setBody(EmailLoginReq(email, code))
+            setBody(EmailLoginReq(email, code, totpCode?.trim()?.ifBlank { null }))
         }
         if (r.status.value != 200) throw client.error(r)
         return client.json.decodeFromString(TokenPair.serializer(), r.bodyAsText())
@@ -67,8 +71,8 @@ class LunarisApi(val client: ApiClient) {
     suspend fun resetPassword(email: String, code: String, newPassword: String): OkResp =
         client.call("/auth/password/reset", HttpMethod.Post, ResetReq(email, code, newPassword), auth = false)
 
-    suspend fun oauthExchange(code: String, verifier: String): TokenPair =
-        client.call("/auth/oauth/exchange", HttpMethod.Post, OAuthExchangeReq(code, verifier), auth = false)
+    suspend fun oauthExchange(code: String, verifier: String, totpCode: String? = null): TokenPair =
+        client.call("/auth/oauth/exchange", HttpMethod.Post, OAuthExchangeReq(code, verifier, totpCode?.trim()?.ifBlank { null }), auth = false)
 
     /** 改密成功后服务端让其它设备全部退出，只有当前设备拿到新令牌——必须马上换掉本地令牌。 */
     suspend fun changePassword(oldPassword: String, newPassword: String): TokenPair {

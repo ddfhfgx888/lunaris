@@ -96,7 +96,7 @@ const fsRead: LocalTool = {
     const file = resolvePath(p, str(a, 'path'), opts);
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return fail(`文件不存在：${file}`);
     const size = fs.statSync(file).size;
-    if (size > MAX_READ_BYTES && int(a, 'offset') === undefined) return fail(`文件有 ${size} 字节，太大；请用 offset 和 limit 分页读取`);
+    if (size > MAX_READ_BYTES) return fail(`文件有 ${size} 字节，超过单次安全读取上限（${MAX_READ_BYTES} 字节），请使用 shell 配合工具分段查看`);
     const lines = (await fsp.readFile(file, 'utf8')).split(/\r?\n/);
     const offset = Math.max(1, int(a, 'offset') ?? 1);
     const limit = Math.min(5000, Math.max(1, int(a, 'limit') ?? lines.length));
@@ -207,12 +207,14 @@ const shell: LocalTool = {
     if (!cmd?.trim()) return fail('command 不能为空');
     const cwd = resolvePath(p, str(a, 'cwd'), opts);
     if (!fs.existsSync(cwd)) return fail(`工作目录不存在：${cwd}`);
+    if (signal.aborted) return fail('已取消');
     const timeout = Math.min(600, Math.max(1, int(a, 'timeout') ?? 60)) * 1000;
     const script = isWin ? path.join(os.tmpdir(), `lunaris-${randomBytes(6).toString('hex')}.ps1`) : '';
     if (isWin) {
       // 命令写进临时 .ps1（带 BOM 的 UTF-8，Windows PowerShell 5.1 才能正确读中文），不经过命令行转义和标准输入的代码页
       await fsp.writeFile(script, PS_PRELUDE + cmd + PS_EPILOGUE, 'utf8');
     }
+    const MAX_STREAM_CHARS = 512 * 1024;
     return await new Promise<Outcome>(resolve => {
       const child = isWin
         ? spawn(powershell(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -231,8 +233,8 @@ const shell: LocalTool = {
       signal.addEventListener('abort', onAbort);
       child.stdout.setEncoding('utf8');
       child.stderr.setEncoding('utf8');
-      child.stdout.on('data', d => { out += d; });
-      child.stderr.on('data', d => { err += d; });
+      child.stdout.on('data', d => { if (out.length < MAX_STREAM_CHARS) out += String(d).slice(0, MAX_STREAM_CHARS - out.length); });
+      child.stderr.on('data', d => { if (err.length < MAX_STREAM_CHARS) err += String(d).slice(0, MAX_STREAM_CHARS - err.length); });
       child.on('error', e => finish(fail(`无法启动${isWin ? ' PowerShell' : ' Shell'}：${e.message}`)));
       child.on('close', code => {
         let text = out.trimEnd();

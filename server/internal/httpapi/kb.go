@@ -246,9 +246,15 @@ func (s *Server) ingestDoc(ctx context.Context, docID string) {
 	_, _ = s.DB.Exec(context.WithoutCancel(ctx), `UPDATE kb_documents SET status=$2, error=$3, chunk_count=$4, embed_model=$5 WHERE id=$1`, docID, status, msg, n, model)
 }
 
-// recoverKBDocs 在启动时重新处理上次中断的文档。
+// recoverKBDocs 在启动时重新处理上次中断的文档（多副本集群中仅回收超时文档，避免重复消费兄弟节点在途文档）。
 func (s *Server) recoverKBDocs(ctx context.Context) {
-	rows, err := s.DB.Query(ctx, `UPDATE kb_documents SET status='pending' WHERE status IN ('pending','processing') RETURNING id::text`)
+	var peers int
+	_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM server_instances WHERE id <> $1 AND seen_at > now() - interval '90 seconds'`, s.instanceID).Scan(&peers)
+	q := `UPDATE kb_documents SET status='pending' WHERE status IN ('pending','processing') RETURNING id::text`
+	if peers > 0 {
+		q = `UPDATE kb_documents SET status='pending' WHERE status IN ('pending','processing') AND created_at < now() - interval '15 minutes' RETURNING id::text`
+	}
+	rows, err := s.DB.Query(ctx, q)
 	if err != nil {
 		return
 	}

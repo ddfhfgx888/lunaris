@@ -39,15 +39,24 @@ export function VideoAttachment({ file }: { file: FileRef }) {
   const [off, setOff] = useState(false);
   useEffect(() => {
     let alive = true, timer: ReturnType<typeof setTimeout> | undefined;
+    let emptyTries = 0, errTries = 0;
     const tick = () => {
       api<{ data: VideoJob[]; available: boolean }>(`/videos?fileId=${encodeURIComponent(file.id)}`).then(r => {
         if (!alive) return;
+        errTries = 0;
         const j = r.data[0] ?? null;
         const isOff = !j && !r.available;
         setJob(j); setOff(isOff);
-        // 视频理解未开启（总开关关闭或媒体组件不可用）：不再轮询
-        if (!isOff && (!j || j.status === 'queued' || j.status === 'running')) timer = setTimeout(tick, j ? 2000 : 4000);
-      }).catch(() => { if (alive) timer = setTimeout(tick, 5000); });
+        // 视频理解未开启（总开关关闭或媒体组件不可用）或连续多次无任务：停止轮询避免后台空转
+        if (!isOff && j && (j.status === 'queued' || j.status === 'running')) {
+          emptyTries = 0;
+          timer = setTimeout(tick, 2000);
+        } else if (!isOff && !j && ++emptyTries <= 5) {
+          timer = setTimeout(tick, 4000);
+        }
+      }).catch(() => {
+        if (alive && ++errTries <= 5) timer = setTimeout(tick, Math.min(30000, 5000 * errTries));
+      });
     };
     tick();
     return () => { alive = false; if (timer) clearTimeout(timer); };

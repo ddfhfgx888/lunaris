@@ -265,6 +265,9 @@ func (s *Server) deleteRelease(w http.ResponseWriter, r *http.Request) {
 	var name string
 	_ = s.DB.QueryRow(r.Context(), `DELETE FROM app_releases WHERE id=$1 RETURNING file_name`, id).Scan(&name)
 	if name != "" {
+		if s.storageManager().IsRemote() {
+			_ = s.storageManager().Delete(r.Context(), releaseObjectKey(id, name))
+		}
 		_ = os.Remove(filepath.Join(releaseDir(), id, name))
 		_ = os.Remove(filepath.Join(releaseDir(), id))
 	}
@@ -334,7 +337,10 @@ func (s *Server) uploadReleaseFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sum256, sum512 := hex.EncodeToString(h256.Sum(nil)), base64.StdEncoding.EncodeToString(h512.Sum(nil))
-	_, _ = s.DB.Exec(r.Context(), `UPDATE app_releases SET file_name=$2, size=$3, sha256=$4, sha512=$5, download_url='' WHERE id=$1`, id, name, n, sum256, sum512)
+	if _, err := s.DB.Exec(r.Context(), `UPDATE app_releases SET file_name=$2, size=$3, sha256=$4, sha512=$5, download_url='' WHERE id=$1`, id, name, n, sum256, sum512); err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal", "更新版本记录失败")
+		return
+	}
 	s.audit(r, "release.upload", "release", id, map[string]any{"file": name, "size": n})
 	writeJSON(w, http.StatusOK, map[string]any{"fileName": name, "size": n, "sha256": sum256, "sha512": sum512})
 }
@@ -456,7 +462,7 @@ func (s *Server) serveReleaseFile(w http.ResponseWriter, r *http.Request, platfo
 	}
 	disp := `attachment; filename="` + strings.ReplaceAll(name, `"`, "") + `"`
 	if s.storageManager().IsRemote() {
-		if s.serveStoredObject(w, r, releaseObjectKey(id, name), "application/octet-stream", disp, "public, max-age=3600") {
+		if s.serveStoredObject(w, r, releaseObjectKey(id, name), "application/octet-stream", disp, "public, max-age=3600", true) {
 			return
 		}
 	}

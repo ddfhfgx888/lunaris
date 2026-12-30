@@ -22,12 +22,24 @@ export interface MacInstallTarget {
  * 兼容相对路径（如 files/Lunaris-0.2.24-mac-arm64.zip）与绝对 URL，并透传 ?channel=intel 等渠道参数。
  */
 export function parseLatestMacYml(yml: string, feedUrl: string): MacUpdateMeta | null {
-  const version = /^\s*version:\s*["']?([^\s"']+)["']?/m.exec(yml)?.[1]?.trim();
-  const relPath = /^\s*path:\s*["']?([^"'\r\n]+)["']?/m.exec(yml)?.[1]?.trim()
-    ?? /^\s*-\s*url:\s*["']?([^"'\r\n]+)["']?/m.exec(yml)?.[1]?.trim();
-  const sha512 = /^\s*sha512:\s*["']?([^\s"']+)["']?/m.exec(yml)?.[1]?.trim() ?? '';
-  const sizeStr = /^\s*size:\s*(\d+)/m.exec(yml)?.[1];
-  const notesRaw = /^\s*releaseNotes:\s*"((?:[^"\\]|\\.)*)"/m.exec(yml)?.[1];
+  const version = /^version:\s*["']?([^\s"']+)["']?/m.exec(yml)?.[1]?.trim();
+  const topPath = /^path:\s*["']?([^"'\r\n]+)["']?/m.exec(yml)?.[1]?.trim();
+  const topSha512 = /^sha512:\s*["']?([^\s"']+)["']?/m.exec(yml)?.[1]?.trim() ?? '';
+  // 解析 files: 区块里的每个条目，按 relPath 精准匹配 sha512 与 size（避免多产物 YAML 中错配 .dmg 与 .zip）
+  const entries: { url: string; sha512: string; size: number }[] = [];
+  for (const m of yml.matchAll(/^[ \t]*-\s*url:\s*["']?([^"'\r\n]+)["']?([\s\S]*?)(?=^[ \t]*-\s*url:|^\S|$)/gm)) {
+    const block = m[2] ?? '';
+    entries.push({
+      url: m[1].trim(),
+      sha512: /^[ \t]+sha512:\s*["']?([^\s"']+)["']?/m.exec(block)?.[1]?.trim() ?? '',
+      size: Number(/^[ \t]+size:\s*(\d+)/m.exec(block)?.[1] ?? 0),
+    });
+  }
+  const relPath = topPath ?? entries[0]?.url;
+  const matched = entries.find(e => e.url === relPath);
+  const sha512 = topSha512 || matched?.sha512 || '';
+  const sizeStr = matched?.size ? String(matched.size) : /^\s*size:\s*(\d+)/m.exec(yml)?.[1];
+  const notesRaw = /^releaseNotes:\s*"((?:[^"\\]|\\.)*)"/m.exec(yml)?.[1];
   let notes: string | undefined;
   if (notesRaw !== undefined) {
     try { notes = JSON.parse(`"${notesRaw}"`); } catch { notes = notesRaw; }

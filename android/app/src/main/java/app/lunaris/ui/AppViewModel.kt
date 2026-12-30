@@ -55,6 +55,20 @@ class AppViewModel(private val api: LunarisApi, private val client: ApiClient, p
     val teamLocked: StateFlow<Boolean> = _teamLocked.asStateFlow()
     fun closeTeamLocked() { _teamLocked.value = false }
 
+    private val _totpRequired = MutableStateFlow(false)
+    /** 登录命中两步验证（auth.totp_required）时置 true，等待用户输入 6 位动态验证码或备用码后重试本次登录。 */
+    val totpRequired: StateFlow<Boolean> = _totpRequired.asStateFlow()
+    private var pendingTotpSubmit: (suspend (String) -> app.lunaris.net.TokenPair)? = null
+    fun cancelTotp() {
+        _totpRequired.value = false
+        pendingTotpSubmit = null
+        _error.value = null
+    }
+    fun submitTotp(code: String) {
+        val fn = pendingTotpSubmit ?: return
+        auth(retryWithTotp = fn) { fn(code.trim()) }
+    }
+
     private var beforeAdd: Phase.SignedIn? = null
 
     // 对话、资料库、任务等状态按“服务器 + 账号 + 组织”隔离：换了其中任何一个就整体丢弃，不逐项清理
@@ -221,12 +235,18 @@ class AppViewModel(private val api: LunarisApi, private val client: ApiClient, p
         }
     }
 
-    fun login(email: String, password: String, turnstile: String? = null) = auth { api.login(email.trim(), password, turnstile) }
+    fun login(email: String, password: String, turnstile: String? = null) =
+        auth(retryWithTotp = { totp -> api.login(email.trim(), password, turnstile, totp) }) {
+            api.login(email.trim(), password, turnstile)
+        }
 
     fun register(email: String, password: String, invite: String?, emailCode: String? = null, turnstile: String? = null) =
         auth { api.register(email.trim(), password, invite, emailCode?.trim(), turnstile) }
 
-    fun loginWithCode(email: String, code: String) = auth { api.loginEmail(email.trim(), code.trim()) }
+    fun loginWithCode(email: String, code: String) =
+        auth(retryWithTotp = { totp -> api.loginEmail(email.trim(), code.trim(), totp) }) {
+            api.loginEmail(email.trim(), code.trim())
+        }
 
     /** 发验证码（register / login / reset）；回调返回 null 表示成功，否则是错误文案。 */
     fun sendCode(email: String, purpose: String, turnstile: String?, onResult: (String?) -> Unit) = viewModelScope.launch {
@@ -242,11 +262,13 @@ class AppViewModel(private val api: LunarisApi, private val client: ApiClient, p
 
     /** 系统浏览器完成第三方授权后，通过 lunaris://oauth/callback?code=… 回到 App，用 PKCE verifier 换令牌。 */
     fun googleCallback(code: String?, error: String?) {
-        val verifier = pendingVerifier
+        val verifier = pendingVerifier ?: return
         pendingVerifier = null
         if (error != null) { _error.value = oauthError(error); return }
-        if (code == null || verifier == null) return
-        auth { api.oauthExchange(code, verifier) }
+        if (code == null) return
+        auth(retryWithTotp = { totp -> api.oauthExchange(code, verifier, totp) }) {
+            api.oauthExchange(code, verifier)
+        }
     }
 
     fun googleStartUrl(provider: String = "google"): String {
@@ -270,16 +292,36 @@ class AppViewModel(private val api: LunarisApi, private val client: ApiClient, p
         else -> tr("第三方登录失败（{0}）", code)
     }
 
-    private fun auth(block: suspend () -> app.lunaris.net.TokenPair) = viewModelScope.launch {
+    private fun auth(
+        retryWithTotp: (suspend (String) -> app.lunaris.net.TokenPair)? = null,
+        block: suspend () -> app.lunaris.net.TokenPair,
+    ) = viewModelScope.launch {
         val p = _phase.value as? Phase.SignedOut ?: return@launch
         _busy.value = true
         _error.value = null
         try {
             client.setTokens(block())
+            _totpRequired.value = false
+            pendingTotpSubmit = null
             _inviteCode.value = null
             loadSignedIn(api.bootstrap())
         } catch (e: ApiException) {
-            if (e.code == "auth.pending_approval") _phase.value = p.copy(notice = e.message) else _error.value = e.userMessage()
+            when (e.code) {
+                "auth.pending_approval" -> _phase.value = p.copy(notice = e.message)
+                "auth.totp_required" -> {
+                    pendingTotpSubmit = retryWithTotp
+                    _totpRequired.value = true
+                    _error.value = null
+                }
+                "auth.totp_invalid" -> {
+                    if (retryWithTotp != null) {
+                        pendingTotpSubmit = retryWithTotp
+                        _totpRequired.value = true
+                    }
+                    _error.value = e.userMessage()
+                }
+                else -> _error.value = e.userMessage()
+            }
         } catch (e: Exception) {
             _error.value = e.userMessage()
         } finally {

@@ -121,7 +121,7 @@ export function ProjectsPage({ onOpenSidebar, onEnter, onImport }: {
 export type ArtifactEntry = { chatId: string; chatTitle: string; messageId: string; identifier: string; title: string; type: string; content: string; updatedAt: string };
 
 export function ArtifactThumb({ a }: { a: ArtifactEntry }) {
-  const doc = previewDoc({ identifier: a.identifier, type: a.type, title: a.title, content: a.content, partial: false });
+  const doc = previewDoc({ identifier: a.identifier, type: a.type, title: a.title, content: a.content, partial: false }, { thumbnail: true });
   return (
     <div className="relative h-[112px] overflow-hidden rounded-lg bg-[var(--lx-card)] border border-[var(--lx-border)]" aria-hidden>
       {doc !== null ? (

@@ -1,5 +1,6 @@
 // 管理后台 → 视频理解：开关与组件状态、处理任务、处理位置 / 单价 / 参数 / 链接网站。单个视频时长在“套餐”里设置。
 import { tr } from '../i18n';
+import { safeHttpUrl } from '../lib/safeUrl';
 import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { api } from '../lib/api';
@@ -80,7 +81,7 @@ function Jobs({ queue }: { queue: MediaStatus['queue'] }) {
       </Section>
       {open && <Sheet title={open.title || tr('没有标题')} badge={badge(open)} onClose={() => setOpen(null)}>
         {open.error && <Banner tone="danger" title={open.error.message}>{tr('错误代码：{0}', open.error.code)}</Banner>}
-        <KeyValue items={[[tr('用户'), open.email || '—'], [tr('来源'), [KIND[open.sourceKind] ?? open.sourceKind, open.platform].filter(Boolean).join(tr('，'))], !!open.url && [tr('链接'), <a key="l" href={open.url} target="_blank" rel="noopener noreferrer" className="text-[var(--lx-link)] underline-offset-4 hover:underline break-all">{open.url}</a>], [tr('时长'), length(open.durationMs)], [tr('费用'), <Money key="c" v={open.costAmount ?? 0} />], [tr('尝试次数'), count(open.attempts)], !!open.workerId && [tr('处理的服务器'), open.workerId], [tr('时间'), <When key="t" at={open.createdAt} />]]} />
+        <KeyValue items={[[tr('用户'), open.email || '—'], [tr('来源'), [KIND[open.sourceKind] ?? open.sourceKind, open.platform].filter(Boolean).join(tr('，'))], !!open.url && [tr('链接'), safeHttpUrl(open.url) ? <a key="l" href={safeHttpUrl(open.url)} target="_blank" rel="noopener noreferrer" className="text-[var(--lx-link)] underline-offset-4 hover:underline break-all">{open.url}</a> : <span key="l" className="break-all">{open.url}</span>], [tr('时长'), length(open.durationMs)], [tr('费用'), <Money key="c" v={open.costAmount ?? 0} />], [tr('尝试次数'), count(open.attempts)], !!open.workerId && [tr('处理的服务器'), open.workerId], [tr('时间'), <When key="t" at={open.createdAt} />]]} />
       </Sheet>}
     </>
   );

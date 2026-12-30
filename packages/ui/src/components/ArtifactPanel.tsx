@@ -131,7 +131,7 @@ export function ArtifactPanel({ versions, onClose, onShare }: { versions: Artifa
       <div className={cx('flex-1 min-h-0 overflow-auto overscroll-contain', resizing && 'pointer-events-none select-none')}>
         {canPreview && tab === 'preview' ? (
           doc !== null ? (
-            <SandboxFrame title={a.title} sandbox="allow-scripts allow-forms allow-modals" doc={doc} className="w-full h-full bg-white border-0" />
+            <SandboxFrame title={a.title} sandbox="allow-scripts allow-forms" doc={doc} className="w-full h-full bg-white border-0" />
           ) : (
             <div className="p-6"><Markdown text={a.content} /></div>
           )

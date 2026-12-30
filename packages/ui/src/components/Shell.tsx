@@ -28,7 +28,7 @@ const itemCls = 'w-full flex items-center gap-2.5 text-left h-8.5 px-2.5 rounded
 
 /** 管理类页面（平台控制台、组织控制台）共用的外壳：左侧导航 + 页头 + 主画布 */
 export function ConsoleShell({
-  title, subtitle, tabs, groups, tab, onTab, onBack, footer, children,
+  title, subtitle, tabs, groups, tab, onTab, onBack, backLabel, footer, children,
 }: {
   title: string;
   subtitle?: string;
@@ -39,6 +39,8 @@ export function ConsoleShell({
   tab: string;
   onTab: (k: string) => void;
   onBack: () => void;
+  /** 返回按钮文案（默认“返回应用”） */
+  backLabel?: string;
   /** 侧栏底部附加内容（返回按钮上方） */
   footer?: ReactNode;
   children: ReactNode;
@@ -170,7 +172,7 @@ export function ConsoleShell({
       <div className="p-2.5 border-t border-[var(--lx-border)] shrink-0 flex flex-col gap-1">
         {footer}
         <button type="button" onClick={onBack} className={cx(itemCls, 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]')}>
-          <ArrowLeft size={15} />{tr('返回应用')}
+          <ArrowLeft size={15} />{backLabel ?? tr('返回应用')}
         </button>
       </div>
     </aside>

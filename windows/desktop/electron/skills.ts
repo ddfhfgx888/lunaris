@@ -35,7 +35,7 @@ export function readZip(buf: Buffer): ZipEntry[] {
     if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) throw new Error(tr('zip 数据损坏'));
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     const raw = buf.subarray(start, start + comp);
-    const data = method === 0 ? Buffer.from(raw) : method === 8 ? zlib.inflateRawSync(raw) : null;
+    const data = method === 0 ? Buffer.from(raw) : method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: MAX_TOTAL }) : null;
     if (!data) throw new Error(tr('不支持的压缩方式 {0}', method));
     if (data.length !== size) throw new Error(tr('{0} 大小对不上', name));
     out.push({ name: parts.filter(Boolean).join('/'), data });

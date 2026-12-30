@@ -23,7 +23,7 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request) {
 	// 项目的主对话与子线程只出现在项目页：默认排除，kinds=all 时才返回
 	allKinds := r.URL.Query().Get("kinds") == "all"
 	rows, err := s.DB.Query(r.Context(),
-		`SELECT id, title, pinned, updated_at, project_id, mode, code, kind, source, team_shared FROM chats
+		`SELECT id, title, pinned, updated_at, project_id, device_id::text, mode, code, kind, source, team_shared FROM chats
 		 WHERE EXISTS(SELECT 1 FROM org_members m WHERE m.org_id=$2 AND m.user_id=$1 AND m.status='active') AND user_id=$1 AND org_id=$2 AND mode=$3 AND NOT archived AND NOT is_temporary AND ($4='' OR project_id::text=$4) AND ($5 OR kind='chat')
 		 ORDER BY pinned DESC, updated_at DESC LIMIT 200`, claimsOf(r).UserID, claimsOf(r).OrgID, mode, r.URL.Query().Get("projectId"), allKinds)
 	if err != nil {
@@ -36,11 +36,11 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request) {
 		var id, title, m, kind string
 		var pinned bool
 		var upd any
-		var pid, source *string
+		var pid, devID, source *string
 		var code json.RawMessage
 		var shared bool
-		if rows.Scan(&id, &title, &pinned, &upd, &pid, &m, &code, &kind, &source, &shared) == nil {
-			out = append(out, map[string]any{"id": id, "title": title, "pinned": pinned, "updatedAt": upd, "projectId": pid, "mode": m, "code": code, "kind": kind, "source": source, "teamShared": shared})
+		if rows.Scan(&id, &title, &pinned, &upd, &pid, &devID, &m, &code, &kind, &source, &shared) == nil {
+			out = append(out, map[string]any{"id": id, "title": title, "pinned": pinned, "updatedAt": upd, "projectId": pid, "deviceId": devID, "mode": m, "code": code, "kind": kind, "source": source, "teamShared": shared})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": out})

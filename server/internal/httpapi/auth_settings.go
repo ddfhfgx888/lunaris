@@ -23,7 +23,7 @@ const (
 )
 
 // hiddenSettings 不出现在 GET /platform/settings（含加密密钥），也不能用 PUT /platform/settings/{key} 改。
-var hiddenSettings = map[string]bool{"update.notified": true, protectionKey: true, "oauth.github": true, "oauth.qq": true, "oauth.wechat": true, keyEmail: true, keyGoogle: true, keyTurnstile: true, keyMediaWorker: true}
+var hiddenSettings = map[string]bool{"update.notified": true, protectionKey: true, "oauth.github": true, "oauth.qq": true, "oauth.wechat": true, keyEmail: true, keyGoogle: true, keyTurnstile: true, keyMediaWorker: true, keyObjectStorage: true}
 
 type emailSettings struct {
 	Enabled     bool   `json:"enabled"`

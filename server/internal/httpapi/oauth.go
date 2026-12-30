@@ -582,20 +582,22 @@ func (s *Server) linkIdentity(ctx context.Context, userID, provider string, id o
 	return nil
 }
 
-// oauthExchange：POST /auth/oauth/exchange {code, codeVerifier?} → 令牌对。登录码一次性、60 秒有效。
+// oauthExchange：POST /auth/oauth/exchange {code, codeVerifier?, totpCode?} → 令牌对。登录码一次性、60 秒有效。
 func (s *Server) oauthExchange(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Code         string `json:"code"`
 		CodeVerifier string `json:"codeVerifier"`
+		TotpCode     string `json:"totpCode"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	ctx := r.Context()
+	codeHash := auth.HashToken(in.Code)
 	var uid, challenge string
 	err := s.DB.QueryRow(ctx,
-		`UPDATE auth_exchange_codes SET used_at=now() WHERE code_hash=$1 AND used_at IS NULL AND expires_at>now() AND client_challenge NOT LIKE 'link:%'
-		 RETURNING user_id, client_challenge`, auth.HashToken(in.Code)).Scan(&uid, &challenge)
+		`SELECT user_id, client_challenge FROM auth_exchange_codes WHERE code_hash=$1 AND used_at IS NULL AND expires_at>now() AND client_challenge NOT LIKE 'link:%'`,
+		codeHash).Scan(&uid, &challenge)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "auth.oauth_code_invalid", "登录码无效或已过期，请重新登录")
 		return
@@ -609,6 +611,23 @@ func (s *Server) oauthExchange(w http.ResponseWriter, r *http.Request) {
 	a, ok := s.accountByEmail(ctx, email)
 	if !ok || a.status != "active" {
 		writeErr(w, http.StatusForbidden, "auth.disabled", "账号不可用（待审核或已停用）")
+		return
+	}
+	if a.totpEnabled {
+		if strings.TrimSpace(in.TotpCode) == "" {
+			writeErr(w, http.StatusUnauthorized, "auth.totp_required", "该账号已开启两步验证，请输入 6 位动态验证码或备用码")
+			return
+		}
+		if !s.verifyUserTOTP(ctx, a.id, a.totpSecretEnc, a.totpBackupHashes, in.TotpCode) {
+			writeErr(w, http.StatusUnauthorized, "auth.totp_invalid", "两步验证码无效，请重试")
+			return
+		}
+	}
+	tag, err := s.DB.Exec(ctx,
+		`UPDATE auth_exchange_codes SET used_at=now() WHERE code_hash=$1 AND used_at IS NULL AND expires_at>now() AND client_challenge NOT LIKE 'link:%'`,
+		codeHash)
+	if err != nil || tag.RowsAffected() == 0 {
+		writeErr(w, http.StatusBadRequest, "auth.oauth_code_invalid", "登录码无效或已过期，请重新登录")
 		return
 	}
 	tp, err := s.issue(r, a.id, a.orgID, a.role)

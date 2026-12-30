@@ -1,7 +1,7 @@
 // 独立客服专管工作台（/app/support-desk）：
 //   - 与普通用户账号完全隔离的独立坐席登录体系（support_agents）
 //   - 三栏专业工作台：左侧工单队列（待接入 / 我的 / AI / 已解决）、中间实时会话与快捷话术/内部备注、右侧客户 360° 档案与按权限动态渲染的处置操作
-import { tr } from '../i18n';
+import { locale, tr } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, BookOpenText, Bot, Camera, Check, CheckCircle2, Copy, CreditCard, Gift, Headphones, KeyRound, Lock, LogOut,
@@ -21,22 +21,28 @@ import { Modal, Switch, cx, fieldCls, fieldStyle } from './ui';
 
 const DESK_TOKEN_KEY = 'lx_support_desk_token';
 
-function getDeskToken(): string {
+export function getDeskToken(): string {
   try {
     return localStorage.getItem(DESK_TOKEN_KEY) || '';
   } catch {
     return '';
   }
 }
-function setDeskToken(tok: string | null) {
+export function setDeskToken(tok: string | null) {
   try {
     if (tok) localStorage.setItem(DESK_TOKEN_KEY, tok);
     else localStorage.removeItem(DESK_TOKEN_KEY);
   } catch {}
 }
 
+const deskAuthListeners = new Set<() => void>();
+function notifyDeskUnauthorized() {
+  setDeskToken(null);
+  deskAuthListeners.forEach(fn => fn());
+}
+
 async function deskApi<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': locale };
   const tok = getDeskToken();
   if (tok) headers.Authorization = `Bearer ${tok}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -47,21 +53,21 @@ async function deskApi<T>(path: string, method = 'GET', body?: unknown): Promise
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && path !== '/support-desk/auth/login') setDeskToken(null);
-    throw new ApiError(res.status, data?.code ?? 'error', data?.message ?? tr('请求失败'));
+    if (res.status === 401 && path !== '/support-desk/auth/login') notifyDeskUnauthorized();
+    throw new ApiError(res.status, data?.code ?? 'error', data?.message ?? tr('请求失败'), data);
   }
   return data as T;
 }
 
 async function deskUpload<T>(path: string, formData: FormData): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': locale };
   const tok = getDeskToken();
   if (tok) headers.Authorization = `Bearer ${tok}`;
   const res = await fetch(apiUrl(path), { method: 'POST', headers, body: formData });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401) setDeskToken(null);
-    throw new ApiError(res.status, data?.code ?? 'error', data?.message ?? tr('上传失败'));
+    if (res.status === 401) notifyDeskUnauthorized();
+    throw new ApiError(res.status, data?.code ?? 'error', data?.message ?? tr('上传失败'), data);
   }
   return data as T;
 }
@@ -123,7 +129,7 @@ const lbl = 'text-xs text-[var(--lx-text-2)] flex flex-col gap-1';
 interface TicketWork { draft: string; internal: boolean; tempPw: string; code: string }
 const emptyWork: TicketWork = { draft: '', internal: false, tempPw: '', code: '' };
 
-export function SupportDesk({ brandName = 'Lunaris', logoUrl }: { brandName?: string; logoUrl?: string | null }) {
+export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, onSessionEnd }: { brandName?: string; logoUrl?: string | null; embedded?: boolean; onSessionEnd?: () => void }) {
   const [booting, setBooting] = useState(true);
   const [agent, setAgent] = useState<AgentProfile | null>(null);
   const [catalog, setCatalog] = useState<PermSpec[]>([]);
@@ -189,6 +195,13 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl }: { brandName?: st
     if (res.caps) setCaps({ maxCreditAdjust: res.caps.maxCreditAdjust, maxPlanDays: res.caps.maxPlanDays, avatarRequireApproval: !!res.caps.avatarRequireApproval });
   }, []);
 
+  // 401 自动退出登录态，避免轮询持续报错
+  useEffect(() => {
+    const onUnauth = () => { setAgent(null); setActive(null); setMessages([]); };
+    deskAuthListeners.add(onUnauth);
+    return () => { deskAuthListeners.delete(onUnauth); };
+  }, []);
+
   // 初始化会话检查
   useEffect(() => {
     if (!getDeskToken()) {
@@ -207,19 +220,37 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl }: { brandName?: st
     const email = (active?.userEmail || u?.email || active?.guestEmail || '').trim();
     const fallbackNick = rawName || (email.includes('@') ? email.split('@')[0] : tr('同学'));
     const latestOrderNo = (userCtx?.orders?.[0]?.outTradeNo || '').trim();
+    const planVal = u?.plan?.name || (u ? tr('免费版/无套餐') : '');
+    const expVal = u?.plan?.endsAt ? fmtShort(u.plan.endsAt) : '';
+    const balVal = u ? money(u.balanceAmount ?? 0) : '';
+    const agentVal = agent?.displayName || tr('客服坐席');
+    const brandVal = brandName || 'Lunaris';
+    const ticketVal = active ? String(active.ticketNo) : '';
     return {
       用户昵称: fallbackNick,
+      [tr('用户昵称')]: fallbackNick,
       用户邮箱: email,
-      工单号: active ? String(active.ticketNo) : '',
-      客服昵称: agent?.displayName || tr('客服坐席'),
-      品牌名: brandName || 'Lunaris',
-      当前套餐: u?.plan?.name || (u ? tr('免费版/无套餐') : ''),
-      到期时间: u?.plan?.endsAt ? fmtShort(u.plan.endsAt) : '',
-      额外用量余额: u ? money(u.balanceAmount ?? 0) : '',
+      [tr('用户邮箱')]: email,
+      工单号: ticketVal,
+      [tr('工单号')]: ticketVal,
+      客服昵称: agentVal,
+      [tr('客服昵称')]: agentVal,
+      品牌名: brandVal,
+      [tr('品牌名')]: brandVal,
+      当前套餐: planVal,
+      [tr('当前套餐')]: planVal,
+      到期时间: expVal,
+      [tr('到期时间')]: expVal,
+      额外用量余额: balVal,
+      [tr('额外用量余额')]: balVal,
       最近订单号: latestOrderNo,
+      [tr('最近订单号')]: latestOrderNo,
       订单号: latestOrderNo,
+      [tr('订单号')]: latestOrderNo,
       兑换码: lastIssuedCode,
+      [tr('兑换码')]: lastIssuedCode,
       临时密码: lastTempPw,
+      [tr('临时密码')]: lastTempPw,
     };
   }, [active, userCtx, agent?.displayName, brandName, lastIssuedCode, lastTempPw]);
 
@@ -519,24 +550,27 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl }: { brandName?: st
         >
           <Lock size={14} />
         </button>
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await deskApi('/support-desk/me/status', 'PATCH', { online: false });
-            } catch {}
-            setDeskToken(null);
-            setAgent(null);
-            wanted.current = '';
-            setActive(null);
-            setMessages([]);
-            setWork({});
-          }}
-          title={tr('退出登录')}
-          className="h-8 px-2 rounded-lg text-xs text-[var(--lx-text-2)] hover:text-[var(--lx-danger)] hover:bg-[var(--lx-hover)]"
-        >
-          <LogOut size={14} />
-        </button>
+        {!embedded && (
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await deskApi('/support-desk/me/status', 'PATCH', { online: false });
+              } catch {}
+              setDeskToken(null);
+              setAgent(null);
+              wanted.current = '';
+              setActive(null);
+              setMessages([]);
+              setWork({});
+              onSessionEnd?.();
+            }}
+            title={tr('退出登录')}
+            className="h-8 px-2 rounded-lg text-xs text-[var(--lx-text-2)] hover:text-[var(--lx-danger)] hover:bg-[var(--lx-hover)]"
+          >
+            <LogOut size={14} />
+          </button>
+        )}
       </header>
 
       {/* 三栏主工作台 */}

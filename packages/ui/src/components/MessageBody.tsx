@@ -6,6 +6,7 @@ import { AlertTriangle, BookmarkCheck, Check, FileCode2, Globe, Image as ImageIc
 import { splitArtifacts, type Artifact } from '../lib/artifacts';
 import type { Msg } from '../lib/tree';
 import { api, getHost } from '../lib/api';
+import { safeHttpUrl } from '../lib/safeUrl';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { Button } from './Button';
 import { Markdown } from './Markdown';
@@ -287,17 +288,20 @@ export function MessageBody({ m, onOpenArtifact, onOpenThread, activeArtifact, o
         <div className="flex flex-col gap-2">
           <div className="text-xs text-[var(--lx-text-3)]">{tr('来源 · ')}{cites.length}</div>
           <ol className="flex flex-wrap gap-2">
-            {cites.map(x => (
-              <li key={x.n} className="min-w-0 max-w-full">
-                <a href={x.url} onClick={e => { e.preventDefault(); getHost().openExternal(x.url); }} title={x.snippet ?? x.title}
-                  className="flex items-center gap-2 min-w-0 max-w-[min(260px,100%)] px-3 py-1.5 text-sm border border-[var(--lx-border)] bg-[var(--lx-surface)] hover:bg-[var(--lx-hover)] transition-[background-color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.97]"
-                  style={{ borderRadius: 'var(--lx-radius-pill)' }}>
-                  <span className="text-xs text-[var(--lx-text-3)] shrink-0">{x.n}</span>
-                  <span className="min-w-0 flex-1 truncate">{x.title || safeHost(x.url)}</span>
-                  <span className="text-xs text-[var(--lx-text-3)] truncate max-w-[110px] shrink-[2] hidden sm:inline">{safeHost(x.url)}</span>
-                </a>
-              </li>
-            ))}
+            {cites.map(x => {
+              const safe = safeHttpUrl(x.url);
+              return (
+                <li key={x.n} className="min-w-0 max-w-full">
+                  <a href={safe || '#'} onClick={e => { e.preventDefault(); if (safe) getHost().openExternal(safe); }} title={x.snippet ?? x.title}
+                    className="flex items-center gap-2 min-w-0 max-w-[min(260px,100%)] px-3 py-1.5 text-sm border border-[var(--lx-border)] bg-[var(--lx-surface)] hover:bg-[var(--lx-hover)] transition-[background-color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.97]"
+                    style={{ borderRadius: 'var(--lx-radius-pill)' }}>
+                    <span className="text-xs text-[var(--lx-text-3)] shrink-0">{x.n}</span>
+                    <span className="min-w-0 flex-1 truncate">{x.title || safeHost(x.url)}</span>
+                    <span className="text-xs text-[var(--lx-text-3)] truncate max-w-[110px] shrink-[2] hidden sm:inline">{safeHost(x.url)}</span>
+                  </a>
+                </li>
+              );
+            })}
           </ol>
         </div>
       )}

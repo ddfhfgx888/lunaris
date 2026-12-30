@@ -62,9 +62,18 @@ function hashFile(file, algo) {
   return h.digest('hex');
 }
 
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 function run(cmd, args, cwd, env = {}) {
   console.log(`\n> [${path.relative(ROOT, cwd) || '.'}] ${cmd} ${args.join(' ')}`);
-  execFileSync(cmd, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env }, shell: process.platform === 'win32' });
+  // Windows 下仅对 .cmd/.bat 使用 shell 执行，且先校验参数不含命令分隔符
+  const needsShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cmd);
+  if (needsShell && args.some(a => /[&|<>^%\r\n]/.test(String(a)))) {
+    throw new Error(`Unsafe shell metacharacter in argument: ${args.join(' ')}`);
+  }
+  execFileSync(cmd, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env }, shell: needsShell });
 }
 
 function collectArtifact(file, platform) {
@@ -106,7 +115,7 @@ function main() {
   const envBrand = {
     LUNARIS_BRAND_NAME: cfg.name,
     ...(cfg.accent ? { LUNARIS_BRAND_ACCENT: cfg.accent } : {}),
-    ...(cfg.server ? { LUNARIS_DEFAULT_SERVER: cfg.server } : {}),
+    ...(cfg.server ? { LUNARIS_DEFAULT_SERVER: cfg.server, LUNARIS_BUILD_SERVER: cfg.server } : {}),
   };
 
   if (cfg.dryRun) {
@@ -122,7 +131,8 @@ function main() {
     fs.cpSync(webDist, targetWeb, { recursive: true, force: true });
     const indexFile = path.join(targetWeb, 'index.html');
     if (fs.existsSync(indexFile) && cfg.name && cfg.name !== 'Lunaris') {
-      const html = fs.readFileSync(indexFile, 'utf8').replace(/<title>.*?<\/title>/, `<title>${cfg.name}</title>`);
+      const safeTitle = escapeHtml(cfg.name);
+      const html = fs.readFileSync(indexFile, 'utf8').replace(/<title>.*?<\/title>/, () => `<title>${safeTitle}</title>`);
       fs.writeFileSync(indexFile, html, 'utf8');
     }
     artifacts.push({ platform: 'web', fileName: 'web/', filePath: targetWeb });
@@ -132,7 +142,9 @@ function main() {
     const deskDir = path.join(ROOT, 'windows', 'desktop');
     run(npmCmd, ['run', 'dist'], deskDir, envBrand);
     const releaseDir = path.join(deskDir, 'release');
-    const exe = fs.readdirSync(releaseDir).find(f => /\.exe$/i.test(f) && !f.endsWith('.blockmap'));
+    const exe = fs.readdirSync(releaseDir)
+      .filter(f => /\.exe$/i.test(f) && !f.endsWith('.blockmap'))
+      .sort((a, b) => fs.statSync(path.join(releaseDir, b)).mtimeMs - fs.statSync(path.join(releaseDir, a)).mtimeMs)[0];
     if (exe) {
       const dest = path.join(cfg.outDir, exe);
       fs.copyFileSync(path.join(releaseDir, exe), dest);

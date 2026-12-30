@@ -136,12 +136,16 @@ export class PiEngine {
       if (ent && ent.sig !== sig && !ent.s.busy) { await ent.s.dispose(); this.sessions.delete(chatId); ent = undefined; }
       if (ent?.s.busy) return fail(tr('该会话正在运行，请等待当前回复结束或先停止。'));
       if (!ent) {
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(chatId)) return fail(tr('会话标识无效'));
         const reg = this.gateway.register(chatId);
-        const base = path.join(this.deps.dataDir(), 'pi');
+        const base = path.resolve(this.deps.dataDir(), 'pi');
+        const agentDir = path.resolve(base, 'config', chatId);
+        const sessionDir = path.resolve(base, 'sessions', chatId);
+        if (!agentDir.startsWith(base + path.sep) || !sessionDir.startsWith(base + path.sep)) return fail(tr('会话目录越界'));
         ent = { sig, s: new PiSession({
           chatId, cwd: dir, model, permission: info.permission, thinking: thinkingFor(req.effort),
           gatewayBase: reg.baseUrl, gatewayKey: reg.key,
-          agentDir: path.join(base, 'config', chatId), sessionDir: path.join(base, 'sessions', chatId),
+          agentDir, sessionDir,
           appendPrompt: appendPrompt(model, dir, info.permission), runtime: rt, log: this.deps.log,
         }) };
         this.sessions.set(chatId, ent);
@@ -199,6 +203,9 @@ export class PiEngine {
     if (!model) throw new Error(tr('没有可用的模型，请联系管理员'));
 
     const isThread = !!req.threadId;
+    if (req.threadId && !/^[A-Za-z0-9_-]{1,64}$/.test(req.threadId)) {
+      throw new Error(tr('子线程标识无效'));
+    }
     const key = req.threadId || `sub-${randomUUID()}`;
     if (this.subtasks.has(key)) throw new Error(tr('该编码子线程正在运行中'));
 
@@ -207,9 +214,13 @@ export class PiEngine {
     await this.gateway.start();
 
     const reg = this.gateway.register(key);
-    const base = path.join(this.deps.dataDir(), 'pi');
-    const agentDir = path.join(base, isThread ? 'config' : 'subtasks-config', key);
-    const sessionDir = path.join(base, isThread ? 'sessions' : 'subtasks-sessions', key);
+    const base = path.resolve(this.deps.dataDir(), 'pi');
+    const agentDir = path.resolve(base, isThread ? 'config' : 'subtasks-config', key);
+    const sessionDir = path.resolve(base, isThread ? 'sessions' : 'subtasks-sessions', key);
+    if (!agentDir.startsWith(base + path.sep) || !sessionDir.startsWith(base + path.sep)) {
+      this.gateway.unregister(key);
+      throw new Error(tr('子线程目录越界'));
+    }
     const subGuide = [
       '你是主对话派出的独立 Pi 编码子线程，请专注完成交给你的这一项具体编码/排查任务。',
       req.title ? `子任务标题：${req.title}` : '',

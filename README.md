@@ -9,7 +9,7 @@
 
 *Not another single-user chat wrapper — and 100% free & open-source under **Apache-2.0** (free for commercial use, modification, and white-label self-hosting).* Bring any LLM via native protocols or OpenAI-compatible gateways, and ship a full white-label AI product with **multi-tenant teams, local & cloud coding agents, subscriptions, payments, unit-economics profitability analytics, AI + human customer support, and autonomous operations**.
 
-[Live Demo](https://www.lunariscloud.com/en/) · [Open Web App](https://www.lunariscloud.com/app/) · [Download Clients](https://www.lunariscloud.com/en/download/) · [简体中文](README.zh-CN.md) · [Quick Deploy](#quick-start) · [Providers](docs/PROVIDERS.md) · [API](api/openapi.yaml)
+[Live Demo](https://www.lunariscloud.com/en/) · [Open Web App](https://www.lunariscloud.com/app/) · [Admin Portal Guide](docs/ADMIN_PORTAL.md) · [Download Clients](https://www.lunariscloud.com/en/download/) · [简体中文](README.zh-CN.md) · [Quick Deploy](#quick-start) · [Providers](docs/PROVIDERS.md) · [API](api/openapi.yaml)
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-www.lunariscloud.com-C95E38?style=flat-square)](https://www.lunariscloud.com/en/)
 [![License](https://img.shields.io/badge/License-Apache--2.0-2563EB?style=flat-square)](LICENSE)
@@ -39,9 +39,14 @@ Try the full deployed platform right now — including the built-in official web
 | Entry | URL | Notes |
 | --- | --- | --- |
 | **Official Site & Pricing** | [www.lunariscloud.com/en/](https://www.lunariscloud.com/en/) | Built-in marketing site, plans, help center & legal pages |
-| **Web Workspace** | [www.lunariscloud.com/app/](https://www.lunariscloud.com/app/) | Full chat, artifacts, projects, code, teams & settings |
+| **Web Workspace (Users)** | [www.lunariscloud.com/app/](https://www.lunariscloud.com/app/) | Consumer AI workspace — chat, artifacts, projects, code, teams & settings (zero admin clutter) |
+| **Enterprise Internal Portal** | `https://<your-domain>/app/admin` (`/app/support-desk`) | **Standalone internal system** for Admins, Ops & Support Agents (unified staff login; see [Admin Portal Guide](docs/ADMIN_PORTAL.md)) |
 | **Native Clients** | [www.lunariscloud.com/en/download/](https://www.lunariscloud.com/en/download/) | Windows, macOS (Apple Silicon & Intel) & Android downloads with SHA-256 |
 | **Test Account** | `test@884864.xyz` / `Hbl888808` | Shared public demo account — please avoid storing private data |
+
+> **Dual-System Architecture & First-Install Setup**:
+> - **User-Facing AI Service (`/app/`)** and **Enterprise Internal Portal (`/app/admin`, `/app/support-desk`)** are completely separated: the user UI exposes no admin or support-desk entry points, while Admins, Ops, and Support Agents share one unified internal login portal where Admins can switch between **Admin Console** and **Support Desk** in a single click.
+> - On **first installation**, opening the site lands directly on the **First-Install Setup Wizard** (Database → Admin Account → Branding → Billing → Model Channel) and prints/displays your standalone `/app/admin` portal URL upon completion. See [docs/ADMIN_PORTAL.md](docs/ADMIN_PORTAL.md) for details.
 
 ---
 

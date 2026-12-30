@@ -325,11 +325,12 @@ func (s *S3Store) DeletePrefix(ctx context.Context, prefix string) error {
 	}
 	fk = strings.TrimRight(fk, "/") + "/"
 	token := ""
-	for page := 0; page < 20; page++ {
+	var firstErr error
+	for page := 0; page < 1000; page++ {
 		q := url.Values{
 			"list-type": []string{"2"},
 			"prefix":    []string{fk},
-			"max-keys":  []string{"100"},
+			"max-keys":  []string{"1000"},
 		}
 		if token != "" {
 			q.Set("continuation-token", token)
@@ -342,13 +343,13 @@ func (s *S3Store) DeletePrefix(ctx context.Context, prefix string) error {
 		if err != nil {
 			return err
 		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		resp.Body.Close()
 		if readErr != nil {
 			return readErr
 		}
 		if resp.StatusCode == http.StatusNotFound {
-			return nil
+			return firstErr
 		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return fmt.Errorf("storage: s3 list %s failed (%d): %s", fk, resp.StatusCode, strings.TrimSpace(string(body)))
@@ -365,7 +366,9 @@ func (s *S3Store) DeletePrefix(ctx context.Context, prefix string) error {
 		}
 		for _, item := range list.Contents {
 			if item.Key != "" {
-				_ = s.deleteFullKey(ctx, item.Key)
+				if derr := s.deleteFullKey(ctx, item.Key); derr != nil && firstErr == nil {
+					firstErr = derr
+				}
 			}
 		}
 		if !list.IsTruncated || list.NextContinuationToken == "" {
@@ -373,7 +376,7 @@ func (s *S3Store) DeletePrefix(ctx context.Context, prefix string) error {
 		}
 		token = list.NextContinuationToken
 	}
-	return nil
+	return firstErr
 }
 
 // PresignGet builds either a direct PublicBaseURL (when configured, e.g. Cloudflare R2 custom CDN)
@@ -385,6 +388,16 @@ func (s *S3Store) PresignGet(key string, ttl time.Duration) (string, error) {
 	}
 	if s.cfg.PublicBaseURL != "" {
 		return s.cfg.PublicBaseURL + "/" + awsEscapeKey(fk), nil
+	}
+	return s.PresignGetSigned(key, ttl)
+}
+
+// PresignGetSigned always produces a short-lived SigV4 presigned GET URL (never PublicBaseURL),
+// safe for authenticated/private user objects even when a public CDN base URL is configured.
+func (s *S3Store) PresignGetSigned(key string, ttl time.Duration) (string, error) {
+	fk, err := s.fullKey(key)
+	if err != nil {
+		return "", err
 	}
 	if ttl <= 0 {
 		ttl = 15 * time.Minute

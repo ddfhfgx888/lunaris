@@ -89,6 +89,17 @@ fun DownloadsScreen(server: String, onBack: () -> Unit) {
                             trailing = { SecondaryButton(tr("下载"), { open(Downloads.resolveUrl(server, win.url)) }) },
                         )
                     }
+                    val mac = Downloads.of(s.items, "macos")
+                    if (mac == null) {
+                        GroupRow("macOS", icon = Icons.Outlined.Terminal, subtitle = tr("即将发布"))
+                    } else {
+                        val size = Downloads.formatSize(mac.size)
+                        GroupRow(
+                            "macOS", icon = Icons.Outlined.Terminal,
+                            subtitle = listOf(tr("版本 {0}", mac.version), size).filter { it.isNotEmpty() }.joinToString(" · "),
+                            trailing = { SecondaryButton(tr("下载"), { open(Downloads.resolveUrl(server, mac.url)) }) },
+                        )
+                    }
                 }
                 SectionLabel(tr("网页"))
                 WebCard(server, ::open)

@@ -30,10 +30,10 @@ type ShareRecord = {
 
 function fullShareUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
-  const apiUrl = resolveApiUrl('/bootstrap');
-  if (/^https?:\/\//i.test(apiUrl)) {
+  const resolved = resolveApiUrl('/api/v1/bootstrap');
+  if (/^https?:\/\//i.test(resolved)) {
     try {
-      return new URL(apiUrl).origin + path;
+      return new URL(resolved).origin + path;
     } catch { /* fallback below */ }
   }
   if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol)) {

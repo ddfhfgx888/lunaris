@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -699,9 +700,12 @@ func (s *Server) saveFile(w http.ResponseWriter, r *http.Request, projectID *str
 			return
 		}
 	}
-	mime := http.DetectContentType(data)
-	if ct := hdr.Header.Get("Content-Type"); ct != "" && ct != "application/octet-stream" {
-		mime = strings.Split(ct, ";")[0]
+	mime := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(data), ";")[0]))
+	if ct := hdr.Header.Get("Content-Type"); ct != "" {
+		norm := strings.ToLower(strings.TrimSpace(strings.Split(ct, ";")[0]))
+		if norm != "" && norm != "application/octet-stream" {
+			mime = norm
+		}
 	}
 	// 浏览器可能把 .md 标成 octet-stream，这里以内容检测为准并仅信任白名单类型的图片
 	name := filepath.Base(hdr.Filename)
@@ -768,12 +772,14 @@ func (s *Server) downloadFile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "file.not_found", "文件不存在")
 		return
 	}
-	// 只允许图片内联显示，其余一律下载，避免上传的 HTML 在本站源下执行
-	if strings.HasPrefix(mime, "image/") && mime != "image/svg+xml" {
-		w.Header().Set("Content-Type", mime)
+	// 只允许光栅图片内联显示（严禁 SVG/HTML 大小写绕过同源 XSS），其余一律按附件下载
+	normMIME := strings.ToLower(strings.TrimSpace(strings.Split(mime, ";")[0]))
+	if safeRasterImageMIME[normMIME] || normMIME == "image/avif" {
+		w.Header().Set("Content-Type", normMIME)
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	} else {
 		w.Header().Set("Content-Type", "application/octet-stream")
-		w.Header().Set("Content-Disposition", `attachment; filename*=UTF-8''`+strings.ReplaceAll(name, " ", "%20"))
+		w.Header().Set("Content-Disposition", `attachment; filename*=UTF-8''`+url.PathEscape(filepath.Base(name)))
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
