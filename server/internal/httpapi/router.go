@@ -221,7 +221,6 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 			r.Get("/billing/recurring", s.recurring)
 			r.Post("/billing/recurring", s.recurring)
 			r.Get("/billing/history", s.billingHistory)
-			r.Post("/voice/realtime", s.realtimeCall)
 			r.Get("/me/gifts", s.operatorGifts)
 			r.Get("/me/office", s.myOffice)
 			r.Post("/me/office", s.myOffice)
