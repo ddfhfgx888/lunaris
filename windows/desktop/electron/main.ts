@@ -468,7 +468,7 @@ function registerIpc() {
     return settings;
   });
   ipc.on('prefs:set', (_e, key: string, value: string) => { settings.prefs[String(key)] = String(value); saveSoon();
-    if (key === 'ui.lang') { setUiLang(String(value), app.getLocale()); if (isMac) setMacMenu(); }
+    if (key === 'ui.lang') { setUiLang(String(value), app.getPreferredSystemLanguages?.().length ? app.getPreferredSystemLanguages() : [app.getLocale()]); if (isMac) setMacMenu(); }
   });
   ipc.on('prefs:remove', (_e, key: string) => { delete settings.prefs[String(key)]; saveSoon(); });
 
@@ -661,7 +661,7 @@ app.on('before-quit', e => {
 });
 
 app.whenReady().then(() => {
-  setUiLang(settings.prefs['ui.lang'], app.getLocale()); // 界面里选的语言，否则跟随系统
+  setUiLang(settings.prefs['ui.lang'], app.getPreferredSystemLanguages?.().length ? app.getPreferredSystemLanguages() : [app.getLocale()]); // 界面里选的语言，否则跟随系统
   agentCfg = loadAgentConfig();
   agentCfg.policy.remote ??= defaultRemote(); // 旧的配置文件没有远程设置：默认关
   if (process.env.LUNARIS_THEME === 'dark' || process.env.LUNARIS_THEME === 'light') nativeTheme.themeSource = process.env.LUNARIS_THEME;

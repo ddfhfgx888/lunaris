@@ -137,7 +137,7 @@ export function SubscriptionPage({ onBack, onChanged, focus }: {
   const redeemRef = useRef<HTMLInputElement>(null);
   const buyRef = useRef<HTMLDivElement>(null);
 
-  const l = lang === 'zh-CN' ? 'zh' : 'en';
+  const l = lang === 'zh-CN' || lang === 'zh-TW' ? 'zh' : 'en';
   const txt = (o?: Record<'zh' | 'en', string>) => o?.[l] || o?.zh || o?.en || '';
   const listOf = (o?: Record<'zh' | 'en', string[]>) => (o?.[l]?.length ? o[l] : o?.zh?.length ? o.zh : o?.en) ?? [];
 

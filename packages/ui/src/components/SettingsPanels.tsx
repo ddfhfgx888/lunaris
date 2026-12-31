@@ -64,7 +64,15 @@ export function VoicePanel(){
       <H>{tr('语音')}</H>
       <SettingRow label={tr('听写语言')} hint={tr('语音输入时优先识别的语言。')}>
         <select className={pick} aria-label={tr('听写语言')} value={lang} onChange={e => { setLang(e.target.value); prefs.set('dictationLang', e.target.value); savePrefs({ dictationLang: e.target.value === 'auto' ? '' : e.target.value }).then(()=>setFailed(false)).catch(()=>setFailed(true)); }}>
-          <option value="auto">{tr('自动')}</option><option value="zh">{tr('中文')}</option><option value="en">English</option><option value="ja">{tr('日本語')}</option>
+          <option value="auto">{tr('自动')}</option>
+          <option value="zh">{tr('中文')}</option>
+          <option value="zh-TW">{tr('繁体中文')}</option>
+          <option value="en">English</option>
+          <option value="ja">{tr('日本語')}</option>
+          <option value="ko">{tr('韩语')}</option>
+          <option value="fr">{tr('法语')}</option>
+          <option value="de">{tr('德语')}</option>
+          <option value="es">{tr('西班牙语')}</option>
         </select>
       </SettingRow>
       <SettingRow label={tr('朗读音色')} hint={tr('用于消息下方的“朗读”，需管理员配置语音合成模型。')}>

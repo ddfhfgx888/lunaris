@@ -26,7 +26,11 @@ func TestMiddleware(t *testing.T) {
 	}))
 	for header, want := range map[string]string{
 		"": "对话不存在", "zh-CN,zh;q=0.9,en;q=0.8": "对话不存在",
-		"en": "Chat not found", "en-US,en;q=0.9": "Chat not found", "fr-FR": "Chat not found",
+		"en;q=0.5, zh-CN;q=0.9": "对话不存在",
+		"zh-TW,zh;q=0.9": "对话不存在",
+		"en": "Chat not found", "en-US,en;q=0.9": "Chat not found",
+		"zh-CN;q=0.4, ja-JP;q=0.9": "Chat not found",
+		"fr-FR": "Chat not found", "ko-KR": "Chat not found",
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.Header.Set("Accept-Language", header)

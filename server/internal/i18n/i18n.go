@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -77,12 +78,41 @@ func Middleware(next http.Handler) http.Handler {
 	})
 }
 
-// PrefersEnglish：首选语言存在且不是中文。
+// PrefersEnglish：按 RFC 9110 解析 Accept-Language 的 q 权重，最高权重且 q>0 的有效语言不是中文时返回 true。
 func PrefersEnglish(acceptLanguage string) bool {
-	first, _, _ := strings.Cut(acceptLanguage, ",")
-	first, _, _ = strings.Cut(first, ";")
-	first = strings.ToLower(strings.TrimSpace(first))
-	return first != "" && first != "*" && !strings.HasPrefix(first, "zh")
+	if strings.TrimSpace(acceptLanguage) == "" {
+		return false
+	}
+	bestTag := ""
+	bestQ := -1.0
+	for _, part := range strings.Split(acceptLanguage, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		tag, params, _ := strings.Cut(part, ";")
+		tag = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(tag, "_", "-")))
+		if tag == "" || tag == "*" {
+			continue
+		}
+		q := 1.0
+		for _, p := range strings.Split(params, ";") {
+			k, v, ok := strings.Cut(strings.TrimSpace(p), "=")
+			if ok && strings.EqualFold(strings.TrimSpace(k), "q") {
+				if parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil {
+					q = parsed
+				}
+			}
+		}
+		if q <= 0 {
+			continue
+		}
+		if q > bestQ {
+			bestQ = q
+			bestTag = tag
+		}
+	}
+	return bestTag != "" && !strings.HasPrefix(bestTag, "zh")
 }
 
 // English 报告中间件是否为这次响应选了英文。

@@ -63,10 +63,22 @@ for (const file of files) {
   visit(parseAst(src, { lang: file.endsWith('x') ? 'tsx' : 'ts' }, file), { type: 'Root' });
 }
 
-const en = JSON.parse(fs.readFileSync(path.join(root, 'i18n', 'en.json'), 'utf8'));
+const LANG_FILES = ['en', 'zh-TW', 'ja', 'ko', 'fr', 'de', 'es'];
+const holes = s => [...s.matchAll(/(?<!\{)\{(?:\d+|[a-zA-Z_][a-zA-Z0-9_]*)\}(?!\})/g)].map(m => m[0]).sort().join();
+const dicts = Object.fromEntries(LANG_FILES.map(l => [l, JSON.parse(fs.readFileSync(path.join(root, 'i18n', `${l}.json`), 'utf8'))]));
+const en = dicts.en;
 const missing = [...keys].filter(k => typeof en[k] !== 'string'); // 空字符串是有意的：如中文量词“个”英文不写
-const holes = s => [...s.matchAll(/\{\d+\}/g)].map(m => m[0]).sort().join();
 const broken = [...keys].filter(k => en[k] && holes(k) !== holes(en[k]));
+const extraIssues = [];
+for (const l of LANG_FILES.slice(1)) {
+  const d = dicts[l];
+  let m = 0, b = 0;
+  for (const k of keys) {
+    if (typeof d[k] !== 'string') m++;
+    else if (d[k] && holes(k) !== holes(d[k])) b++;
+  }
+  if (m || b) extraIssues.push(`${l}(缺 ${m}, 占位符 ${b})`);
+}
 
 // 主进程：只核对已用 tr() 的键（给模型看的提示词保持中文，不要求包裹）
 const mainEn = JSON.parse(fs.readFileSync(path.join(desktop, 'electron', 'i18n.en.json'), 'utf8'));
@@ -85,9 +97,9 @@ const mainEn = JSON.parse(fs.readFileSync(path.join(desktop, 'electron', 'i18n.e
 if (process.argv.includes('--dump')) {
   missing.forEach((k, i) => console.log(`${i}\t${JSON.stringify(k).slice(1, -1)}`));
 } else {
-  console.log(`i18n: ${keys.size} 条文案，缺英文 ${missing.length}，占位符不一致 ${broken.length}，未包裹 ${bare.length}`);
+  console.log(`i18n: ${keys.size} 条文案，${LANG_FILES.length} 种非简中语言，缺英文 ${missing.length}，占位符不一致 ${broken.length}，未包裹 ${bare.length}${extraIssues.length ? '，其它语种异常: ' + extraIssues.join(', ') : ''}`);
   missing.slice(0, 20).forEach(k => console.log('  缺译文:', JSON.stringify(k)));
   broken.slice(0, 20).forEach(k => console.log('  占位符:', JSON.stringify(k), '->', JSON.stringify(en[k])));
   bare.slice(0, 40).forEach(k => console.log('  未包裹:', k));
-  process.exitCode = missing.length || broken.length || bare.length ? 1 : 0;
+  process.exitCode = missing.length || broken.length || bare.length || extraIssues.length ? 1 : 0;
 }

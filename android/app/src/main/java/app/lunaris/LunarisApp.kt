@@ -42,4 +42,9 @@ class LunarisApp : Application() {
             modules(appModule)
         }
     }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        app.lunaris.i18n.I18n.onSystemConfigChanged(newConfig)
+    }
 }

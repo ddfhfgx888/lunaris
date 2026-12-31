@@ -1,4 +1,4 @@
-import { configureHost, lang } from '@lunaris/ui';
+import { configureHost, getLangChoice, subscribeLangChoice } from '@lunaris/ui';
 import '@lunaris/ui/styles.css';
 import { createRoot } from 'react-dom/client';
 import { Desktop } from './Desktop.tsx';
@@ -23,7 +23,8 @@ async function start() {
   const [boot, info] = await Promise.all([L.boot(), L.info()]);
   signRequests(boot.pageKey);
   const isMac = info.platform === 'darwin';
-  L.prefs.set('ui.lang', lang); // 让主进程的菜单与弹窗使用同一语言
+  L.prefs.set('ui.lang', getLangChoice('app')); // 让主进程的菜单与弹窗同步当前选择（含跟随系统）
+  subscribeLangChoice(() => { L.prefs.set('ui.lang', getLangChoice('app')); });
   if (isMac) document.documentElement.dataset.platform = 'mac';
   configureHost({
     platform: isMac ? 'macos' : 'windows',

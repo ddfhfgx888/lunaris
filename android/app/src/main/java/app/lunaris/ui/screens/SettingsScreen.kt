@@ -185,7 +185,17 @@ class AccountViewModel(private val api: LunarisApi) : ViewModel() {
 val themeNames = listOf("system" to tr("跟随系统"), "light" to tr("浅色"), "dark" to tr("深色"))
 val fontNames = listOf("default" to tr("默认"), "serif" to tr("衬线"))
 val textSizeNames = listOf("small" to tr("小"), "default" to tr("默认"), "large" to tr("大"), "xlarge" to tr("特大"))
-val voiceLangNames = listOf("auto" to tr("跟随系统"), "zh" to tr("中文"), "en" to "English")
+val voiceLangNames = listOf(
+    "auto" to tr("跟随系统"),
+    "zh" to tr("中文"),
+    "zh-TW" to tr("繁体中文"),
+    "en" to "English",
+    "ja" to tr("日本語"),
+    "ko" to tr("韩语"),
+    "fr" to tr("法语"),
+    "de" to tr("德语"),
+    "es" to tr("西班牙语"),
+)
 
 /** 本地外观与行为设置，由 SettingsStore 持久化。 */
 class Prefs(
@@ -319,10 +329,15 @@ fun GeneralSettingsScreen(prefs: Prefs, onOpen: (Dest) -> Unit, onBack: () -> Un
     }
 }
 
-// 两种语言都写出来，看不懂当前语言的人也能找到
-private fun languageRowTitle() = if (app.lunaris.i18n.I18n.lang == "zh") tr("界面语言") + " / Language" else "Language / 语言"
+// 同时保留英文 "Language"，看不懂当前语言的人也能找到入口
+private fun languageRowTitle() = if (app.lunaris.i18n.I18n.lang == "en") "Language / 语言" else tr("界面语言") + " / Language"
 
-private fun languageNames() = listOf("system" to tr("跟随系统"), "zh" to "简体中文", "en" to "English")
+private fun languageNames(): List<Pair<String, String>> = buildList {
+    add("system" to tr("跟随系统（{0}）", app.lunaris.i18n.I18n.labelOf(app.lunaris.i18n.I18n.detectedSystemLang)))
+    for (item in app.lunaris.i18n.I18n.supported) {
+        add(item.id to item.label)
+    }
+}
 
 private fun List<Pair<String, String>>.labelOf(key: String) = firstOrNull { it.first == key }?.second ?: first().second
 
@@ -660,10 +675,10 @@ private fun ChoiceDialog(title: String, options: List<Pair<String, String>>, cur
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 options.forEach { (key, label) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(key) }.padding(vertical = 14.dp, horizontal = 4.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPick(key) }.padding(vertical = 11.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = c.text)
