@@ -190,7 +190,7 @@ const WRITE_PERMISSIONS = [
 
 const permissions: Record<string, string> = Object.fromEntries([...READ_PERMISSIONS, ...WRITE_PERMISSIONS]);
 
-const COMMON_PLATFORMS = ['web', 'windows', 'macos', 'android', 'ios'] as const;
+const COMMON_PLATFORMS = ['web', 'windows', 'macos', 'android', 'ios', 'cli'] as const;
 const COMMON_LANGUAGES = ['zh-CN', 'en-US', 'ja-JP', 'ko-KR', 'zh-TW'] as const;
 
 const FACTOR_LABELS: Record<string, string> = {
@@ -283,7 +283,7 @@ export function AdminProtection() {
 
 function Editor({ initial, reload }: { initial: Policy; reload: () => void }) {
   const nav = useAdminNav();
-  const [part, show] = useSubPage(['scores', 'scoring', 'risk', 'orders', 'staff', 'mail'] as const);
+  const [part, show] = useSubPage(['scores', 'quota', 'scoring', 'risk', 'orders', 'staff', 'mail'] as const);
   const d = useDraft({ ...initial, scoring: { ...DEFAULT_SCORING, ...(initial.scoring ?? {}) } });
   const f = d.v!;
   const sc = f.scoring ?? DEFAULT_SCORING;
@@ -326,6 +326,7 @@ function Editor({ initial, reload }: { initial: Policy; reload: () => void }) {
 
   const navItems: { id: typeof part; label: string; icon: ReactNode; badge?: number }[] = [
     { id: 'scores', label: tr('用户风控与权限值'), icon: <Users size={15} />, badge: benefitCount || undefined },
+    { id: 'quota', label: tr('额度翻倍与重置'), icon: <Zap size={15} /> },
     { id: 'scoring', label: tr('加权打分模型'), icon: <Scale size={15} /> },
     { id: 'risk', label: tr('访问风控规则'), icon: <ShieldAlert size={15} /> },
     { id: 'orders', label: tr('下单与支付风控'), icon: <CreditCard size={15} /> },
@@ -472,8 +473,11 @@ function Editor({ initial, reload }: { initial: Policy; reload: () => void }) {
       {/* 1. 用户风控与使用权限值总表（独立拉取与逐人编辑） */}
       {part === 'scores' && <UserScoresPanel onPolicyChanged={reload} />}
 
+      {/* 1.5. 临时额度翻倍、定向加成与批量重置管理 */}
+      {part === 'quota' && <QuotaGrantsPanel />}
+
       {/* 2–6. 策略表单区 */}
-      {part !== 'scores' && (
+      {part !== 'scores' && part !== 'quota' && (
         <form
           className="flex flex-col gap-5"
           onSubmit={e => {
@@ -730,9 +734,9 @@ function Editor({ initial, reload }: { initial: Policy; reload: () => void }) {
               >
                 <div className="grid gap-5 lg:grid-cols-2">
                   <div className="flex flex-col gap-2.5">
-                    <Field label={tr('限制对话与下单的客户端')} help={tr('按空格分隔，命中后禁止对话与下单')}>
+                    <Field label={tr('限制对话与下单的客户端')} help={tr('按空格分隔，支持 web / windows / macos / android / ios / cli，命中后禁止对话、CLI 授权与下单')}>
                       <TextInput
-                        placeholder="web android windows"
+                        placeholder="web android windows cli"
                         value={f.platforms}
                         onChange={e => d.set({ platforms: e.target.value })}
                       />
@@ -1771,6 +1775,405 @@ function FindAccount({ add, ops = false }: { add: (id: string, email: string) =>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// ---------- 临时额度翻倍、定向加成与批量重置管理 ----------
+
+type QuotaGrantsResp = {
+  activeBoosts: {
+    userId: string;
+    email: string;
+    planName: string;
+    boost5h: number;
+    boost7d: number;
+    boostUntil: string;
+    limitsResetAt: string | null;
+  }[];
+  recentResets: {
+    userId: string;
+    email: string;
+    resetAt: string;
+  }[];
+  plans: { id: string; name: string; slug: string; tier: number; isDefault: boolean }[];
+  totalActiveUsers: number;
+};
+
+function QuotaGrantsPanel() {
+  const state = useData<QuotaGrantsResp>('/platform/quota/grants');
+  const [scope, setScope] = useState<'all' | 'plan' | 'users'>('all');
+  const [planId, setPlanId] = useState('');
+  const [emailsText, setEmailsText] = useState('');
+  const [boost5h, setBoost5h] = useState(100);
+  const [boost7d, setBoost7d] = useState(100);
+  const [durationHours, setDurationHours] = useState(24);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [resetScope, setResetScope] = useState<'all' | 'plan' | 'users'>('users');
+  const [resetPlanId, setResetPlanId] = useState('');
+  const [resetEmails, setResetEmails] = useState('');
+  const [resetReason, setResetReason] = useState('');
+  const [resetting, setResetting] = useState(false);
+
+  const plans = state.data?.plans ?? [];
+  const activeBoosts = state.data?.activeBoosts ?? [];
+  const recentResets = state.data?.recentResets ?? [];
+
+  async function applyBoost(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const payload = {
+        scope,
+        planId: scope === 'plan' ? planId : '',
+        emails: scope === 'users' ? [emailsText] : [],
+        boost5h,
+        boost7d,
+        durationHours,
+        reason,
+      };
+      const res = await runAction(
+        () => api<{ updated: number }>('/platform/quota/boost', 'POST', payload),
+        tr('已发放临时额度翻倍 / 加成'),
+      );
+      if (res) {
+        setReason('');
+        state.reload();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyReset(e: React.FormEvent) {
+    e.preventDefault();
+    setResetting(true);
+    try {
+      const payload = {
+        scope: resetScope,
+        planId: resetScope === 'plan' ? resetPlanId : '',
+        emails: resetScope === 'users' ? [resetEmails] : [],
+        reason: resetReason,
+      };
+      const res = await runAction(
+        () => api<{ updated: number }>('/platform/quota/reset', 'POST', payload),
+        tr('已完成配额窗口重置'),
+      );
+      if (res) {
+        setResetReason('');
+        state.reload();
+      }
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  async function revoke(userId: string) {
+    if (await runAction(() => api(`/platform/quota/boost/${userId}`, 'DELETE'), tr('已撤销该用户的临时额度加成'))) {
+      state.reload();
+    }
+  }
+
+  const boostColumns: Column<QuotaGrantsResp['activeBoosts'][number]>[] = [
+    {
+      key: 'email',
+      header: tr('用户'),
+      mobile: 'title',
+      cell: r => (
+        <div className="min-w-0">
+          <div className="font-medium truncate max-w-[240px]">{r.email}</div>
+          <div className="text-xs text-[var(--lx-text-2)]">{r.planName || tr('默认套餐')}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'boost5h',
+      header: tr('5 小时加成'),
+      cell: r => (
+        <StatusBadge tone={r.boost5h >= 100 ? 'success' : 'neutral'}>
+          {r.boost5h > 0 ? `+${r.boost5h}% (${((100 + r.boost5h) / 100).toFixed(r.boost5h % 100 === 0 ? 0 : 1)}×)` : '—'}
+        </StatusBadge>
+      ),
+    },
+    {
+      key: 'boost7d',
+      header: tr('7 天加成'),
+      cell: r => (
+        <StatusBadge tone={r.boost7d >= 100 ? 'success' : 'neutral'}>
+          {r.boost7d > 0 ? `+${r.boost7d}% (${((100 + r.boost7d) / 100).toFixed(r.boost7d % 100 === 0 ? 0 : 1)}×)` : '—'}
+        </StatusBadge>
+      ),
+    },
+    {
+      key: 'until',
+      header: tr('到期时间'),
+      cell: r => <When at={r.boostUntil} />,
+    },
+    {
+      key: 'act',
+      header: '',
+      align: 'right',
+      cell: r => (
+        <Button size="sm" variant="ghost" className="!text-[var(--lx-danger-text)]" onClick={() => void revoke(r.userId)}>
+          {tr('撤销')}
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <Banner tone="neutral" title={tr('显式翻倍加成 vs 隐式额度调控')}>
+        {tr('此处发放的临时翻倍（如 2× / +100%）会在所有用户端的 5 小时 / 7 天配额条中以「原有 + 翻倍」双段进度条与到期提示高亮展示；后台静默隐式额度缩放仍在「加权打分模型」与单人设置中独立生效，对用户完全不可见。')}
+      </Banner>
+
+      <StatRow cols={3}>
+        <StatTile label={tr('生效中临时加成用户')} value={count(activeBoosts.length)} tone={activeBoosts.length > 0 ? 'success' : undefined} />
+        <StatTile label={tr('全站活跃账号')} value={count(state.data?.totalActiveUsers ?? 0)} />
+        <StatTile label={tr('近期人工重置记录')} value={count(recentResets.length)} />
+      </StatRow>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* 发放临时额度翻倍 / 加成 */}
+        <Section
+          title={
+            <span className="inline-flex items-center gap-2">
+              <Sparkles size={16} className="text-[var(--lx-accent)]" />
+              {tr('发放临时额度翻倍 / 加成')}
+            </span>
+          }
+          description={tr('支持全站活动、按套餐档位或按用户邮箱批量发放，客户端立即刷新为双段「原有 + 翻倍」配额条。')}
+        >
+          <form onSubmit={applyBoost} className="flex flex-col gap-4">
+            <Field label={tr('适用范围')}>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ['all', tr('全部活跃用户')],
+                    ['plan', tr('指定套餐')],
+                    ['users', tr('指定用户邮箱')],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setScope(k)}
+                    className={cx(
+                      'h-8 px-3 rounded-lg text-xs border transition-colors',
+                      scope === k
+                        ? 'border-[var(--lx-accent)] bg-[color-mix(in_srgb,var(--lx-accent)_12%,var(--lx-surface))] font-medium text-[var(--lx-text)]'
+                        : 'border-[var(--lx-border)] bg-[var(--lx-bg)] text-[var(--lx-text-2)] hover:text-[var(--lx-text)]',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </Field>
+
+            {scope === 'plan' && (
+              <Field label={tr('选择套餐')}>
+                <select className={fieldCls} value={planId} onChange={e => setPlanId(e.target.value)} required>
+                  <option value="">{tr('请选择套餐…')}</option>
+                  {plans.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} {p.isDefault ? `(${tr('默认')})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+
+            {scope === 'users' && (
+              <Field label={tr('目标用户邮箱')} help={tr('支持多个邮箱，用逗号、空格或换行分隔')}>
+                <TextArea rows={3} placeholder="user1@example.com, user2@example.com" value={emailsText} onChange={e => setEmailsText(e.target.value)} required />
+              </Field>
+            )}
+
+            <Field label={tr('快捷倍率预设')}>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    [50, '1.5× (+50%)'],
+                    [100, tr('2× 翻倍 (+100%)')],
+                    [200, '3× (+200%)'],
+                    [400, '5× (+400%)'],
+                  ] as const
+                ).map(([pct, label]) => (
+                  <Button
+                    key={pct}
+                    size="sm"
+                    variant={boost5h === pct && boost7d === pct ? 'primary' : 'quiet'}
+                    onClick={() => {
+                      setBoost5h(pct);
+                      setBoost7d(pct);
+                    }}
+                  >
+                    {label}
+                  </Button>
+                ))}
+              </div>
+            </Field>
+
+            <FieldGrid cols={3}>
+              <Field label={tr('5 小时增幅')}>
+                <NumberInput unit="%" min={0} max={500} value={boost5h} onChange={e => setBoost5h(Math.max(0, Math.min(500, Number(e.target.value) || 0)))} />
+              </Field>
+              <Field label={tr('7 天增幅')}>
+                <NumberInput unit="%" min={0} max={500} value={boost7d} onChange={e => setBoost7d(Math.max(0, Math.min(500, Number(e.target.value) || 0)))} />
+              </Field>
+              <Field label={tr('有效时长')}>
+                <NumberInput unit={tr('小时')} min={1} max={8760} value={durationHours} onChange={e => setDurationHours(Math.max(1, Math.min(8760, Number(e.target.value) || 24)))} />
+              </Field>
+            </FieldGrid>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  [6, tr('6 小时')],
+                  [24, tr('24 小时')],
+                  [72, tr('3 天')],
+                  [168, tr('7 天')],
+                ] as const
+              ).map(([h, label]) => (
+                <button
+                  key={h}
+                  type="button"
+                  onClick={() => setDurationHours(h)}
+                  className={cx(
+                    'h-7 px-2.5 rounded-full text-xs border transition-colors',
+                    durationHours === h
+                      ? 'border-[var(--lx-accent)] text-[var(--lx-accent)] font-medium'
+                      : 'border-[var(--lx-border)] text-[var(--lx-text-2)] hover:text-[var(--lx-text)]',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <Field label={tr('备注说明（写入审计日志）')}>
+              <TextInput placeholder={tr('例如：节假日全站双倍额度活动 / 故障补偿')} value={reason} onChange={e => setReason(e.target.value)} />
+            </Field>
+
+            <div>
+              <Button type="submit" variant="primary" disabled={busy}>
+                <Zap size={14} />
+                {busy ? tr('发放中…') : tr('立即发放临时额度加成')}
+              </Button>
+            </div>
+          </form>
+        </Section>
+
+        {/* 批量 / 定向立即重置配额窗口 */}
+        <Section
+          title={
+            <span className="inline-flex items-center gap-2">
+              <RefreshCw size={16} className="text-[var(--lx-accent)]" />
+              {tr('立即重置配额窗口')}
+            </span>
+          }
+          description={tr('将目标用户的 5 小时与 7 天滚动窗口起点设为当前时刻，已用进度立即清零恢复至 100% 剩余。')}
+        >
+          <form onSubmit={applyReset} className="flex flex-col gap-4">
+            <Field label={tr('重置范围')}>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ['users', tr('指定用户邮箱')],
+                    ['plan', tr('指定套餐')],
+                    ['all', tr('全部活跃用户')],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setResetScope(k)}
+                    className={cx(
+                      'h-8 px-3 rounded-lg text-xs border transition-colors',
+                      resetScope === k
+                        ? 'border-[var(--lx-accent)] bg-[color-mix(in_srgb,var(--lx-accent)_12%,var(--lx-surface))] font-medium text-[var(--lx-text)]'
+                        : 'border-[var(--lx-border)] bg-[var(--lx-bg)] text-[var(--lx-text-2)] hover:text-[var(--lx-text)]',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </Field>
+
+            {resetScope === 'plan' && (
+              <Field label={tr('选择套餐')}>
+                <select className={fieldCls} value={resetPlanId} onChange={e => setResetPlanId(e.target.value)} required>
+                  <option value="">{tr('请选择套餐…')}</option>
+                  {plans.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} {p.isDefault ? `(${tr('默认')})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+
+            {resetScope === 'users' && (
+              <Field label={tr('目标用户邮箱')} help={tr('支持多个邮箱，用逗号、空格或换行分隔')}>
+                <TextArea rows={3} placeholder="user1@example.com" value={resetEmails} onChange={e => setResetEmails(e.target.value)} required />
+              </Field>
+            )}
+
+            <Field label={tr('重置原因（写入审计日志）')}>
+              <TextInput placeholder={tr('例如：上游故障补偿一键重置 / 客服工单处理')} value={resetReason} onChange={e => setResetReason(e.target.value)} />
+            </Field>
+
+            <div>
+              <Button type="submit" variant="quiet" disabled={resetting}>
+                <RefreshCw size={14} />
+                {resetting ? tr('重置中…') : tr('立即清零重置 5h / 7d 配额')}
+              </Button>
+            </div>
+
+            {recentResets.length > 0 && (
+              <div className="pt-3 border-t border-[var(--lx-border)]">
+                <div className="text-xs font-medium text-[var(--lx-text-2)] mb-2">{tr('最近配额重置记录')}</div>
+                <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto">
+                  {recentResets.slice(0, 8).map(r => (
+                    <div key={r.userId} className="flex items-center justify-between gap-2 text-xs py-1 px-2 rounded-lg bg-[var(--lx-bg)]">
+                      <span className="truncate">{r.email}</span>
+                      <span className="text-[var(--lx-text-3)] shrink-0"><When at={r.resetAt} /></span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </form>
+        </Section>
+      </div>
+
+      {/* 当前生效中的临时额度加成列表 */}
+      <Section
+        title={tr('当前生效中的临时额度翻倍 / 加成')}
+        description={tr('到期后将自动恢复至套餐基准配额，也可随时点击「撤销」提前结束。')}
+        actions={
+          <Button size="sm" variant="ghost" onClick={state.reload}>
+            <RefreshCw size={13} />
+            {tr('刷新')}
+          </Button>
+        }
+      >
+        <Loaded state={state}>
+          {() => (
+            <DataTable
+              label={tr('当前生效中的临时额度翻倍 / 加成')}
+              rows={activeBoosts}
+              columns={boostColumns}
+              rowKey={r => r.userId}
+              empty={{ title: tr('当前没有生效中的临时额度加成'), hint: tr('可在上方表单一键发放 2× 翻倍或定向加成。') }}
+            />
+          )}
+        </Loaded>
+      </Section>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { tr } from '../i18n';
 import { createContext, useContext } from 'react';
 import { billingOn } from './money';
 
-export type LimitWindow = { bonusAmount?: number; bonusUntil?: string | null; limitAmount: number; usedAmount: number; remainingAmount: number | null; percent: number; unlimited: boolean; exceeded: boolean; resetAt: string | null; currency?: string };
+export type LimitWindow = { bonusAmount?: number; boostPercent?: number; bonusUntil?: string | null; limitAmount: number; usedAmount: number; remainingAmount: number | null; percent: number; unlimited: boolean; exceeded: boolean; resetAt: string | null; currency?: string };
 export type ImageWindow = { limit: number; used: number; remaining: number | null; unlimited: boolean; unavailable: boolean; resetAt: string | null };
 export type ImageState = { perDay: ImageWindow; per7d: ImageWindow };
 export type LockedModel = { id: string; displayName: string; minTier: string; needTier?: string; needPlan?: { id: string; name: string; tier: number } };
@@ -19,6 +19,7 @@ export type PlanInfo = {
   limited?: boolean; limit5hAmount?: number; limit7dAmount?: number;
   windows?: { fiveHour?: LimitWindow; sevenDay?: LimitWindow };
   limitsResetAt?: string | null;
+  usageRegion?: string;
   extraUsage?: { enabled: boolean; creditsAmount: number; currency?: string };
   extraCreditsAmount?: number;
   images?: { basic?: ImageState; advanced?: ImageState };

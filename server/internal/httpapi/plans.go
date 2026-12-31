@@ -396,6 +396,7 @@ func (s *Server) myPlan(w http.ResponseWriter, r *http.Request) {
 	res["limited"] = q.Limited
 	res["windows"] = map[string]any{"fiveHour": q.W5.json(cur), "sevenDay": q.W7.json(cur)}
 	res["limitsResetAt"] = s.limitsResetAt(ctx, uid)
+	res["usageRegion"] = s.usageRegion(ctx)
 	res["extraUsage"] = map[string]any{"enabled": extraOn, "creditsAmount": amtOf(bal), "currency": cur}
 	res["extraCreditsAmount"] = amtOf(bal)
 	imgs := map[string]any{}

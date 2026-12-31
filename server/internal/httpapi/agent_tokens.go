@@ -171,6 +171,9 @@ func (s *Server) issueAgentToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, c := r.Context(), claimsOf(r)
+	if !s.riskGate(w, r, "chat", c.UserID, "") {
+		return
+	}
 	g := s.planGate(ctx, c.UserID, c.OrgID)
 	if !agentAllowed(g) {
 		writeFeatureOff(w, agentFeatureOff(g))
@@ -339,6 +342,9 @@ func (s *Server) refreshAgentToken(w http.ResponseWriter, r *http.Request) {
 		writeFeatureOff(w, agentFeatureOff(g))
 		return
 	}
+	if !s.riskGate(w, r, "chat", uid, "") {
+		return
+	}
 	writeJSON(w, http.StatusOK, s.agentIssuedJSON(r.Context(), t))
 }
 
@@ -422,6 +428,9 @@ func oauthErr(w http.ResponseWriter, status int, code, desc string) {
 
 // deviceCode：POST /agent/device/code（公开）{client_name?} → RFC 8628 设备授权响应。
 func (s *Server) deviceCode(w http.ResponseWriter, r *http.Request) {
+	if !s.riskGate(w, r, "login", "", "") {
+		return
+	}
 	f, ok := oauthForm(w, r)
 	if !ok {
 		oauthErr(w, http.StatusBadRequest, "invalid_request", "请求格式不正确")
@@ -481,6 +490,9 @@ func (s *Server) deviceApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, c := r.Context(), claimsOf(r)
 	if in.Approve {
+		if !s.riskGate(w, r, "chat", c.UserID, "") {
+			return
+		}
 		if g := s.planGate(ctx, c.UserID, c.OrgID); !agentAllowed(g) {
 			writeFeatureOff(w, agentFeatureOff(g))
 			return
@@ -526,6 +538,9 @@ func (s *Server) deviceToken(w http.ResponseWriter, r *http.Request) {
 		}
 		if !agentAllowed(s.planGate(ctx, uid, t.OrgID)) {
 			oauthErr(w, http.StatusForbidden, "access_denied", "当前套餐不包含编码代理")
+			return
+		}
+		if !s.riskGate(w, r, "chat", uid, "") {
 			return
 		}
 		oauthOK(t)
@@ -579,6 +594,9 @@ func (s *Server) deviceToken(w http.ResponseWriter, r *http.Request) {
 	}
 	if uid == nil || orgID == nil || !agentAllowed(s.planGate(ctx, *uid, *orgID)) {
 		oauthErr(w, http.StatusForbidden, "access_denied", "当前套餐不包含编码代理")
+		return
+	}
+	if !s.riskGate(w, r, "chat", *uid, "") {
 		return
 	}
 	t, err := s.insertAgentToken(ctx, agentIssue{UserID: *uid, OrgID: *orgID, Kind: "device", Name: client, ClientName: client, IP: clientIP(r),

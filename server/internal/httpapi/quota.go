@@ -165,13 +165,14 @@ func (s *Server) notInPlan(ctx context.Context, userID, orgID, slug string) (msg
 // ---------- 滚动窗口 ----------
 
 type windowStat struct {
-	Name       string // "5h" | "7d"
-	Window     time.Duration
-	LimitMicro int64
-	UsedMicro  int64
-	BonusMicro int64
-	BonusUntil *time.Time
-	ResetAt    *time.Time // 窗口内最早一笔用量滚出的时间；窗口内没有用量为 nil
+	Name         string // "5h" | "7d"
+	Window       time.Duration
+	LimitMicro   int64
+	UsedMicro    int64
+	BonusMicro   int64
+	BoostPercent int // 临时加成百分比，如 100 表示翻倍（2x）
+	BonusUntil   *time.Time
+	ResetAt      *time.Time // 窗口内最早一笔用量滚出的时间；窗口内没有用量为 nil
 }
 
 func (w windowStat) exceeded() bool { return w.LimitMicro > 0 && w.UsedMicro >= w.LimitMicro }
@@ -182,7 +183,7 @@ func (w windowStat) json(cur string) map[string]any {
 		remaining = amtOf(max(0, w.LimitMicro-w.UsedMicro))
 		pct = min(1, float64(w.UsedMicro)/float64(w.LimitMicro))
 	}
-	return map[string]any{"window": w.Name, "bonusAmount": amtOf(w.BonusMicro), "bonusUntil": w.BonusUntil, "windowHours": int(w.Window.Hours()), "limitAmount": amtOf(w.LimitMicro), "usedAmount": amtOf(w.UsedMicro),
+	return map[string]any{"window": w.Name, "bonusAmount": amtOf(w.BonusMicro), "boostPercent": w.BoostPercent, "bonusUntil": w.BonusUntil, "windowHours": int(w.Window.Hours()), "limitAmount": amtOf(w.LimitMicro), "usedAmount": amtOf(w.UsedMicro),
 		"remainingAmount": remaining, "percent": pct, "unlimited": w.LimitMicro == 0, "exceeded": w.exceeded(), "resetAt": w.ResetAt, "currency": cur}
 }
 
@@ -258,6 +259,7 @@ func (w *windowStat) applyBonus(percent int, until *time.Time) {
 		return
 	}
 	p := int64(percent)
+	w.BoostPercent = percent
 	w.BonusMicro = w.LimitMicro/100*p + w.LimitMicro%100*p/100
 	w.LimitMicro += w.BonusMicro
 	w.BonusUntil = until

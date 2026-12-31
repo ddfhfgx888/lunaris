@@ -339,12 +339,11 @@ function PersonalBilling({ onChanged }: { onChanged: () => void; focus?: 'buy' |
     api<{ ledger: Ledger[]; redemptions: Redemption[] }>('/billing/history?limit=50').then(setHist).catch(() => setHist({ ledger: [], redemptions: [] }));
   }, []);
   useEffect(load, [load]);
-  const kindText: Record<string, string> = { redeem: tr('兑换'), usage: tr('额外用量消耗'), admin_adjust: tr('管理员调整'), plan_grant: tr('套餐赠送'), invite_reward: tr('邀请奖励'), ...purchaseLedgerText };
   return (
     <div className="flex flex-col gap-5">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <H>{tr('当前套餐与用量')}</H>
+          <H>{tr('当前套餐与配额')}</H>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="primary" onClick={() => openUpgrade('buy')}>{tr('升级 / 续费套餐')}</Button>
             <Button size="sm" onClick={() => openUpgrade('redeem')}>{tr('使用兑换码')}</Button>
@@ -353,66 +352,33 @@ function PersonalBilling({ onChanged }: { onChanged: () => void; focus?: 'buy' |
         <PlanPanel />
       </div>
       <PaymentMethodsCard onOpenSubscription={() => { onChanged(); openUpgrade('buy'); }} />
-      <div>
-        <H>{tr('账单记录')}</H>
-        {hist?.ledger.length === 0 && <Empty>{tr('暂无记录')}</Empty>}
-        <table className="w-full text-sm"><tbody>
-          {hist?.ledger.map(r => (
-            <tr key={r.id} className="border-t border-[var(--lx-border)]">
-              <td className="py-2 text-[var(--lx-text-2)] whitespace-nowrap">{new Date(r.createdAt).toLocaleString(locale, { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
-              <td className="py-2 px-3">{kindText[r.reason] ?? r.reason}</td>
-              <td className={cx('py-2 text-right', (r.amount ?? r.delta) > 0 && 'text-[var(--lx-success)]')}>{(r.amount ?? r.delta) > 0 ? '+' : ''}{money(r.amount ?? r.delta)}</td>
-            </tr>))}
-        </tbody></table>
-        {(hist?.redemptions.length ?? 0) > 0 && <>
+      {(hist?.redemptions.length ?? 0) > 0 && (
+        <div>
           <H>{tr('兑换记录')}</H>
-          {hist!.redemptions.map((r, i) => <div key={i} className="text-sm py-2 border-t border-[var(--lx-border)] flex"><span className="flex-1">{r.batchName || tr('兑换码')} · {(r.kind ?? r.type) === 'plan' ? tr('套餐「{0}」', r.plan) : (r.kind ?? r.type) === 'reset' ? tr('重置卡') : tr('{0} 额外用量积分', money(r.amount ?? r.credits))}</span><span className="text-[var(--lx-text-2)]">{new Date(r.redeemedAt).toLocaleDateString(locale)}</span></div>)}
-        </>}
-      </div>
+          {hist!.redemptions.map((r, i) => (
+            <div key={i} className="text-sm py-2 border-t border-[var(--lx-border)] flex">
+              <span className="flex-1">
+                {r.batchName || tr('兑换码')} · {(r.kind ?? r.type) === 'plan' ? tr('套餐「{0}」', r.plan) : (r.kind ?? r.type) === 'reset' ? tr('重置卡') : tr('额外用量权益')}
+              </span>
+              <span className="text-[var(--lx-text-2)]">{new Date(r.redeemedAt).toLocaleDateString(locale)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-type Summary = { daily: { date: string; credits: number; costAmount?: number; inputTokens: number; outputTokens: number; cachedInputTokens?: number; requests: number; models: { model: string; credits: number; costAmount?: number; inputTokens: number; outputTokens: number; requests: number }[] }[]; totals: { credits: number; costAmount?: number; inputTokens: number; outputTokens: number; cachedInputTokens?: number; requests: number } };
-
 export function UsagePanel() {
-  const [days, setDays] = useState('30');
-  const [s, setS] = useState<Summary | null>(null);
-  const [failed, setFailed] = useState('');
-  const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
-  useEffect(() => {
-    setFailed('');
-    api<Summary>(`/usage/summary?days=${days}&tz=${encodeURIComponent(tz)}`).then(setS).catch(e => { setS(null); setFailed(failMsg(e)); });
-  }, [days, tz]);
-  const paid = billingOn(); // 计费关闭时只看 tokens 与次数，不显示金额
-  const dayV = (d: Summary['daily'][number]) => paid ? d.costAmount ?? d.credits : d.inputTokens + d.outputTokens;
-  const maxC = Math.max(1, ...(s?.daily ?? []).map(dayV));
-  const byModel = new Map<string, { cost: number; requests: number; tokens: number }>();
-  for (const d of s?.daily ?? []) for (const m of d.models ?? []) {
-    const c = byModel.get(m.model) ?? { cost: 0, requests: 0, tokens: 0 };
-    byModel.set(m.model, { cost: c.cost + (m.costAmount ?? m.credits), requests: c.requests + m.requests, tokens: c.tokens + m.inputTokens + m.outputTokens });
-  }
   return (
-    <div>
-      {paid && <div className="mb-5"><PlanPanel /></div>}
-      <div className="flex items-center gap-3 mb-4">
-        <div className="flex-1 text-[var(--lx-text-2)] text-sm">{tr('用量明细')}</div>
-        <Seg label={tr('时间范围')} value={days} onChange={setDays} options={[['7', tr('7 天')], ['30', tr('30 天')], ['90', tr('90 天')]]} />
-      </div>
-      {failed && <div className="text-sm text-[var(--lx-danger)] mb-3" role="alert">{failed}</div>}
-      {s && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-        {([...(paid ? [[tr('消耗金额'), money(s.totals.costAmount ?? s.totals.credits)] as const] : []), ['Tokens', s.totals.inputTokens + s.totals.outputTokens], [tr('缓存命中输入'), s.totals.cachedInputTokens ?? 0], [tr('请求次数'), s.totals.requests]] as const).map(([k, v]) => <div key={k} className="p-4 rounded-xl bg-[var(--lx-card)]"><div className="text-xs text-[var(--lx-text-2)]">{k}</div><div className="lx-serif text-2xl mt-1">{v}</div></div>)}
-      </div>}
-      {(s?.daily.length ?? 0) > 0 && (
-        <div className="flex items-end gap-[3px] h-28 mb-5" role="img" aria-label={tr('每日消耗')}>
-          {s!.daily.map(d => <div key={d.date} title={`${d.date}${tr('：')}${paid ? money(d.costAmount ?? d.credits) : `${dayV(d)} tokens`}`} className="flex-1 min-w-[3px] rounded-sm bg-[var(--lx-accent)] opacity-80" style={{ height: `${Math.max(3, (dayV(d) / maxC) * 100)}%` }} />)}
+    <div className="flex flex-col gap-3">
+      {billingOn() ? (
+        <PlanPanel />
+      ) : (
+        <div className="p-4 rounded-xl bg-[var(--lx-card)] text-sm text-[var(--lx-text-2)]">
+          {tr('当前站点未开启计费限制，你可以自由在 Web、桌面端、手机端与 CLI 中使用全部已授权模型。')}
         </div>
       )}
-      <H>{tr('按模型')}</H>
-      {s && byModel.size === 0 && <Empty>{tr('这段时间没有用量。')}</Empty>}
-      <table className="w-full text-sm"><tbody>
-        {[...byModel].map(([model, m]) => <tr key={model} className="border-t border-[var(--lx-border)]"><td className="py-2">{model}</td><td className="py-2 text-[var(--lx-text-2)]">{m.requests}{tr(' 次 · ')}{m.tokens} tokens</td>{paid && <td className="py-2 text-right">{m.cost > 0 ? "−" : ""}{money(m.cost)}</td>}</tr>)}
-      </tbody></table>
     </div>
   );
 }
@@ -622,6 +588,15 @@ export function CodePanel() {
       <H>{tr('新会话默认值')}</H>
       <SettingRow label={tr('运行环境')}><select className={pick} aria-label={tr('运行环境')} value={c.environment ?? 'cloud'} onChange={e => save({ ...c, environment: e.target.value })}><option value="cloud">{tr('云端沙箱')}</option>{isDesktopPlatform() && <option value="local">{tr('本机')}</option>}</select></SettingRow>
       <SettingRow label={tr('权限模式')}><select className={pick} aria-label={tr('权限模式')} value={c.permission ?? 'ask'} onChange={e => save({ ...c, permission: e.target.value })}>{PERMISSIONS.map(p => <option key={p.k} value={p.k}>{p.label}</option>)}</select></SettingRow>
+      <H>{tr('Lunaris Code CLI（命令行）')}</H>
+      <div className="p-4 rounded-xl bg-[var(--lx-card)] mb-3 flex flex-col gap-2">
+        <p className="text-[13px] text-[var(--lx-text-2)] m-0">
+          {tr('在终端中运行以下命令即可通过设备码登录并接入当前站点；CLI 统一受平台风控、使用权限与 5h/7d 配额策略保护。')}
+        </p>
+        <code className="block px-3 py-2 rounded-lg bg-[var(--lx-bg)] border border-[var(--lx-border)] text-xs font-mono select-all break-all">
+          {`npx @lunaris/code --setup --host ${typeof location !== 'undefined' && location.origin.startsWith('http') ? location.origin : 'https://www.lunariscloud.com'}`}
+        </code>
+      </div>
       <H>{tr('Git 凭据')}</H>
       <p className="text-[13px] text-[var(--lx-text-2)] mb-3">{tr('用于在云端会话里提交和推送。令牌加密保存，保存后不会再显示。')}{gitSet ? tr('当前已配置。') : ''}</p>
       <form onSubmit={saveGit} className="grid grid-cols-2 gap-3 max-md:grid-cols-1">

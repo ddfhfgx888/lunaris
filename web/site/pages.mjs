@@ -79,8 +79,10 @@ const home = c => `
     <p class="lead">${c.t('对话、项目和文件跟着账号走。', 'Chats, projects and files follow your account.')}</p>
     <ul class="lines">
       <li><b>${c.t('网页版', 'Web')}</b><span>${c.t('打开浏览器就能用', 'Opens in any modern browser')}</span></li>
-      <li><b>Windows</b><span>${c.t('桌面客户端', 'Desktop app')}</span></li>
+      <li><b>Windows</b><span>${c.t('桌面客户端 · 本地 Agent', 'Desktop app &amp; local agent')}</span></li>
+      <li><b>macOS</b><span>${c.t('桌面客户端 · Apple Silicon / Intel', 'Desktop app · Apple Silicon &amp; Intel')}</span></li>
       <li><b>Android</b><span>${c.t('手机客户端', 'Phone app')}</span></li>
+      <li><b>CLI</b><span>${c.t('终端编程代理 · 设备授权与权限控制', 'Terminal coding agent · Device auth &amp; permissions')}</span></li>
     </ul>
     <a class="more" href="${c.to('download/')}">${c.t('查看下载', 'See downloads')}${arrow}</a>
   </div>
@@ -115,7 +117,8 @@ const FEATURES = [
     ['换模型', 'Switch models', '同一个对话里可以换模型，可选范围由站点和套餐决定。', 'Change models within a chat. The choice depends on the site and your plan.'],
     ['联网搜索', 'Web search', '回答标出来源编号，点开就能看原文。', 'Answers carry numbered citations that open the source.'],
     ['深度研究', 'Deep research', '围绕一个问题多轮检索，整理成一份报告。', 'Searches a question over several rounds and writes a report.'],
-    ['听写与朗读', 'Dictation and read-aloud', '说出来变成文字，也可以让它读给你听。', 'Speak instead of typing, or have answers read to you.'],
+    ['Live 实时对话与 Live2D', 'Live voice &amp; Live2D', '全模型支持多轮持续语音对话、实时字幕与语音球，内置 Live2D 虚拟人偶由模型实时操控表情与动作。', 'Continuous multi-turn voice chat with live captions, Voice Orb, and an interactive Live2D avatar driven by the model.'],
+    ['听写与朗读', 'Dictation and read-aloud', '说出来变成文字，也可以让它读给你听，支持云端与浏览器自然语音无缝切换。', 'Speak instead of typing, or have answers read aloud with seamless cloud and browser voice playback.'],
   ]],
   ['make', '做出成品', 'Make something', 'make', [
     ['产物', 'Artifacts', '网页、图表、文档在对话旁边实时预览，可看代码、可下载。', 'Preview pages, charts and documents beside the chat. View the code or download it.'],
@@ -158,7 +161,7 @@ const FAQ = [
   ['用量上限怎么计算？', 'How do usage limits work?', '按最近 5 小时和最近 7 天两个窗口计算，用过的部分会随时间恢复。设置里能看到两个窗口各用了多少。', 'Usage counts over the last 5 hours and the last 7 days, and frees up as time passes. Settings show both.'],
   ['用满之后还能继续吗？', 'What if I reach a limit?', '等窗口恢复，或者打开“额外用量”，用额外用量积分继续。没有打开时不会扣。', 'Wait for the window to free up, or turn on extra usage and continue with extra usage credits. They are never used unless you turn it on.'],
   ['套餐到期后会怎样？', 'What happens when a plan ends?', '自动回到本站的默认套餐。对话、项目和文件都还在。', 'You return to the default plan of this site. Your chats, projects and files stay.'],
-  ['一个账号能在几种设备上用？', 'Which devices can I use?', '网页版、Windows 和 Android 都用同一个账号登录，共用同一份用量。', 'The web, Windows and Android apps share one account and one set of limits.'],
+  ['一个账号能在几种设备上用？', 'Which devices can I use?', '网页版、Windows、macOS、Android 与终端 CLI 都用同一个账号登录，共用同一份配额与安全风控策略。', 'The web, Windows, macOS, Android apps and terminal CLI share one account, quota, and security policy.'],
   ['价格由谁决定？', 'Who sets the prices?', '由本站的运营方设置，可能会调整。以开通时应用内显示的为准。', 'The operator of this site sets them and may change them. The price shown in the app when you sign up applies.'],
 ];
 
@@ -208,6 +211,7 @@ const download = c => `
 </section>
 <section class="wrap dl">
   <div class="dl-row"><div><h2>${c.t('网页版', 'Web')}</h2><p>${c.t('不用安装，电脑和手机的浏览器都能打开。', 'Nothing to install. Works in desktop and phone browsers.')}</p></div>${openApp(c)}</div>
+  <div class="dl-row"><div><h2>${c.t('Lunaris Code CLI（终端版）', 'Lunaris Code CLI')}</h2><p>${c.t('适合开发者的终端 AI 编程工具（Node.js 22+），默认只读计划模式，--ask 逐次确认修改，走浏览器设备码授权并与平台风控同步：<code>npx @lunaris/code --setup</code>', 'Terminal AI coding agent for developers (Node.js 22+). Read-only plan mode by default, --ask for step-by-step confirmation, browser device auth &amp; unified risk policies: <code>npx @lunaris/code --setup</code>')}</p></div><a class="btn quiet" href="${c.to('help/')}">${c.t('使用说明', 'Docs')}</a></div>
   <div data-downloads aria-live="polite" aria-busy="true"></div>
   <noscript><p class="state">${c.t('客户端下载需要启用 JavaScript 才能显示。', 'Turn on JavaScript to see app downloads.')}</p></noscript>
 </section>
@@ -350,10 +354,10 @@ ${[
 export const PAGES = [
   {id:'help',path:'help/',title:['帮助中心','Help center'],desc:['查找答案或联系客服','Find answers or contact support'],body:help},
   ...[['terms','用户协议','Terms of use'],['privacy','隐私政策','Privacy policy']].map(([id,zh,en])=>({id,path:id+'/',title:[zh,en],desc:[zh,en],body:({t})=>`<article class="wrap guide"><h1>${t(zh,en)}</h1><p data-policy>${t('正在读取，若无法显示请联系运营方。','Loading. Contact the operator if unavailable.')}</p></article>`})),
-  { id: 'home', path: '', body: home, title: ['Lunaris · 从提问做到成品的 AI 工作台', 'Lunaris · One desk, from question to finished work'], desc: ['在 Lunaris 里提问、查资料、写文档、做网页、改代码。网页、Windows、Android 用同一个账号。', 'Ask, research, write, build pages and fix code in Lunaris. One account for web, Windows and Android.'] },
-  { id: 'features', path: 'features/', body: features, title: ['功能 · Lunaris', 'Features · Lunaris'], desc: ['联网搜索、产物、项目、记忆、定时任务、Code 会话和连接器。', 'Web search, artifacts, projects, memory, scheduled tasks, code sessions and connectors.'] },
+  { id: 'home', path: '', body: home, title: ['Lunaris · 从提问做到成品的 AI 工作台', 'Lunaris · One desk, from question to finished work'], desc: ['在 Lunaris 里提问、查资料、写文档、做网页、改代码、Live 语音与 Live2D 互动。网页、Windows、macOS、Android 用同一个账号。', 'Ask, research, write, build pages, fix code and chat live with Live2D in Lunaris. One account for web, Windows, macOS and Android.'] },
+  { id: 'features', path: 'features/', body: features, title: ['功能 · Lunaris', 'Features · Lunaris'], desc: ['Live 实时语音与 Live2D、联网搜索、产物、项目、记忆、定时任务、Code 会话和连接器。', 'Live voice &amp; Live2D, web search, artifacts, projects, memory, scheduled tasks, code sessions and connectors.'] },
   { id: 'plans', path: 'plans/', body: plans, title: ['套餐与价格 · Lunaris', 'Plans and prices · Lunaris'], desc: ['查看 Lunaris 的套餐、价格和逐项对比。', 'Plans, prices and a detailed comparison for Lunaris.'] },
-  { id: 'download', path: 'download/', body: download, title: ['下载 · Lunaris', 'Download · Lunaris'], desc: ['下载 Lunaris 的 Windows 与 Android 客户端，或直接打开网页版。', 'Get Lunaris for Windows and Android, or open it on the web.'] },
+  { id: 'download', path: 'download/', body: download, title: ['下载 · Lunaris', 'Download · Lunaris'], desc: ['下载 Lunaris 的 Windows、macOS 与 Android 客户端，或直接打开网页版。', 'Get Lunaris for Windows, macOS and Android, or open it on the web.'] },
   { id: 'team', path: 'team/', body: team, title: ['团队 · Lunaris', 'Team · Lunaris'], desc: ['在 Lunaris 里给团队一个自己的空间：共享对话、项目和知识库，按席位计费。', 'A space for your team in Lunaris: shared chats, projects and knowledge, billed per seat.'] },
 ];
 

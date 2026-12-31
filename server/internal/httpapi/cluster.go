@@ -738,6 +738,46 @@ func (s *Server) getClusterStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// 纳入集群拓扑的沙箱计算节点（支持断线自动重连）
+	type sandboxNodeClusterRow struct {
+		ID              string     `json:"id"`
+		Name            string     `json:"name"`
+		Endpoint        string     `json:"endpoint"`
+		Enabled         bool       `json:"enabled"`
+		Status          string     `json:"status"`
+		Healthy         bool       `json:"healthy"`
+		MaxSandboxes    int        `json:"maxSandboxes"`
+		ActiveSandboxes int        `json:"activeSandboxes"`
+		LastCheckedAt   *time.Time `json:"lastCheckedAt"`
+		LastError       string     `json:"lastError"`
+	}
+	sandboxNodes := []sandboxNodeClusterRow{}
+	healthySandbox := 0
+	totalActiveSandboxes := 0
+	if rows, err := s.DB.Query(ctx, `
+		SELECT n.id::text, n.name, n.endpoint, n.enabled, n.status, n.max_sandboxes,
+		       (SELECT count(*) FROM sandboxes x WHERE x.node_id=n.id AND x.status<>'removed')::int,
+		       n.last_checked_at, COALESCE(n.last_error,'')
+		FROM sandbox_nodes n
+		ORDER BY n.enabled DESC, n.created_at ASC`); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var sn sandboxNodeClusterRow
+			if rows.Scan(&sn.ID, &sn.Name, &sn.Endpoint, &sn.Enabled, &sn.Status, &sn.MaxSandboxes, &sn.ActiveSandboxes, &sn.LastCheckedAt, &sn.LastError) == nil {
+				sn.Healthy = sn.Enabled && sn.Status == "ok"
+				if sn.Healthy {
+					healthySandbox++
+				}
+				totalActiveSandboxes += sn.ActiveSandboxes
+				sandboxNodes = append(sandboxNodes, sn)
+			}
+		}
+	}
+
+	// 纳入集群拓扑的分布式站点托管节点
+	var totalSiteNodes, healthySiteNodes int
+	_ = s.DB.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled AND status='healthy') FROM site_nodes`).Scan(&totalSiteNodes, &healthySiteNodes)
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"self": map[string]any{
 			"instanceId":      s.instanceID,
@@ -748,16 +788,22 @@ func (s *Server) getClusterStatus(w http.ResponseWriter, r *http.Request) {
 			"storageProvider": s.storageManager().Provider(),
 		},
 		"summary": map[string]any{
-			"totalNodes":     len(nodes),
-			"healthyNodes":   healthyCount,
-			"queuedJobs":     queueStats["queued"],
-			"runningJobs":    queueStats["running"],
-			"deadJobs":       queueStats["dead"],
-			"queuedGenJobs":  genQueued,
-			"runningGenJobs": genRunning,
+			"totalNodes":          len(nodes),
+			"healthyNodes":        healthyCount,
+			"totalSandboxNodes":   len(sandboxNodes),
+			"healthySandboxNodes": healthySandbox,
+			"activeSandboxes":     totalActiveSandboxes,
+			"totalSiteNodes":      totalSiteNodes,
+			"healthySiteNodes":    healthySiteNodes,
+			"queuedJobs":          queueStats["queued"],
+			"runningJobs":         queueStats["running"],
+			"deadJobs":            queueStats["dead"],
+			"queuedGenJobs":       genQueued,
+			"runningGenJobs":      genRunning,
 		},
-		"queueStats": queueStats,
-		"nodes":      nodes,
+		"queueStats":   queueStats,
+		"nodes":        nodes,
+		"sandboxNodes": sandboxNodes,
 	})
 }
 

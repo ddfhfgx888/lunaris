@@ -22,11 +22,38 @@ type NodeRow = {
   self: boolean;
 };
 
+type SandboxNodeRow = {
+  id: string;
+  name: string;
+  endpoint: string;
+  enabled: boolean;
+  status: string;
+  healthy: boolean;
+  maxSandboxes: number;
+  activeSandboxes: number;
+  lastCheckedAt?: string | null;
+  lastError?: string;
+};
+
 type ClusterStatus = {
   self: { instanceId: string; role: string; clusterName: string; region: string; version: string; storageProvider: string };
-  summary: { totalNodes: number; healthyNodes: number; queuedJobs: number; runningJobs: number; deadJobs: number; queuedGenJobs: number; runningGenJobs: number };
+  summary: {
+    totalNodes: number;
+    healthyNodes: number;
+    totalSandboxNodes?: number;
+    healthySandboxNodes?: number;
+    activeSandboxes?: number;
+    totalSiteNodes?: number;
+    healthySiteNodes?: number;
+    queuedJobs: number;
+    runningJobs: number;
+    deadJobs: number;
+    queuedGenJobs: number;
+    runningGenJobs: number;
+  };
   queueStats: Record<string, number>;
   nodes: NodeRow[];
+  sandboxNodes?: SandboxNodeRow[];
 };
 
 type AsyncJob = {
@@ -81,6 +108,53 @@ export function AdminCluster() {
       cluster.reload();
     }
   }
+
+  async function reconnectSandboxNode(id: string) {
+    if (await runAction(() => api(`/platform/sandbox-nodes/${id}/test`, 'POST'), tr('已触发沙箱节点探测与重连'))) {
+      cluster.reload();
+    }
+  }
+
+  async function reconnectAllSandboxes() {
+    if (await runAction(() => api('/platform/sandbox-nodes/reconnect', 'POST'), tr('已完成集群沙箱节点自动重连检查'))) {
+      cluster.reload();
+    }
+  }
+
+  const sandboxCols: Column<SandboxNodeRow>[] = [
+    {
+      key: 'name',
+      header: tr('沙箱节点'),
+      mobile: 'title',
+      cell: n => (
+        <div className="flex items-center gap-2">
+          <Server size={14} className="text-[var(--lx-accent)] shrink-0" />
+          <span className="font-medium">{n.name}</span>
+          <StatusBadge tone="info">sandbox</StatusBadge>
+        </div>
+      ),
+    },
+    { key: 'ep', header: tr('接入地址'), hideBelow: 'lg', cell: n => <span className="font-mono text-xs">{n.endpoint}</span> },
+    { key: 'cap', header: tr('容器负载'), cell: n => `${n.activeSandboxes} / ${n.maxSandboxes}` },
+    { key: 'err', header: tr('最近状态'), hideBelow: 'lg', cell: n => <span className="block max-w-[220px] truncate text-xs text-[var(--lx-danger-text)]" title={n.lastError}>{n.lastError || tr('自动重连保活中')}</span> },
+    { key: 'seen', header: tr('最近探测'), hideBelow: 'lg', cell: n => <When at={n.lastCheckedAt} /> },
+    {
+      key: 'status',
+      header: tr('状态'),
+      mobile: 'badge',
+      cell: n => !n.enabled ? <StatusBadge>{tr('已停用')}</StatusBadge> : <StatusBadge tone={n.healthy ? 'success' : 'danger'}>{n.healthy ? tr('在线') : tr('离线（自动重连中）')}</StatusBadge>,
+    },
+    {
+      key: 'act',
+      header: tr('操作'),
+      align: 'right',
+      cell: n => (
+        <Button size="sm" onClick={() => void reconnectSandboxNode(n.id)}>
+          <RefreshCw size={12} />{tr('重连')}
+        </Button>
+      ),
+    },
+  ];
 
   const nodeCols: Column<NodeRow>[] = [
     {
@@ -147,10 +221,10 @@ export function AdminCluster() {
     <div className="flex flex-col gap-5">
       {s && (
         <StatRow>
-          <StatTile label={tr('健康节点')} value={`${s.healthyNodes} / ${s.totalNodes}`} />
+          <StatTile label={tr('服务节点')} value={`${s.healthyNodes} / ${s.totalNodes}`} />
+          <StatTile label={tr('沙箱计算节点')} value={`${s.healthySandboxNodes ?? 0} / ${s.totalSandboxNodes ?? 0}`} sub={tr('活跃容器 {0} 个', count(s.activeSandboxes ?? 0))} />
+          <StatTile label={tr('分布式站点节点')} value={`${s.healthySiteNodes ?? 0} / ${s.totalSiteNodes ?? 0}`} />
           <StatTile label={tr('异步队列待处理')} value={count(s.queuedJobs)} unit={tr('个')} />
-          <StatTile label={tr('异步任务执行中')} value={count(s.runningJobs)} unit={tr('个')} />
-          <StatTile label={tr('媒体生成进行中')} value={count(s.queuedGenJobs + s.runningGenJobs)} unit={tr('个')} />
           <StatTile label={tr('死信任务')} value={count(s.deadJobs)} unit={tr('个')} tone={s.deadJobs > 0 ? 'danger' : undefined} />
         </StatRow>
       )}
@@ -165,6 +239,9 @@ export function AdminCluster() {
           </Button>
           <Button size="sm" onClick={() => void triggerMaintenance()}>
             <Play size={13} />{tr('派发维护与租约回收')}
+          </Button>
+          <Button size="sm" onClick={() => void reconnectAllSandboxes()}>
+            <RefreshCw size={13} />{tr('重连全部沙箱节点')}
           </Button>
           {cluster.data?.self && (
             <span className="text-xs text-[var(--lx-text-2)] ml-auto">
@@ -181,6 +258,22 @@ export function AdminCluster() {
           error={cluster.err}
           onRetry={cluster.reload}
           empty={{ title: tr('暂无已登记的集群节点') }}
+        />
+      </Section>
+
+      <Section
+        title={tr('沙箱计算节点（集群成员 · 自动重连）')}
+        description={tr('云端代码沙箱节点已纳入集群统一监控：检测到离线或连接抖动时每 30 秒自动执行指数退避重连，并在调用时自动故障转移到其他健康节点。')}
+      >
+        <DataTable
+          label={tr('沙箱计算节点')}
+          columns={sandboxCols}
+          rows={cluster.data?.sandboxNodes ?? []}
+          rowKey={n => n.id}
+          loading={cluster.loading}
+          error={cluster.err}
+          onRetry={cluster.reload}
+          empty={{ title: tr('暂未接入云端沙箱节点') }}
         />
       </Section>
 

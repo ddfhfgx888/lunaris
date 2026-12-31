@@ -25,18 +25,22 @@ const abort = new AbortController();
 const signal = abort.signal;
 process.once('SIGINT',()=>abort.abort());
 
+const cliHeaders = { 'X-Lunaris-Client': 'Lunaris-CLI/0.1.0', 'X-Lunaris-Platform': 'cli' };
+
 async function auth(origin) {
   let token=process.env.LUNARIS_AGENT_TOKEN;
   delete process.env.LUNARIS_AGENT_TOKEN;
   let refreshToken, refreshing;
   async function post(route,fields) {
     const r=await fetch(origin+'/api/v1/agent/device/'+route,{
-      method:'POST',redirect:'error',body:new URLSearchParams(fields),
+      method:'POST',redirect:'error',headers:cliHeaders,body:new URLSearchParams(fields),
       signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])
     });
     const data=await r.json().catch(()=>({}));
-    if(!r.ok && !['authorization_pending','slow_down'].includes(data.error))
+    if(!r.ok && !['authorization_pending','slow_down'].includes(data.error)) {
+      if (data.code === 'risk.denied') throw Error('平台风控策略限制了本次 CLI 请求：' + (data.message || '请联系管理员'));
       throw Error(data.error_description || data.message || data.error || ('HTTP '+r.status));
+    }
     return data;
   }
   function accept(data) {
@@ -116,7 +120,10 @@ async function main(){
     guard:packaged?path.join(agent,"lunaris-guard.ts"):path.resolve(import.meta.dirname,'../infra/sandbox/pi/lunaris-guard.ts')};
   if(!o.models && !o.setup && !fs.existsSync(runtime.cli))throw Error('请先运行 npm ci --prefix windows/desktop/agent --ignore-scripts');
   const tokens=await auth(host.origin);
-  const gateway=new LocalGateway({origin:()=>host.origin,fetch:(url,opts)=>fetch(url,{...opts,redirect:'error'})},tokens);
+  const gateway=new LocalGateway({
+    origin:()=>host.origin,
+    fetch:(url,opts)=>fetch(url,{...opts,headers:{...cliHeaders,...(opts?.headers||{})},redirect:'error'})
+  },tokens);
   const temp=fs.mkdtempSync(path.join(os.tmpdir(),'lunaris-code-'));
   let session,rl;
   try{

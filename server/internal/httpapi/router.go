@@ -570,6 +570,10 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 				r.Put("/protection", s.protectionSettings)
 				r.Get("/protection/users", s.protectionUserScores)
 				r.Put("/protection/users/{id}", s.updateProtectionUserScore)
+				r.Get("/quota/grants", s.listQuotaGrants)
+				r.Post("/quota/boost", s.batchQuotaBoost)
+				r.Delete("/quota/boost/{id}", s.revokeQuotaBoost)
+				r.Post("/quota/reset", s.batchQuotaReset)
 				r.Get("/stats", s.stats)
 				r.Get("/usage/ranking", s.usageRanking)
 				r.Get("/billing/overview", s.billingOverview)
@@ -615,6 +619,7 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 				r.Delete("/catalog/items/{id}", s.adminDeleteItem)
 				r.Get("/sandbox-nodes", s.listNodes)
 				r.Post("/sandbox-nodes", s.createNode)
+				r.Post("/sandbox-nodes/reconnect", s.reconnectAllSandboxNodesHandler)
 				r.Patch("/sandbox-nodes/{id}", s.patchNode)
 				r.Delete("/sandbox-nodes/{id}", s.deleteNode)
 				r.Post("/sandbox-nodes/{id}/test", s.testNode)
@@ -702,6 +707,7 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 			case <-tt.C:
 				s.withLeaderLock(ctx, leaderLockTasks, func(lctx context.Context) {
 					s.runDueTasks(lctx)
+					s.reconnectDownSandboxNodes(lctx)
 				})
 			case <-ct.C:
 				s.syncWG.Add(1)

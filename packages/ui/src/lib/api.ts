@@ -130,9 +130,15 @@ export function tokenUserId(accessToken: string): string {
   } catch { return ''; }
 }
 
+const clientHeader = () =>
+  host.platform === 'windows' ? 'Lunaris-Windows'
+    : host.platform === 'macos' ? 'Lunaris-macOS'
+      : host.platform === 'android' ? 'Lunaris-Android'
+        : 'Lunaris-Web';
+
 /** 用某个账号的刷新令牌换一对新令牌（切换账号用）。不改动当前令牌；失败抛 ApiError（401 = 登录已过期） */
 export async function exchangeRefresh(refreshToken: string): Promise<Tokens> {
-  const r = await fetch(apiUrl('/auth/refresh'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lunaris-Platform': host.platform }, body: JSON.stringify({ refreshToken }) });
+  const r = await fetch(apiUrl('/auth/refresh'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Lunaris-Platform': host.platform, 'X-Lunaris-Client': clientHeader() }, body: JSON.stringify({ refreshToken }) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(r.status, data.code ?? 'error', data.message ?? tr('请求失败'), data);
   return data as Tokens;
@@ -202,6 +208,7 @@ async function refresh(): Promise<boolean> {
     headers: {
       'Content-Type': 'application/json',
       'X-Lunaris-Platform': host.platform,
+      'X-Lunaris-Client': clientHeader(),
       'Accept-Language': lang,
     },
     body: JSON.stringify({ refreshToken: tokens.refreshToken }),
@@ -237,6 +244,7 @@ export async function apiRaw(path: string, init: RequestInit = {}, retry = true)
   const headers = new Headers(init.headers);
   if (typeof init.body === 'string') headers.set('Content-Type', 'application/json');
   headers.set('X-Lunaris-Platform', host.platform);
+  headers.set('X-Lunaris-Client', clientHeader());
   headers.set('Accept-Language', lang);
   const sent = tokens;
   if (sent) headers.set('Authorization', `Bearer ${sent.accessToken}`);

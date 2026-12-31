@@ -625,6 +625,9 @@ data class PlanUsage(val projects: Int = 0, val storageMB: Double = 0.0, val sch
 /** `GET /me/plan`：当前套餐的功能开关、数量上限与已用量。没有套餐时全部不限制。 */
 @Serializable
 data class PlanWindow(
+    val bonusAmount: Double = 0.0,
+    val boostPercent: Int = 0,
+    val bonusUntil: String? = null,
     val limitAmount: Double = 0.0,
     val usedAmount: Double = 0.0,
     val remainingAmount: Double? = null,
@@ -659,6 +662,8 @@ data class PlanInfo(
     val slug: String = "",
     val tier: Int = 0,
     val windows: PlanWindows = PlanWindows(),
+    val limitsResetAt: String? = null,
+    val usageRegion: String = "",
     val extraUsage: ExtraUsage = ExtraUsage(),
     val images: PlanImages = PlanImages(),
     val lockedModels: List<LockedModel> = emptyList(),

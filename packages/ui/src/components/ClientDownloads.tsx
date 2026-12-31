@@ -1,7 +1,7 @@
 // 设置 → 下载客户端 & 侧边栏快捷下载弹窗：列出各端最新安装包（来自公开接口 GET /downloads）。
 import { locale, tr } from '../i18n';
 import { useEffect, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, Globe, Laptop, Monitor, Smartphone } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Globe, Laptop, Monitor, Smartphone, Terminal } from 'lucide-react';
 import { api, apiUrl, getHost, hostPlatform } from '../lib/api';
 import { copyText, showToast } from '../lib/copy';
 import { Button } from './Button';
@@ -126,6 +126,29 @@ export function DownloadsPanel() {
             </div>
           );
         })}
+        <div className="rounded-xl border border-[var(--lx-border)] bg-[var(--lx-card)] p-4 flex flex-col gap-3">
+          <div className="flex items-start gap-3">
+            <span className="grid place-items-center h-10 w-10 shrink-0 rounded-xl bg-[var(--lx-surface)] border border-[var(--lx-border)] text-[var(--lx-text)]">
+              <Terminal {...sz} />
+            </span>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[15px] font-medium">{tr('Lunaris Code CLI')}</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-[var(--lx-surface)] border border-[var(--lx-border)] text-[var(--lx-text-2)]">Node.js 22+</span>
+              </div>
+              <div className="text-[13px] text-[var(--lx-text-2)] mt-0.5">{tr('终端交互式 AI 编程代理：默认只读计划模式，支持 --ask 逐次确认修改、加载本地 SKILL.md，并与全站风控及配额权限统一同步。')}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--lx-surface)] border border-[var(--lx-border)] font-mono text-xs text-[var(--lx-text)] overflow-x-auto">
+            <code className="flex-1 whitespace-nowrap">{`npx @lunaris/code --setup --host ${siteUrl()}`}</code>
+            <Button size="sm" variant="quiet" onClick={() => void copyLink('cli', `npx @lunaris/code --setup --host ${siteUrl()}`)}>
+              {copied === 'cli' ? <Check size={13} /> : <Copy size={13} />}
+            </Button>
+          </div>
+          <div className="text-[12px] text-[var(--lx-text-3)] leading-relaxed">
+            {tr('也可在仓库中运行 ')}<code className="px-1 py-0.5 rounded bg-[var(--lx-surface)]">npm run code -- --host {siteUrl()} --dir ./project --ask</code>{tr('，启动后按浏览器设备码提示完成授权即可使用。')}
+          </div>
+        </div>
         {here !== 'web' && (
           <div className="rounded-xl border border-[var(--lx-border)] bg-[var(--lx-card)] p-4 flex items-center gap-3">
             <span className="grid place-items-center h-10 w-10 shrink-0 rounded-xl bg-[var(--lx-surface)] border border-[var(--lx-border)] text-[var(--lx-text)]"><Globe {...sz} /></span>

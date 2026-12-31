@@ -55,8 +55,9 @@ function Section({ title, empty, items, onRevoke }: { title: string; empty: stri
             <div className="font-medium truncate">{label(t)} <span className="font-mono text-xs text-[var(--lx-text-3)]">{t.prefix}…</span></div>
             <div className="text-xs text-[var(--lx-text-2)]">
               {t.chatId && <>{tr('会话：')}{t.chatTitle || tr('未命名')} · </>}
-              {t.deviceId && <>{tr('设备：')}{t.deviceId} · </>}{tr('已用 ')}{money(t.spentAmount)}{t.capAmount > 0 && <>{tr(' / 上限 ')}{money(t.capAmount)}</>}
-              {' · '}{tr('最近使用 ')}{fmt(t.lastUsedAt)}
+              {t.deviceId && <>{tr('设备：')}{t.deviceId} · </>}
+              {t.capAmount > 0 && <>{tr('已用 {0}%', Math.min(100, Math.round((t.spentAmount / t.capAmount) * 100)))} · </>}
+              {tr('最近使用 ')}{fmt(t.lastUsedAt)}
             </div>
             <div className="text-xs text-[var(--lx-text-3)]">{tr('签发 ')}{fmt(t.createdAt)} · {t.active ? tr('有效至 {0}', fmt(t.expiresAt)) : tr('已过期（可刷新）')}{t.refreshExpiresAt && tr(' · 可续期至 {0}', fmt(t.refreshExpiresAt))}</div>
           </div>

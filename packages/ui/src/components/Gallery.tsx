@@ -271,7 +271,7 @@ export function Preview({ g, initialIdx = 0, onClose, onChanged, onReuse, onDele
         </div>
       )}
       {g.prompt && <p className="mt-3 text-[14px] leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto">{g.prompt}</p>}
-      <div className="mt-1 text-[12px] text-[var(--lx-text-3)]">{g.model} · {when(g.createdAt)}{(g.costAmount ?? g.credits) ? ` · ${money(g.costAmount ?? g.credits)}` : ''}{o?.width ? ` · ${o.width}×${o.height}` : ''}{o?.durationSec ? tr(' · {0} 秒', o.durationSec) : ''}{g.sharedBy ? tr(' · 来自 {0}', g.sharedBy) : ''}</div>
+      <div className="mt-1 text-[12px] text-[var(--lx-text-3)]">{g.model} · {when(g.createdAt)}{o?.width ? ` · ${o.width}×${o.height}` : ''}{o?.durationSec ? tr(' · {0} 秒', o.durationSec) : ''}{g.sharedBy ? tr(' · 来自 {0}', g.sharedBy) : ''}</div>
       <div className="flex flex-wrap items-center gap-2 mt-4">
         {o && <Button onClick={() => downloadOutput(g, o)}><Download size={15} />{tr('下载')}</Button>}
         {o && g.kind === 'image' && (

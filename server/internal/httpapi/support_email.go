@@ -686,40 +686,43 @@ func (s *Server) insertSupportEmailMessage(ctx context.Context, ticketID, sender
 
 func heuristicEmailIntent(subject, body string) emailIntentResult {
 	low := strings.ToLower(subject + "\n" + body)
-	if wantsHumanTransfer(low) {
-		return emailIntentResult{NeedHuman: true, Intent: "general", Confidence: 0.98, Summary: "用户明确要求人工客服介入：" + trunc(subject, 80)}
+	explicitHuman := wantsHumanTransfer(low)
+	var res emailIntentResult
+	switch {
+	case containsAny(low, "退款", "退钱", "扣错了", "重复扣款", "chargeback", "refund", "dispute", "发票", "invoice"):
+		res = emailIntentResult{NeedHuman: true, Intent: "refund", Confidence: 0.92, Summary: "涉及退款/账单争议，需人工核查处理：" + trunc(subject, 80)}
+	case containsAny(low, "解封", "封号", "申诉", "suspended", "banned", "appeal", "风控误杀", "盗号", "compromised"):
+		res = emailIntentResult{NeedHuman: true, Intent: "abuse", Confidence: 0.90, Summary: "涉及账号封禁或安全申诉，需人工审核：" + trunc(subject, 80)}
+	case containsAny(low, "企业采购", "商务合作", "定制报价", "enterprise", "partnership"):
+		res = emailIntentResult{NeedHuman: true, Intent: "sales", Confidence: 0.85, Summary: "商务合作或企业采购咨询：" + trunc(subject, 80)}
+	case containsAny(low, "订单", "付款", "支付", "套餐", "充值", "billing", "payment", "subscription"):
+		res = emailIntentResult{NeedHuman: false, Intent: "billing", Confidence: 0.65, Summary: "账单与套餐咨询：" + trunc(subject, 80)}
+	case containsAny(low, "登录", "密码", "验证码", "两步验证", "totp", "2fa", "account"):
+		res = emailIntentResult{NeedHuman: false, Intent: "account", Confidence: 0.65, Summary: "账号登录或验证咨询：" + trunc(subject, 80)}
+	case containsAny(low, "报错", "错误", "bug", "500", "403", "api", "沙箱", "客户端", "崩溃"):
+		res = emailIntentResult{NeedHuman: false, Intent: "technical", Confidence: 0.65, Summary: "技术与报错排查：" + trunc(subject, 80)}
+	default:
+		res = emailIntentResult{NeedHuman: false, Intent: "general", Confidence: 0.60, Summary: trunc(subject+" "+body, 100)}
 	}
-	for _, kw := range []string{"退款", "退钱", "扣错了", "重复扣款", "chargeback", "refund", "dispute", "发票", "invoice"} {
-		if strings.Contains(low, kw) {
-			return emailIntentResult{NeedHuman: true, Intent: "refund", Confidence: 0.92, Summary: "涉及退款/账单争议，需人工核查处理：" + trunc(subject, 80)}
+	if explicitHuman {
+		res.NeedHuman = true
+		if res.Confidence < 0.98 {
+			res.Confidence = 0.98
+		}
+		if res.Intent == "general" {
+			res.Summary = "用户明确要求人工客服介入：" + trunc(subject, 80)
 		}
 	}
-	for _, kw := range []string{"解封", "封号", "申诉", "suspended", "banned", "appeal", "风控误杀", "盗号", "compromised"} {
-		if strings.Contains(low, kw) {
-			return emailIntentResult{NeedHuman: true, Intent: "abuse", Confidence: 0.90, Summary: "涉及账号封禁或安全申诉，需人工审核：" + trunc(subject, 80)}
+	return res
+}
+
+func containsAny(haystack string, needles ...string) bool {
+	for _, n := range needles {
+		if strings.Contains(haystack, n) {
+			return true
 		}
 	}
-	for _, kw := range []string{"企业采购", "商务合作", "定制报价", "enterprise", "partnership"} {
-		if strings.Contains(low, kw) {
-			return emailIntentResult{NeedHuman: true, Intent: "sales", Confidence: 0.85, Summary: "商务合作或企业采购咨询：" + trunc(subject, 80)}
-		}
-	}
-	for _, kw := range []string{"订单", "付款", "支付", "套餐", "充值", "billing", "payment", "subscription"} {
-		if strings.Contains(low, kw) {
-			return emailIntentResult{NeedHuman: false, Intent: "billing", Confidence: 0.65, Summary: "账单与套餐咨询：" + trunc(subject, 80)}
-		}
-	}
-	for _, kw := range []string{"登录", "密码", "验证码", "两步验证", "totp", "2fa", "account"} {
-		if strings.Contains(low, kw) {
-			return emailIntentResult{NeedHuman: false, Intent: "account", Confidence: 0.65, Summary: "账号登录或验证咨询：" + trunc(subject, 80)}
-		}
-	}
-	for _, kw := range []string{"报错", "错误", "bug", "500", "403", "api", "沙箱", "客户端", "崩溃"} {
-		if strings.Contains(low, kw) {
-			return emailIntentResult{NeedHuman: false, Intent: "technical", Confidence: 0.65, Summary: "技术与报错排查：" + trunc(subject, 80)}
-		}
-	}
-	return emailIntentResult{NeedHuman: false, Intent: "general", Confidence: 0.60, Summary: trunc(subject+" "+body, 100)}
+	return false
 }
 
 func (s *Server) classifySupportEmailIntent(ctx context.Context, cfg supportSettings, subject, body string) emailIntentResult {

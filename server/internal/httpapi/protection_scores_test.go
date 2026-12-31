@@ -161,15 +161,55 @@ func TestRiskGateAutoThrottleAutoBlockAndV1Words(t *testing.T) {
 	if !strings.Contains(got, "secretbanword") || strings.Contains(got, "ignore ") {
 		t.Fatalf("unexpected v1UserPromptText: %q", got)
 	}
-	// 4. GET /platform/protection/scores returns 200 with user rows (regression for subscriptions.status SQL error)
-	code, body := e.call("GET", api5+"/platform/protection/scores?limit=20", e.admin, nil)
+	// 4. GET /platform/protection/users returns 200 with user rows (regression for subscriptions.status SQL error)
+	code, body := e.call("GET", api5+"/platform/protection/users?limit=20", e.admin, nil)
 	if code != 200 {
-		t.Fatalf("expected 200 from /platform/protection/scores, got %d %s", code, body)
+		t.Fatalf("expected 200 from /platform/protection/users, got %d %s", code, body)
 	}
 	if !strings.Contains(string(body), "risky@x.com") {
 		t.Fatalf("expected risky@x.com in scores response, got %s", body)
 	}
-	_ = userTok
+
+	// 5. Batch quota boost (2x doubling) & /me/plan boostPercent + usageRegion + batch reset
+	var planID string
+	_ = e.s.DB.QueryRow(t.Context(), `SELECT id::text FROM plans LIMIT 1`).Scan(&planID)
+	if planID != "" {
+		_, _ = e.s.DB.Exec(t.Context(), `UPDATE plans SET limit_5h_micro=1000000, limit_7d_micro=5000000 WHERE id=$1`, planID)
+	}
+	code, body = e.call("POST", api5+"/platform/quota/boost", e.admin, map[string]any{
+		"scope":         "users",
+		"emails":        []string{"risky@x.com"},
+		"boost5h":       100,
+		"boost7d":       100,
+		"durationHours": 24,
+		"reason":        "test 2x doubling",
+	})
+	if code != 200 || !strings.Contains(string(body), `"updated":1`) {
+		t.Fatalf("batch quota boost failed: %d %s", code, body)
+	}
+	code, body = e.call("GET", api5+"/platform/quota/grants", e.admin, nil)
+	if code != 200 || !strings.Contains(string(body), "risky@x.com") {
+		t.Fatalf("list quota grants failed: %d %s", code, body)
+	}
+	code, body = e.call("GET", api5+"/me/plan", userTok, nil)
+	if code != 200 || !strings.Contains(string(body), `"usageRegion"`) {
+		t.Fatalf("/me/plan missing usageRegion: %d %s", code, body)
+	}
+	if planID != "" && !strings.Contains(string(body), `"boostPercent":100`) {
+		t.Fatalf("/me/plan missing boostPercent:100 when plan limited: %s", body)
+	}
+	code, body = e.call("POST", api5+"/platform/quota/reset", e.admin, map[string]any{
+		"scope":  "users",
+		"emails": []string{"risky@x.com"},
+		"reason": "test reset",
+	})
+	if code != 200 || !strings.Contains(string(body), `"updated":1`) {
+		t.Fatalf("batch quota reset failed: %d %s", code, body)
+	}
+	code, body = e.call("DELETE", api5+"/platform/quota/boost/"+uid, e.admin, nil)
+	if code != 200 || !strings.Contains(string(body), `"revoked":true`) {
+		t.Fatalf("revoke quota boost failed: %d %s", code, body)
+	}
 }
 
 func tResponseRecorder() *httptest.ResponseRecorder { return httptest.NewRecorder() }

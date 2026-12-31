@@ -37,34 +37,95 @@ export function fmtIn(iso?: string | null): string {
 
 const barColor = (p: number) => (p >= 0.9 ? 'var(--lx-danger)' : p >= 0.7 ? 'var(--lx-warning)' : 'var(--lx-accent)');
 
-/** 一条窗口配额进度：百分比（0%–100%）、剩余比例与恢复时间（不向用户暴露金额） */
+/** 一条窗口配额进度：长条百分比（剩余比例）+ 双段「原有 / 翻倍」视觉分段 + 恢复时间提示（用户侧不暴露具体金额） */
 export function WindowBar({ label, w, sub }: { label: string; w: LimitWindow; sub?: string }) {
   const pct = w.unlimited ? 0 : Math.min(1, Math.max(0, w.percent));
-  const usedPct = w.exceeded ? 100 : Math.min(99,Math.floor(pct*100));
-  const bonus = w.bonusAmount ?? 0;
-  const base = w.limitAmount - bonus;
-  const boundary = bonus > 0 && base > 0 ? base / w.limitAmount : 1;
+  const usedPct = w.exceeded ? 100 : Math.min(99, Math.floor(pct * 100));
   const remPct = Math.max(0, 100 - usedPct);
+  const bonus = w.bonusAmount ?? 0;
+  const base = Math.max(0, w.limitAmount - bonus);
+  const inferredBoostPct = bonus > 0 && base > 0 ? Math.round((bonus / base) * 100) : 0;
+  const boostPct = w.boostPercent && w.boostPercent > 0 ? w.boostPercent : inferredBoostPct;
+  const hasBoost = !w.unlimited && boostPct > 0;
+  const baseShare = hasBoost ? (100 / (100 + boostPct)) * 100 : 100;
+  const bonusShare = hasBoost ? 100 - baseShare : 0;
+  const multLabel = ((100 + boostPct) / 100).toFixed(boostPct % 100 === 0 ? 0 : 1);
+  // 剩余条按「先消耗基础段，再消耗翻倍加成段」拆分展示，让用户一眼看清基础与翻倍两段剩余容量
+  const usedInBase = Math.min(pct * 100, baseShare);
+  const usedInBonus = Math.max(0, pct * 100 - baseShare);
+  const baseRemWidth = Math.max(0, baseShare - usedInBase);
+  const bonusRemWidth = Math.max(0, bonusShare - usedInBonus);
   return (
     <div>
-      <div className="flex items-baseline gap-2 text-[14px]">
+      <div className="flex flex-wrap items-center gap-2 text-[14px]">
         <span className="font-medium">{label}</span>
         {sub && <span className="text-[var(--lx-text-2)] text-[12.5px]">{sub}</span>}
-        <span className={cx('ml-auto tabular-nums font-medium', w.exceeded && 'text-[var(--lx-danger)]')}>
-          {w.unlimited ? tr('不限额') : tr('已用 {0}%', usedPct)}
+        {hasBoost && (
+          <span className="inline-flex items-center gap-1 px-2 h-5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+            {boostPct === 100 ? tr('2× 限时翻倍') : tr('{0}× 临时加成 (+{1}%)', multLabel, boostPct)}
+          </span>
+        )}
+        <span className={cx('ml-auto tabular-nums font-semibold', w.exceeded ? 'text-[var(--lx-danger)]' : 'text-[var(--lx-text)]')}>
+          {w.unlimited ? tr('不限额') : w.exceeded ? tr('剩余 0%') : tr('剩余 {0}%', remPct)}
         </span>
       </div>
       {!w.unlimited && (
-        <div className="relative mt-1.5 h-2 rounded-full bg-[var(--lx-hover)] overflow-hidden" role="progressbar" aria-label={tr('{0}配额', label)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={usedPct}>
-          {bonus > 0 && <div className="absolute inset-y-0 right-0 bg-emerald-500/25" style={{left: boundary*100+'%'}} />}
-          <div className="relative h-full w-full rounded-full origin-left transition-transform duration-200 ease-[var(--lx-ease-out)]" style={{ transform: `scaleX(${Math.max(pct > 0 ? 0.02 : 0, pct)})`, background: barColor(pct) }} />
-          {bonus > 0 && <div className="absolute inset-y-0 w-0.5 bg-[var(--lx-surface)]" style={{left:boundary*100+'%'}}/>}
+        <div
+          className="relative mt-2 h-3 rounded-full bg-[var(--lx-hover)] overflow-hidden flex items-stretch"
+          role="progressbar"
+          aria-label={tr('{0}配额', label)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={remPct}
+        >
+          {/* 原有基础段 */}
+          <div className="relative h-full bg-[var(--lx-hover)] overflow-hidden" style={{ width: `${baseShare}%` }}>
+            <div
+              className="h-full transition-all duration-300 ease-[var(--lx-ease-out)]"
+              style={{
+                width: baseShare > 0 ? `${Math.min(100, (baseRemWidth / baseShare) * 100)}%` : '0%',
+                background: barColor(pct),
+              }}
+            />
+          </div>
+          {/* 分隔缝 + 临时翻倍/加成段 */}
+          {hasBoost && (
+            <>
+              <div className="w-[2px] shrink-0 bg-[var(--lx-surface)] z-10" />
+              <div className="relative h-full bg-emerald-500/15 overflow-hidden" style={{ width: `${bonusShare}%` }}>
+                <div
+                  className="h-full transition-all duration-300 ease-[var(--lx-ease-out)] bg-gradient-to-r from-emerald-500 to-teal-400"
+                  style={{
+                    width: bonusShare > 0 ? `${Math.min(100, (bonusRemWidth / bonusShare) * 100)}%` : '0%',
+                  }}
+                />
+              </div>
+            </>
+          )}
         </div>
       )}
-      {bonus > 0 && w.bonusUntil && <div className="mt-2 text-xs text-[var(--lx-text-2)]">{tr('基础 {0} · 临时增加 {1} · {2} 到期',money(base),money(bonus),new Date(w.bonusUntil).toLocaleString(locale))}</div>}
-      <div className="mt-1 flex text-[12px] text-[var(--lx-text-2)]">
-        {!w.unlimited && <span className="tabular-nums shrink-0 whitespace-nowrap mr-3">{tr('剩余 ')}{remPct}%{w.exceeded && <span className="text-[var(--lx-danger)]">{tr(' · 已用完')}</span>}</span>}
-        <span className="ml-auto text-right">{w.resetAt ? tr('{0} 恢复（{1}）', fmtAt(w.resetAt), fmtIn(w.resetAt)) : tr('窗口内暂无用量')}</span>
+      {hasBoost && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[var(--lx-text-2)]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ background: barColor(pct) }} />
+            {tr('原有基础')}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-medium">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            {boostPct === 100 ? tr('翻倍加成 (+100%)') : tr('临时加成 (+{0}%)', boostPct)}
+          </span>
+          {w.bonusUntil && <span className="ml-auto text-[var(--lx-text-3)]">{tr('{0} 到期', fmtAt(w.bonusUntil))}</span>}
+        </div>
+      )}
+      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--lx-text-2)]">
+        {!w.unlimited && (
+          <span className="tabular-nums shrink-0 whitespace-nowrap">
+            {w.exceeded ? <span className="text-[var(--lx-danger)] font-medium">{tr('已用完')}</span> : tr('已用 {0}%', usedPct)}
+          </span>
+        )}
+        <span className="ml-auto text-right">
+          {w.resetAt ? tr('重置提示：{0} 恢复（{1}）', fmtAt(w.resetAt), fmtIn(w.resetAt)) : tr('当前窗口满额可用')}
+        </span>
       </div>
     </div>
   );
@@ -133,9 +194,9 @@ export function PlanPanel() {
   const box = 'p-4 rounded-xl bg-[var(--lx-card)]';
   const team = plan.team;
   if (team?.locked) return <div className={cx(box, 'text-sm text-[var(--lx-text-2)]')}>{tr('团队套餐未生效')}</div>;
-  const cur = plan.extraUsage?.creditsAmount ?? plan.extraCreditsAmount ?? plan.balanceAmount ?? 0;
   const img = plan.images;
   const hasImg = !!img && [img.basic, img.advanced].some(s => s && (s.perDay || s.per7d));
+  const regionLabel = !plan.usageRegion || plan.usageRegion === 'global' ? tr('全球节点 · 全端通用') : tr('{0} 区域 · 全端通用', plan.usageRegion);
   return (
     <div className="flex flex-col gap-3">
       <div className={box}>
@@ -148,13 +209,18 @@ export function PlanPanel() {
           <p className="mt-1 text-xs">{tr('单次购买到期后回到默认套餐。自动续订状态请在账单页查看。')}</p>
           <button type="button" className="mt-2 font-medium underline underline-offset-4" onClick={()=>openUpgrade('buy')}>{tr('续费或更换套餐')}</button><RenewalReminder/></div>}
         {team && <div className="text-[13px] text-[var(--lx-text-2)] mt-1">{team.quotaMode === 'shared' ? tr('全队共用额度，{0} 个席位合计', team.seats) : tr('每位成员一份额度，和个人空间分开计算')}</div>}
-        {plan.limited === false && !team && <div className="text-[13px] text-[var(--lx-text-2)] mt-1">{tr('这个套餐没有滚动窗口限额，用量直接从“额外用量积分”里扣费。')}</div>}
+        {plan.limited === false && !team && <div className="text-[13px] text-[var(--lx-text-2)] mt-1">{tr('当前套餐采用弹性配额模式，无固定滚动窗口限制。')}</div>}
         {plan.limited !== false && (
           <div className="mt-4 flex flex-col gap-4">
             {plan.windows?.fiveHour && <WindowBar label={tr('5 小时配额')} w={plan.windows.fiveHour} sub={tr('5 小时滚动窗口')} />}
-            {plan.windows?.sevenDay && <WindowBar label={tr('7 天配额')} w={plan.windows.sevenDay} sub={tr('7 天滚动窗口')} />}
+            {plan.windows?.sevenDay && <WindowBar label={tr('7 天配额（1W）')} w={plan.windows.sevenDay} sub={tr('7 天滚动窗口')} />}
             {!plan.windows?.fiveHour && !plan.windows?.sevenDay && <div className="text-sm text-[var(--lx-text-2)]">{tr('暂时读不到窗口配额。')}</div>}
-            <div className="text-[12px] text-[var(--lx-text-3)]">{tr('配额按过去 5 小时与 7 天滚动统计，随时间自动释放。')}{plan.limitsResetAt ? tr('上次重置：{0}。', fmtAt(plan.limitsResetAt)) : ''}</div>
+            <div className="pt-3 border-t border-[var(--lx-border)] flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--lx-text-2)]">
+              <span>{tr('使用区域：{0}（Web / 桌面 / 手机 / CLI）', regionLabel)}</span>
+              <span className="text-[var(--lx-text-3)]">
+                {plan.limitsResetAt ? tr('上次人工重置：{0}', fmtAt(plan.limitsResetAt)) : tr('配额随滚动时间窗口自动恢复')}
+              </span>
+            </div>
           </div>
         )}
       </div>
@@ -180,21 +246,21 @@ export function PlanPanel() {
 
       {team ? (
         <div className={cx(box, 'text-[14px]')}>
-          <div className="font-medium">{tr('团队额度')}</div>
-          <div className="mt-1 text-[13px] text-[var(--lx-text-2)]">{!team.extraEnabled ? tr('团队没有开启。套餐额度用完后需要等待恢复，不会动用你的个人余额。')
-            : team.creditCapAmount == null ? tr('本月已用 {0}。只在套餐额度用完后使用，不会动用你的个人余额。', money(team.creditUsedMonthAmount ?? 0))
-              : tr('本月已用 {0}，你的上限是 {1}。只在套餐额度用完后使用，不会动用你的个人余额。', money(team.creditUsedMonthAmount ?? 0), money(team.creditCapAmount))}</div>
+          <div className="font-medium">{tr('团队额度保护')}</div>
+          <div className="mt-1 text-[13px] text-[var(--lx-text-2)]">{!team.extraEnabled ? tr('团队未开启套餐外弹性额度。套餐窗口配额用完后需等待自动恢复，不会动用你的个人权益。')
+            : tr('团队已开启套餐外弹性额度保护。仅在套餐窗口用完后启用，不会动用你的个人权益。')}</div>
         </div>
-      ) : <div className={box}>
-        <div className="flex items-start gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="text-xs text-[var(--lx-text-2)]">{tr('额外用量积分')}</div>
-            <div className="lx-serif text-3xl mt-1">{money(cur)}</div>
-            <div className="text-[13px] text-[var(--lx-text-2)] mt-1">{tr('只有套餐窗口用完、并且开启“额外用量”后才会被消耗；窗口内的正常使用不扣积分。可用额外用量积分码充值。')}</div>
+      ) : (plan.limited !== false && (
+        <div className={box}>
+          <div className="flex items-start gap-4">
+            <div className="flex-1 min-w-0">
+              <div className="text-[14px] font-medium">{tr('额外用量保护')}</div>
+              <div className="text-[13px] text-[var(--lx-text-2)] mt-1">{tr('开启后，仅在 5 小时或 7 天窗口配额暂时用完时无缝衔接使用已兑换的额外额度，窗口内正常对话不消耗。')}</div>
+            </div>
+            <div className="shrink-0 pt-0.5"><ExtraUsageSwitch key={String(plan.extraUsage?.enabled)} enabled={!!plan.extraUsage?.enabled} /></div>
           </div>
-          {plan.limited !== false && <div className="shrink-0 pt-1"><ExtraUsageSwitch key={String(plan.extraUsage?.enabled)} enabled={!!plan.extraUsage?.enabled} /></div>}
         </div>
-      </div>}
+      ))}
     </div>
   );
 }
@@ -272,9 +338,9 @@ export function describeLimit(e: ApiError, plan: PlanInfo | null) {
       return { title: shared ? tr('全队{0}额度已用完{1}。', w, at) : tr('你在这个团队的{0}额度已用完{1}。', w, at), body: why + tr('不会动用你的个人余额。'), canEnable: false, redeem: false };
     }
     const head = tr('{0}配额已用完（100%）{1}。', w, when ? tr('，预计{0}起逐步恢复', when) : '');
-    if (extraOn && credits > 0) return { title: head, body: tr('你已开启额外用量，但额外用量积分（{0}）不足以继续，可以兑换积分码，或升级套餐。', money(credits)), canEnable: false, redeem: true };
-    if (!extraOn && credits > 0) return { title: head, body: tr('你还有 {0} 额外用量积分，开启“允许使用额外用量”后可以继续使用。', money(credits)), canEnable: true, redeem: false };
-    return { title: head, body: tr('你可以等待恢复，也可以升级套餐、购买额外用量积分或重置卡，或使用兑换码。'), canEnable: false, redeem: true };
+    if (extraOn && credits > 0) return { title: head, body: tr('你已开启额外用量，但可用额外额度不足以继续，可以兑换额度码或升级套餐。'), canEnable: false, redeem: true };
+    if (!extraOn && credits > 0) return { title: head, body: tr('你还有可用的额外用量权益，开启“允许使用额外用量”后可以继续使用。'), canEnable: true, redeem: false };
+    return { title: head, body: tr('你可以等待自动恢复，也可以升级套餐、使用重置卡或兑换码。'), canEnable: false, redeem: true };
   }
   if (e.code === 'plan.image_quota') {
     const tier = d.tier === 'advanced' ? tr('高级') : tr('基础');

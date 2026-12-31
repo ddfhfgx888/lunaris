@@ -20,12 +20,13 @@ const (
 	clientWeb     = "web"
 	clientWindows = "windows"
 	clientAndroid = "android"
+	clientCLI     = "cli"
 	clientAPI     = "api"
 	clientAgent   = "agent"
 	clientUnknown = "unknown"
 )
 
-var opsClients = []string{clientWeb, clientWindows, clientAndroid, clientAPI, clientAgent, clientUnknown}
+var opsClients = []string{clientWeb, clientWindows, clientAndroid, clientCLI, clientAPI, clientAgent, clientUnknown}
 
 var opsScenes = []string{"chat", "code", "project_thread", "research", "image", "audio", "background", "title_summary", "api", "agent"}
 
@@ -42,6 +43,8 @@ func normClient(v string) string {
 		return clientAndroid
 	case strings.Contains(v, "windows"), strings.Contains(v, "desktop"), strings.Contains(v, "electron"), v == "win", strings.HasPrefix(v, "win/"), strings.HasPrefix(v, "win-"):
 		return clientWindows
+	case strings.Contains(v, "cli"):
+		return clientCLI
 	case strings.Contains(v, "agent"), v == "pi", strings.HasPrefix(v, "pi/"):
 		return clientAgent
 	case v == "api", strings.HasPrefix(v, "api/"):

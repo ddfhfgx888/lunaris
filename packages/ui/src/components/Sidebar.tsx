@@ -144,11 +144,11 @@ export function Sidebar(p: {
       <div className="my-1.5 border-t border-[var(--lx-border)]" />
       <MenuItem icon={<SettingsIcon size={17} />} title={tr('设置')} right={<span className="text-xs text-[var(--lx-text-3)]">Ctrl+,</span>} onClick={() => { close(); p.onSettings(); }} />
       <MenuItem icon={<SlidersHorizontal size={17} />} title={tr('个性化')} hint={tr('风格 · 语气 · 首页称呼')} onClick={() => { close(); p.onSettings('personalization'); }} />
-      <MenuItem icon={<User size={17} />} title={tr('使用情况')} hint={tight ? `${tight.label} ${Math.round(tight.w.percent * 100)}%` : paid && !team ? tr('额外用量积分 {0}', money(p.balance)) : undefined} onClick={() => { close(); p.onSettings('usage'); }} />
+      <MenuItem icon={<User size={17} />} title={tr('使用情况')} hint={tight ? tr('{0} 剩余 {1}%', tight.label, Math.max(0, 100 - Math.round(tight.w.percent * 100))) : undefined} onClick={() => { close(); p.onSettings('usage'); }} />
       {paid && manageBilling && <MenuItem icon={<CreditCard size={17} />} title={tr('团队套餐与席位')} onClick={() => { close(); openTeamSettings('billing'); }} />}
       {paid && !team && plan && <MenuItem icon={<CreditCard size={17} />} title={isFreePlan(plan) ? tr('升级订阅') : tr('订阅与方案')} hint={payOpen===false?tr('暂未开放 · 可用兑换码'):undefined} onClick={()=>{close();openUpgrade('buy')}}/>}
       <MenuItem icon={<Headphones size={17} />} title={tr('帮助与客服')} onClick={() => { close(); openHelp(); }} />
-      <MenuItem icon={<Download size={17} />} title={tr('下载客户端')} hint={isWeb ? 'Windows · macOS · Android' : tr('手机 / 其他桌面端')} onClick={() => { close(); p.onSettings('downloads'); }} />
+      <MenuItem icon={<Download size={17} />} title={tr('下载客户端')} hint={isWeb ? 'Windows · macOS · Android · CLI' : tr('手机 / 其他桌面端 / CLI')} onClick={() => { close(); p.onSettings('downloads'); }} />
       {updater && (
         <MenuItem
           icon={<RefreshCw size={17} className={upd?.status === 'checking' || upd?.status === 'installing' ? 'animate-spin' : ''} />}

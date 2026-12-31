@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -524,22 +527,22 @@ fun BillingSettingsScreen(session: Phase.SignedIn, vm: AccountViewModel, onBack:
     }
     Page(tr("账单"), onBack) {
         val pl = app.lunaris.ui.LocalPlan.current
-        val sym = app.lunaris.ui.LocalCurrencySymbol.current
+        val regionLabel = if (pl.usageRegion.isBlank() || pl.usageRegion == "global") tr("全球节点 · 全端通用") else tr("{0} 区域 · 全端通用", pl.usageRegion)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(Space.s6), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
             Text(plan ?: tr("未订阅套餐"), style = MaterialTheme.typography.titleLarge, color = c.text)
             if (ends != null) Text(tr("到期 {0}", ends.take(10)), style = MaterialTheme.typography.bodyMedium, color = c.text3)
             app.lunaris.ui.components.PrimaryButton(tr("购买 / 升级套餐"), onBuy, Modifier.fillMaxWidth())
             WindowBar(tr("5 小时配额"), pl.windows.fiveHour)
-            WindowBar(tr("7 天配额"), pl.windows.sevenDay)
+            WindowBar(tr("7 天配额（1W）"), pl.windows.sevenDay)
+            Text(tr("使用区域：{0}（Web / 桌面 / 手机 / CLI）", regionLabel), style = MaterialTheme.typography.bodySmall, color = c.text3)
         }
         SectionLabel(tr("额外用量"))
         GroupCard {
             GroupRow(
                 tr("允许使用额外用量"), icon = Icons.Outlined.Bolt,
-                subtitle = tr("套餐额度用完后，改用额外用量积分继续"),
+                subtitle = tr("套餐窗口配额用完后，自动衔接使用已兑换的额外额度"),
                 trailing = { Switch(pl.extraUsage.enabled, { vm.setAllowExtraUsage(it) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
             )
-            GroupRow(tr("额外用量积分"), icon = Icons.Outlined.AccountBalanceWallet, value = app.lunaris.ui.money(sym, state.usage?.extraCreditsAmount ?: pl.extraUsage.creditsAmount))
         }
         val imgRows = listOf(
             Triple(tr("基础图片 · 每天"), pl.images.basic.perDay, 0), Triple(tr("基础图片 · 每 7 天"), pl.images.basic.per7d, 0),
@@ -572,17 +575,7 @@ fun BillingSettingsScreen(session: Phase.SignedIn, vm: AccountViewModel, onBack:
                 state.error?.let { Text(it, color = c.danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Space.s2)) }
             }
         }
-        state.ledger?.takeIf { it.isNotEmpty() }?.let { items ->
-            SectionLabel(tr("记录"))
-            GroupCard {
-                items.take(50).forEach { l ->
-                    val why = when (l.reason) { "redeem" -> tr("兑换"); "usage" -> tr("对话用量"); "admin_adjust" -> tr("管理员调整"); "plan_grant" -> tr("套餐赠送"); else -> l.reason }
-                    val sym2 = app.lunaris.ui.LocalCurrencySymbol.current
-                    GroupRow(why, subtitle = l.createdAt.take(16).replace('T', ' '), value = (if (l.amount > 0) "+" else if (l.amount < 0) "-" else "") + app.lunaris.ui.money(sym2, kotlin.math.abs(l.amount)))
-                }
-            }
-        }
-        Text(tr("套餐、额外用量积分和重置卡都通过兑换码获得，请向管理员索取。"), color = c.text3, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Space.s2))
+        Text(tr("套餐、额外用量权益和重置卡可通过在线购买或兑换码获得。"), color = c.text3, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Space.s2))
     }
 }
 
@@ -697,104 +690,141 @@ private fun ChoiceDialog(title: String, options: List<Pair<String, String>>, cur
 @Composable
 fun UsageScreen(session: Phase.SignedIn, vm: AccountViewModel, onBack: () -> Unit) {
     val c = LunarisTheme.colors
-    val state by vm.state.collectAsState()
     ResultToast(vm)
-    LaunchedEffect(Unit) { vm.load(); vm.loadSummary() }
+    LaunchedEffect(Unit) { vm.load() }
     Page(tr("使用情况"), onBack) {
         val pl = app.lunaris.ui.LocalPlan.current
-        if (!pl.windows.fiveHour.unlimited || !pl.windows.sevenDay.unlimited) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(Space.s6), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
-                Text(tr("配额使用"), style = MaterialTheme.typography.titleMedium, color = c.text)
-                WindowBar(tr("5 小时配额"), pl.windows.fiveHour)
-                WindowBar(tr("7 天配额"), pl.windows.sevenDay)
+        val regionLabel = if (pl.usageRegion.isBlank() || pl.usageRegion == "global") tr("全球节点 · 全端通用") else tr("{0} 区域 · 全端通用", pl.usageRegion)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(Space.s6), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(pl.name.ifBlank { tr("当前配额") }, style = MaterialTheme.typography.titleMedium, color = c.text)
+                if (pl.slug.isNotBlank()) {
+                    Text(
+                        pl.slug.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.text2,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.subtle).padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            WindowBar(tr("5 小时配额"), pl.windows.fiveHour)
+            WindowBar(tr("7 天配额（1W）"), pl.windows.sevenDay)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(tr("使用区域：{0}（Web / 桌面 / 手机 / CLI）", regionLabel), style = MaterialTheme.typography.bodySmall, color = c.text2)
+                Text(
+                    if (pl.limitsResetAt != null) tr("上次人工重置：{0}", whenText(pl.limitsResetAt)) else tr("配额按滚动窗口自动恢复，不展示明细账单。"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.text3,
+                )
             }
         }
-        val paid = app.lunaris.ui.LocalBillingOn.current // 计费关闭时只看 tokens 与次数（柱高按次数），不显示金额
-        if (paid) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(Space.s6)) {
-            val sym = app.lunaris.ui.LocalCurrencySymbol.current
-            Text(tr("额外用量积分"), style = MaterialTheme.typography.bodyMedium, color = c.text2)
-            Text(app.lunaris.ui.money(sym, state.usage?.extraCreditsAmount ?: session.me.extraCreditsAmount), style = MaterialTheme.typography.displaySmall, color = c.text)
-        }
-        state.summary?.let { sm ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(Space.s4), verticalArrangement = Arrangement.spacedBy(Space.s2)) {
-                Text(tr("近 {0} 天", sm.days), style = MaterialTheme.typography.labelMedium, color = c.text3)
-                Text(if (paid) tr("{0} · {1} 次请求", app.lunaris.ui.money(app.lunaris.ui.LocalCurrencySymbol.current, sm.totals.costAmount), sm.totals.requests) else tr("{0} 次请求", sm.totals.requests), style = MaterialTheme.typography.titleMedium, color = c.text)
-                UsageChart(sm.daily.map { if (paid) it.credits else it.requests })  // 柱高按积分比例，数值与金额同比
-                Text(tr("输入 {0} · 输出 {1} tokens", sm.totals.inputTokens, sm.totals.outputTokens), style = MaterialTheme.typography.bodySmall, color = c.text3)
+        val imgRows = listOf(
+            Triple(tr("基础图片 · 每天"), pl.images.basic.perDay, 0), Triple(tr("基础图片 · 每 7 天"), pl.images.basic.per7d, 0),
+            Triple(tr("高级图片 · 每天"), pl.images.advanced.perDay, 0), Triple(tr("高级图片 · 每 7 天"), pl.images.advanced.per7d, 0),
+        ).filter { (_, q, _) -> !q.unlimited || q.unavailable }
+        if (imgRows.isNotEmpty()) {
+            SectionLabel(tr("图片额度"))
+            GroupCard {
+                imgRows.forEach { (label, q, _) ->
+                    val rem = q.remaining ?: (q.limit - q.used).coerceAtLeast(0)
+                    GroupRow(label, value = if (q.unavailable) tr("不含") else tr("剩余 {0} / {1} 张", rem, q.limit))
+                }
             }
         }
-        val records = state.usage?.records.orEmpty()
-        if (records.isEmpty()) Text(tr("还没有用量记录。"), color = c.text2, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(Space.s2))
-        else GroupCard {
-            records.take(100).forEach { r ->
+        if (app.lunaris.ui.LocalBillingOn.current) {
+            SectionLabel(tr("额外用量保护"))
+            GroupCard {
                 GroupRow(
-                    r.model, subtitle = "${r.createdAt.take(16).replace('T', ' ')} · ${r.inputTokens}+${r.outputTokens} tokens",
-                    value = if (!paid) null else if (r.costAmount > 0) "-" + app.lunaris.ui.money(app.lunaris.ui.LocalCurrencySymbol.current, r.costAmount) else "0",
+                    tr("允许使用额外用量"), icon = Icons.Outlined.Bolt,
+                    subtitle = tr("仅在 5 小时或 7 天窗口用完时无缝衔接，窗口内正常使用不消耗"),
+                    trailing = { Switch(pl.extraUsage.enabled, { vm.setAllowExtraUsage(it) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
                 )
             }
         }
     }
 }
 
-/** 每天积分用量的柱状图。 */
-@Composable
-private fun UsageChart(values: List<Long>) {
-    val c = LunarisTheme.colors
-    val max = (values.maxOrNull() ?: 0L).coerceAtLeast(1L)
-    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-        if (values.isEmpty()) return@Canvas
-        val gap = 3.dp.toPx()
-        val w = (size.width - gap * (values.size - 1)) / values.size
-        values.forEachIndexed { i, v ->
-            val h = if (v == 0L) 2.dp.toPx() else (size.height * v / max).coerceAtLeast(3.dp.toPx())
-            drawRoundRect(
-                if (v == 0L) c.line else c.accent,
-                topLeft = androidx.compose.ui.geometry.Offset(i * (w + gap), size.height - h),
-                size = androidx.compose.ui.geometry.Size(w, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
-            )
-        }
-    }
-}
-
-/** 套餐窗口配额：仅展示百分比（0%–100%）、剩余比例、进度条与恢复时间（后端按金额统计，用户侧不显示金额）。 */
+/** 套餐窗口配额：长条百分比（剩余比例）+ 双段「原有 / 翻倍」视觉分段 + 恢复时间提示（用户侧不展示具体金额）。 */
 @Composable
 internal fun WindowBar(label: String, w: app.lunaris.net.PlanWindow) {
     val c = LunarisTheme.colors
     val ratio = if (w.unlimited) 0f else w.percent.toFloat().coerceIn(0f, 1f)
-    val usedPct = (ratio * 100f).toInt().coerceIn(0, 100)
+    val usedPct = if (w.exceeded) 100 else (ratio * 100f).toInt().coerceIn(0, 99)
     val remPct = (100 - usedPct).coerceIn(0, 100)
+    val base = (w.limitAmount - w.bonusAmount).coerceAtLeast(0.0)
+    val inferredBoost = if (w.bonusAmount > 0 && base > 0) kotlin.math.round((w.bonusAmount / base) * 100).toInt() else 0
+    val boostPct = if (w.boostPercent > 0) w.boostPercent else inferredBoost
+    val hasBoost = !w.unlimited && boostPct > 0
+    val baseShare = if (hasBoost) 100f / (100f + boostPct) else 1f
+    val bonusShare = if (hasBoost) 1f - baseShare else 0f
+    val usedInBase = ratio.coerceAtMost(baseShare)
+    val usedInBonus = (ratio - baseShare).coerceAtLeast(0f)
+    val baseRemRatio = if (baseShare > 0f) ((baseShare - usedInBase) / baseShare).coerceIn(0f, 1f) else 0f
+    val bonusRemRatio = if (bonusShare > 0f) ((bonusShare - usedInBonus) / bonusShare).coerceIn(0f, 1f) else 0f
     val barTint = when {
         w.exceeded || ratio >= 0.9f -> c.danger
         ratio >= 0.7f -> c.warning
         else -> c.accent
     }
+    val boostTint = androidx.compose.ui.graphics.Color(0xFF10B981)
+    val multStr = if (boostPct % 100 == 0) "${(100 + boostPct) / 100}" else "%.1f".format(java.util.Locale.US, (100 + boostPct) / 100.0)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                if (hasBoost) {
+                    Text(
+                        if (boostPct == 100) tr("2× 限时翻倍") else tr("{0}× 加成", multStr),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = boostTint,
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(boostTint.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
             Text(
-                if (w.unlimited) tr("不限") else tr("已用 {0}%", usedPct),
+                if (w.unlimited) tr("不限") else if (w.exceeded) tr("剩余 0%") else tr("剩余 {0}%", remPct),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (w.exceeded) c.danger else c.text,
             )
         }
         if (!w.unlimited) {
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                color = barTint,
-                trackColor = c.subtle,
-                drawStopIndicator = {},
-            )
+            Row(
+                Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.subtle),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(baseShare.coerceAtLeast(0.05f)).fillMaxHeight().background(c.subtle)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(baseRemRatio).background(barTint))
+                }
+                if (hasBoost) {
+                    Spacer(Modifier.width(2.dp).fillMaxHeight().background(c.surface))
+                    Box(Modifier.weight(bonusShare.coerceAtLeast(0.05f)).fillMaxHeight().background(boostTint.copy(alpha = 0.18f))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(bonusRemRatio).background(boostTint))
+                    }
+                }
+            }
+            if (hasBoost) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        if (boostPct == 100) tr("原有基础 · 翻倍加成 (+100%)") else tr("原有基础 · 临时加成 (+{0}%)", boostPct),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = boostTint,
+                    )
+                    if (w.bonusUntil != null) {
+                        Text(tr("{0} 到期", whenText(w.bonusUntil)), style = MaterialTheme.typography.labelSmall, color = c.text3)
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    if (w.exceeded) tr("已用完") else tr("剩余 {0}%", remPct),
+                    if (w.exceeded) tr("已用完") else tr("已用 {0}%", usedPct),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (w.exceeded) c.danger else c.text3,
                 )
-                if (w.resetAt != null) {
-                    Text(tr("恢复：{0}", whenText(w.resetAt)), style = MaterialTheme.typography.bodySmall, color = c.text3)
-                }
+                Text(
+                    if (w.resetAt != null) tr("重置提示：{0} 恢复", whenText(w.resetAt)) else tr("当前窗口满额可用"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.text3,
+                )
             }
         }
     }

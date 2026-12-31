@@ -48,14 +48,108 @@ func (s *Server) nodeClient(ctx context.Context, nodeID string) (*sandbox.Client
 	if err := s.DB.QueryRow(ctx, `SELECT endpoint, token_enc, enabled, status FROM sandbox_nodes WHERE id=$1`, nodeID).Scan(&endpoint, &tok, &enabled, &status); err != nil {
 		return nil, errors.New("沙箱节点不存在")
 	}
-	if !enabled || status == "down" {
-		return nil, errors.New("沙箱节点当前不可用")
+	if !enabled {
+		return nil, errors.New("沙箱节点已停用")
 	}
 	plain, err := s.Vault.Open(tok)
 	if err != nil {
 		return nil, err
 	}
-	return sandbox.NewClient(endpoint, plain), nil
+	cl := sandbox.NewClient(endpoint, plain)
+	if status == "down" {
+		// 断线自动重连：尝试即时探测恢复，避免短暂抖动导致沙箱不可用
+		if !s.reconnectSandboxNode(ctx, nodeID) {
+			return nil, errors.New("沙箱节点当前离线（自动重连失败）")
+		}
+	}
+	return cl, nil
+}
+
+// reconnectSandboxNode 对已启用的离线沙箱节点执行指数退避探测重连。
+func (s *Server) reconnectSandboxNode(ctx context.Context, id string) bool {
+	var endpoint string
+	var tok []byte
+	var enabled bool
+	if s.DB.QueryRow(ctx, `SELECT endpoint, token_enc, enabled FROM sandbox_nodes WHERE id=$1`, id).Scan(&endpoint, &tok, &enabled) != nil || !enabled {
+		return false
+	}
+	plain, err := s.Vault.Open(tok)
+	if err != nil {
+		return false
+	}
+	cl := sandbox.NewClient(endpoint, plain)
+	var lastErr error
+	for attempt, wait := range []time.Duration{0, 350 * time.Millisecond, 900 * time.Millisecond} {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(wait):
+			}
+		}
+		pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		_, herr := cl.Health(pctx)
+		cancel()
+		if herr == nil {
+			_, _ = s.DB.Exec(ctx, `UPDATE sandbox_nodes SET status='ok', last_error='', last_checked_at=now() WHERE id=$1`, id)
+			return true
+		}
+		lastErr = herr
+	}
+	msg := ""
+	if lastErr != nil {
+		msg = trunc(lastErr.Error(), 200)
+	}
+	_, _ = s.DB.Exec(ctx, `UPDATE sandbox_nodes SET status='down', last_error=$2, last_checked_at=now() WHERE id=$1`, id, msg)
+	return false
+}
+
+// reconnectDownSandboxNodes 后台周期自愈：对所有已启用但处于离线状态的沙箱节点自动重连。
+func (s *Server) reconnectDownSandboxNodes(ctx context.Context) int {
+	rows, err := s.DB.Query(ctx, `SELECT id::text FROM sandbox_nodes WHERE enabled AND status<>'ok'`)
+	if err != nil {
+		return 0
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	recovered := 0
+	for _, id := range ids {
+		if s.reconnectSandboxNode(ctx, id) {
+			recovered++
+		}
+	}
+	return recovered
+}
+
+func (s *Server) reconnectAllSandboxNodesHandler(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	rows, err := s.DB.Query(ctx, `SELECT id::text FROM sandbox_nodes WHERE enabled`)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal", "读取沙箱节点失败")
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	okCount := 0
+	for _, id := range ids {
+		if s.reconnectSandboxNode(ctx, id) {
+			okCount++
+		}
+	}
+	s.audit(r, "sandbox_node.reconnect_all", "sandbox_node", "all", map[string]any{"total": len(ids), "healthy": okCount})
+	writeJSON(w, http.StatusOK, map[string]any{"total": len(ids), "healthy": okCount})
 }
 
 func (s *Server) sandboxNodesOK(ctx context.Context) bool {
@@ -74,19 +168,33 @@ func (s *Server) sandboxAvailable(ctx context.Context, uid, orgID string) bool {
 	return s.planGate(ctx, uid, orgID).feature("sandbox")
 }
 
-// ensureSandbox 返回用户的沙箱（必要时创建或从休眠中唤醒）。
+// ensureSandbox 返回用户的沙箱（必要时创建、自动重连离线节点或在集群中无缝故障转移到健康节点）。
 func (s *Server) ensureSandbox(ctx context.Context, uid, orgID string) (string, *sandbox.Client, error) {
 	cfg := s.sandboxCfg(ctx)
+	pickHealthy := func(excludeID string) (string, error) {
+		var nid string
+		q := `SELECT n.id::text FROM sandbox_nodes n WHERE n.enabled AND n.status='ok'
+		        AND ($1='' OR n.id::text<>$1)
+		        AND (SELECT count(*) FROM sandboxes x WHERE x.node_id=n.id AND x.status<>'removed') < n.max_sandboxes
+		      ORDER BY (SELECT count(*) FROM sandboxes x WHERE x.node_id=n.id AND x.status<>'removed'), n.created_at LIMIT 1`
+		if err := s.DB.QueryRow(ctx, q, excludeID).Scan(&nid); err == nil {
+			return nid, nil
+		}
+		// 若无在线节点，尝试立即重连集群中所有已启用的离线沙箱节点
+		if s.reconnectDownSandboxNodes(ctx) > 0 {
+			if err := s.DB.QueryRow(ctx, q, excludeID).Scan(&nid); err == nil {
+				return nid, nil
+			}
+		}
+		return "", errors.New("沙箱节点已满或不可用，请稍后再试")
+	}
+
 	var id, nodeID string
 	err := s.DB.QueryRow(ctx, `SELECT id, node_id FROM sandboxes WHERE user_id=$1 AND status<>'removed'`, uid).Scan(&id, &nodeID)
 	if err != nil {
-		// 选负载最低的健康节点
-		err = s.DB.QueryRow(ctx,
-			`SELECT n.id FROM sandbox_nodes n WHERE n.enabled AND n.status='ok'
-			   AND (SELECT count(*) FROM sandboxes x WHERE x.node_id=n.id AND x.status<>'removed') < n.max_sandboxes
-			 ORDER BY (SELECT count(*) FROM sandboxes x WHERE x.node_id=n.id AND x.status<>'removed'), n.created_at LIMIT 1`).Scan(&nodeID)
+		nodeID, err = pickHealthy("")
 		if err != nil {
-			return "", nil, errors.New("沙箱节点已满或不可用，请稍后再试")
+			return "", nil, err
 		}
 		err = s.DB.QueryRow(ctx,
 			`INSERT INTO sandboxes (org_id,user_id,node_id,mem_mb) VALUES ($1,$2,$3,$4)
@@ -97,10 +205,26 @@ func (s *Server) ensureSandbox(ctx context.Context, uid, orgID string) (string, 
 	}
 	cl, err := s.nodeClient(ctx, nodeID)
 	if err != nil {
-		return "", nil, err
+		// 原节点重连失败：自动在集群中切换到其它健康沙箱节点
+		if altNode, aerr := pickHealthy(nodeID); aerr == nil && altNode != "" {
+			_, _ = s.DB.Exec(ctx, `UPDATE sandboxes SET node_id=$2::uuid, status='running', last_used_at=now() WHERE id=$1`, id, altNode)
+			nodeID = altNode
+			cl, err = s.nodeClient(ctx, nodeID)
+		}
+		if err != nil {
+			return "", nil, err
+		}
 	}
-	if err := cl.Ensure(ctx, sandbox.Spec{ID: id, Workspace: uid, Image: cfg.Image, MemMB: cfg.MemMB, CPUs: 1, Network: cfg.Network}); err != nil {
-		return "", nil, err
+	spec := sandbox.Spec{ID: id, Workspace: uid, Image: cfg.Image, MemMB: cfg.MemMB, CPUs: 1, Network: cfg.Network}
+	if err := cl.Ensure(ctx, spec); err != nil {
+		// 短暂断连重试一次（先探测重连）
+		if s.reconnectSandboxNode(ctx, nodeID) {
+			err = cl.Ensure(ctx, spec)
+		}
+		if err != nil {
+			_, _ = s.DB.Exec(ctx, `UPDATE sandbox_nodes SET status='down', last_error=$2, last_checked_at=now() WHERE id=$1`, nodeID, trunc(err.Error(), 200))
+			return "", nil, err
+		}
 	}
 	_, _ = s.DB.Exec(ctx, `UPDATE sandboxes SET status='running', last_used_at=now() WHERE id=$1`, id)
 	return id, cl, nil
