@@ -905,20 +905,25 @@ private fun EmptyState(
             label = "greetingText",
         ) { greeting ->
             val compact = greeting.length > 8
-            Text(
-                greeting,
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontFamily = displayFont(greeting),
-                    fontSize = if (compact) 25.sp else 29.sp,
-                    lineHeight = if (compact) 33.sp else 38.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight(400),
-                    letterSpacing = (-0.01).em,
-                ),
-                color = c.text,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!state.temporary) {
+                    app.lunaris.ui.components.ClaudeSparkMark(size = 28.dp)
+                }
+                Text(
+                    greeting,
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFamily = displayFont(greeting),
+                        fontSize = if (compact) 24.sp else 28.sp,
+                        lineHeight = if (compact) 32.sp else 36.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight(450),
+                        letterSpacing = (-0.015).em,
+                    ),
+                    color = c.text,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         AnimatedVisibility(
             visible = state.temporary,

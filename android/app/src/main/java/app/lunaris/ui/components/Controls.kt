@@ -138,6 +138,35 @@ fun SecondaryButton(
     }
 }
 
+/** Claude 风格暖陶土放射星标矢量徽章（纯 Canvas 矢量，任意 DPR 锐利，不依赖位图）。 */
+@Composable
+fun ClaudeSparkMark(
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 28.dp,
+    tint: Color = LunarisTheme.colors.accent,
+) {
+    androidx.compose.foundation.Canvas(modifier.size(size)) {
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val rOuter = this.size.minDimension * 0.40f
+        val rInner = this.size.minDimension * 0.14f
+        val stroke = this.size.minDimension * 0.082f
+        for (i in 0 until 8) {
+            val angle = i * (Math.PI / 4.0)
+            val cos = kotlin.math.cos(angle).toFloat()
+            val sin = kotlin.math.sin(angle).toFloat()
+            drawLine(
+                color = tint,
+                start = androidx.compose.ui.geometry.Offset(cx + cos * rInner, cy + sin * rInner),
+                end = androidx.compose.ui.geometry.Offset(cx + cos * rOuter, cy + sin * rOuter),
+                strokeWidth = stroke,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+        }
+        drawCircle(color = tint, radius = this.size.minDimension * 0.085f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+    }
+}
+
 /** Claude / Linear 纤细开关（42×24dp，无厚重外描边，纯白滑块带极轻投影，开启态采用深炭黑或克制陶土橙）。 */
 @Composable
 fun ClaudeSwitch(

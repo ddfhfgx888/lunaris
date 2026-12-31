@@ -26,11 +26,11 @@ export type Page = 'chat' | 'projects' | 'artifacts' | 'assistants' | 'tasks' | 
 const NavRow = ({ icon, label, onClick, active, badge }: { icon: React.ReactNode; label: string; onClick: () => void; active?: boolean; badge?: string }) => (
   <button type="button" onClick={onClick} aria-current={active ? 'page' : undefined}
     className={cx(
-      'w-full flex items-center gap-3 h-[34px] px-2.5 rounded-lg text-[14px] text-left transition-[background-color,color,transform] duration-100 ease-[var(--lx-ease-out)] active:scale-[0.985]',
-      active ? 'bg-[var(--lx-selected)] font-medium' : 'hover:bg-[var(--lx-hover)]',
+      'w-full flex items-center gap-2.5 h-[32px] px-2.5 rounded-lg text-[13.5px] text-left transition-[background-color,color,transform] duration-100 ease-[var(--lx-ease-out)] active:scale-[0.985]',
+      active ? 'bg-[var(--lx-selected)] text-[var(--lx-text)] font-medium' : 'text-[var(--lx-text)]/90 hover:bg-[var(--lx-hover)]',
     )}>
-    <span className="text-[var(--lx-text)] w-[18px] grid place-items-center">{icon}</span>
-    <span className="flex-1">{label}</span>
+    <span className={cx('w-[17px] grid place-items-center transition-colors duration-100', active ? 'text-[var(--lx-text)]' : 'text-[var(--lx-text-2)]')}>{icon}</span>
+    <span className="flex-1 truncate">{label}</span>
     {badge && <span className="px-1.5 h-[18px] grid place-items-center text-[11px] leading-none rounded-md border border-[var(--lx-border-strong)] bg-[var(--lx-surface)]">{badge}</span>}
   </button>
 );
@@ -39,11 +39,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   const [open, setOpen] = useState(true);
   const reduced = useReducedMotion();
   return (
-    <section className="mb-3">
+    <section className="mb-2.5">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex items-center gap-1 h-7 px-2.5 text-[12px] text-[var(--lx-text-2)] hover:text-[var(--lx-text)] transition-colors duration-100 max-w-full">
+        className="flex items-center gap-1 h-6 px-2.5 text-[11.5px] font-medium text-[var(--lx-text-3)] hover:text-[var(--lx-text-2)] transition-colors duration-100 max-w-full">
         <span className="truncate">{title}</span>
-        <ChevronRight size={12} className={cx('shrink-0 transition-transform duration-150 ease-[var(--lx-ease-out)]', open && 'rotate-90')} />
+        <ChevronRight size={11} className={cx('shrink-0 transition-transform duration-150 ease-[var(--lx-ease-out)]', open && 'rotate-90')} />
       </button>
       <AnimatePresence initial={false}>
         {open && (
@@ -113,7 +113,7 @@ export function Sidebar(p: {
       'group relative flex items-center rounded-lg transition-colors duration-100 ease-[var(--lx-ease-out)]',
       p.page === 'chat' && c.id === p.activeId ? 'bg-[var(--lx-selected)]' : 'hover:bg-[var(--lx-hover)]',
     )}>
-      <button type="button" onClick={() => p.onOpen(c.id)} className="flex-1 min-w-0 text-left truncate h-[34px] pl-2.5 pr-9 text-[14px] active:scale-[0.99] transition-transform duration-100">{c.title || (code ? tr('新会话') : tr('新对话'))}</button>
+      <button type="button" onClick={() => p.onOpen(c.id)} className="flex-1 min-w-0 text-left truncate h-[31px] pl-2.5 pr-9 text-[13.5px] active:scale-[0.99] transition-transform duration-100">{c.title || (code ? tr('新会话') : tr('新对话'))}</button>
       <div className="absolute right-1 lx-hover-reveal">
         <Popover width="w-44" trigger={({ open, toggle }) => (
           <button type="button" aria-label={tr('对话菜单')} aria-expanded={open} onClick={toggle} className="grid place-items-center h-7 w-7 rounded-md text-[var(--lx-text-2)] hover:bg-[var(--lx-selected)] transition-[background-color,transform] duration-100 active:scale-[0.94]"><Ellipsis size={16} /></button>
@@ -306,28 +306,20 @@ export function Sidebar(p: {
       <div className="px-2 py-2 border-t border-[var(--lx-border)] lx-safe-bottom">
         {paid && team?.plan?.locked && manageBilling && (
           <button type="button" onClick={() => openTeamSettings('billing')}
-            className="w-full mb-1.5 flex items-center justify-center h-9 rounded-lg bg-[var(--lx-accent)] text-[var(--lx-accent-fg)] text-[13.5px] font-medium transition-transform duration-150 ease-[var(--lx-ease-out)] active:scale-[var(--lx-press-scale)]">{tr('开通团队套餐')}</button>
-        )}
-        {paid && plan && !team && !isFreePlan(plan) && (
-          <button type="button" onClick={() => openUpgrade('buy')} title={tr('管理订阅与账单')}
-            className="w-full mb-1.5 flex items-center justify-center gap-1.5 h-8 rounded-full text-[var(--lx-text-2)] text-[13px] font-medium hover:bg-[var(--lx-hover)] transition-[background-color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[var(--lx-press-scale)]"><CreditCard size={15}/>{tr('管理订阅与账单')}</button>
+            className="w-full mb-1.5 flex items-center justify-center h-8 rounded-lg bg-[var(--lx-accent)] text-[var(--lx-accent-fg)] text-[13px] font-medium transition-transform duration-150 ease-[var(--lx-ease-out)] active:scale-[var(--lx-press-scale)]">{tr('开通团队套餐')}</button>
         )}
         <Popover up width="w-[272px]" trigger={({ open, toggle }) => (
-          <button type="button" aria-expanded={open} aria-label={tr('账户菜单')} onClick={toggle} className={cx('w-full flex items-center gap-2.5 px-2 rounded-lg text-left transition-[background-color,transform] duration-100 ease-[var(--lx-ease-out)] active:scale-[0.985]', tight ? 'h-12' : 'h-10', open ? 'bg-[var(--lx-selected)]' : 'hover:bg-[var(--lx-hover)]')}>
+          <button type="button" aria-expanded={open} aria-label={tr('账户菜单')} onClick={toggle} className={cx('w-full flex items-center gap-2.5 px-2 h-10 rounded-lg text-left transition-[background-color,transform] duration-100 ease-[var(--lx-ease-out)] active:scale-[0.985]', open ? 'bg-[var(--lx-selected)]' : 'hover:bg-[var(--lx-hover)]')}>
             <Avatar name={name} src={profile?.avatarUrl} size={24} />
-            <span className="flex-1 min-w-0">
-              <span className="flex items-center gap-1.5 min-w-0 text-[14px]"><span className="truncate">{name}</span>
-                {planName ? <span className="shrink-0 px-1.5 h-[18px] grid place-items-center text-[11px] leading-none rounded-md border border-[var(--lx-border-strong)] bg-[var(--lx-surface)] text-[var(--lx-text-2)]" title={tr('当前套餐')}>{planName}</span>
-                  : paid && !team && <span className="shrink-0 text-[var(--lx-text-2)] text-[13px] lx-num">{money(p.balance)}</span>}
-              </span>
-              {tight && (
-                <span className="flex items-center gap-1.5 mt-0.5" title={tr('{0}配额已用 {1}%（剩余 {2}%）', tight.label, Math.round(tight.w.percent * 100), Math.max(0, 100 - Math.round(tight.w.percent * 100)))}>
-                  <span className="text-[11px] text-[var(--lx-text-2)] shrink-0 lx-num">{tight.label} {Math.round(tight.w.percent * 100)}%</span>
-                  <span className="flex-1 h-1 rounded-full bg-[var(--lx-hover)] overflow-hidden"><span className="block h-full rounded-full origin-left transition-transform duration-200 ease-[var(--lx-ease-out)]" style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, tight.w.percent))})`, background: tight.w.percent >= 0.9 ? 'var(--lx-danger)' : tight.w.percent >= 0.7 ? 'var(--lx-warning)' : 'var(--lx-accent)' }} /></span>
+            <span className="flex-1 min-w-0 flex items-center gap-1.5 text-[13.5px]">
+              <span className="truncate font-medium text-[var(--lx-text)]">{name}</span>
+              {planName && (
+                <span className="shrink-0 text-[12px] text-[var(--lx-text-3)]" title={tr('当前套餐')}>
+                  · {planName}
                 </span>
               )}
             </span>
-            <ChevronDown size={14} className={cx('text-[var(--lx-text-2)] transition-transform duration-150 ease-[var(--lx-ease-out)]', open && 'rotate-180')} />
+            <ChevronDown size={13} className={cx('text-[var(--lx-text-3)] transition-transform duration-150 ease-[var(--lx-ease-out)]', open && 'rotate-180')} />
           </button>
         )}>
           {accountMenu}

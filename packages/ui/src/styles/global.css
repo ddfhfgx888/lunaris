@@ -78,12 +78,17 @@ button { cursor: pointer; }
   }
 }
 
-/* 细滚动条 */
-* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--lx-text) 20%, transparent) transparent; }
+/* 细滚动条（Claude / Linear 极轻暖灰轨） */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--lx-text) 16%, transparent) transparent; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--lx-text) 16%, transparent); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--lx-text) 28%, transparent); }
 }
 
 @layer components {
-/* 设置里的“对话宽度 / 文字大小” */
+/* 设置里的“对话宽度 / 文字大小”及 Claude 紧凑侧栏比例 */
+:root { --lx-sidebar-w: 264px; }
 html[data-width='wide'] { --lx-chat-max: 880px; }
 html[data-text-size='small'] .lx-md { font-size: 15px; }
 html[data-text-size='large'] .lx-md { font-size: 17.5px; }
@@ -96,8 +101,8 @@ html[data-text-size='large'] .lx-md { font-size: 17.5px; }
 }
 .lx-greeting {
   font-family: "Newsreader Variable", "Newsreader", "LxGreetingCJK", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
-  font-weight: 520;
-  letter-spacing: 0.015em;
+  font-weight: 500;
+  letter-spacing: -0.015em;
   font-feature-settings: "kern" 1;
 }
 .lx-num { font-variant-numeric: tabular-nums; }
@@ -117,7 +122,15 @@ html[data-text-size='large'] .lx-md { font-size: 17.5px; }
 .lx-pop {
   background: var(--lx-surface);
   border: 1px solid var(--lx-border);
-  box-shadow: 0 10px 30px -6px rgba(0, 0, 0, .12), 0 2px 6px rgba(0, 0, 0, .05);
+  box-shadow: 0 8px 24px -4px rgba(20, 20, 19, .10), 0 2px 6px rgba(20, 20, 19, .04);
+}
+:root[data-theme="dark"] .lx-pop {
+  box-shadow: 0 12px 32px -4px rgba(0, 0, 0, .44), 0 2px 8px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lx-pop {
+    box-shadow: 0 12px 32px -4px rgba(0, 0, 0, .44), 0 2px 8px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .05);
+  }
 }
 .lx-perm-pop {
   border-color: color-mix(in srgb, var(--lx-text) 11%, transparent);
@@ -157,16 +170,32 @@ html[data-text-size='large'] .lx-md { font-size: 17.5px; }
   .lx-hover-reveal { opacity: 1; }
 }
 
-/* 输入框外壳：圆角大、细边框、轻阴影，聚焦时边框与微光柔和响应 */
+/* 输入框外壳：Claude 精致克制质感，细边框 + 柔光，深色模式顶部细高光，聚焦时平顺浮起 */
 .lx-composer {
   background: var(--lx-surface);
   border: 1px solid var(--lx-border-strong);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, .035), 0 1px 2px rgba(0, 0, 0, .025);
+  box-shadow: 0 2px 10px rgba(20, 20, 19, .035), 0 1px 2px rgba(20, 20, 19, .02);
   transition: border-color var(--lx-dur-fast) var(--lx-ease-out), box-shadow var(--lx-dur-fast) var(--lx-ease-out);
 }
 .lx-composer:focus-within {
-  border-color: color-mix(in srgb, var(--lx-text) 28%, transparent);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, .065), 0 1px 3px rgba(0, 0, 0, .03);
+  border-color: color-mix(in srgb, var(--lx-text) 26%, transparent);
+  box-shadow: 0 6px 22px rgba(20, 20, 19, .06), 0 1px 3px rgba(20, 20, 19, .03);
+}
+:root[data-theme="dark"] .lx-composer {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .045);
+}
+:root[data-theme="dark"] .lx-composer:focus-within {
+  border-color: rgba(255, 255, 255, .24);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lx-composer {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .045);
+  }
+  :root:not([data-theme="light"]) .lx-composer:focus-within {
+    border-color: rgba(255, 255, 255, .24);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .07);
+  }
 }
 /* 临时对话（无痕模式）输入框：参考 Android 端 1.5dp 虚线外框，空状态与对话中全程可见 */
 .lx-composer-temp {
@@ -213,6 +242,11 @@ html[data-text-size='large'] .lx-md { font-size: 17.5px; }
 @keyframes lx-pop { from { opacity: 0; transform: scale(.96) } to { opacity: 1; transform: none } }
 .lx-popin { animation: lx-pop var(--lx-dur-fast) var(--lx-ease-out) both; }
 @keyframes lx-fade-only { from { opacity: 0 } to { opacity: 1 } }
+@keyframes lx-spark-in {
+  from { opacity: 0; transform: rotate(-18deg) scale(0.86); }
+  to { opacity: 1; transform: rotate(0deg) scale(1); }
+}
+.lx-spark-enter { animation: lx-spark-in 320ms var(--lx-ease-out) both; }
 
 /* Lunaris 月相双星轨思考动效（仅 GPU 合成 transform / opacity，主线程繁忙依然满帧） */
 @keyframes lx-orbit-sat {
@@ -300,7 +334,7 @@ html[data-text-size='large'] .lx-md { font-size: 17.5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lx-fade, .lx-popin { animation: lx-fade-only 120ms ease both; }
+  .lx-fade, .lx-popin, .lx-spark-enter { animation: lx-fade-only 120ms ease both; }
   .animate-pulse { animation: none !important; opacity: 0.72; }
   .lx-orbit-ring, .lx-orbit-sat, .lx-gen-veil-a, .lx-gen-veil-b, .lx-gen-indet { animation: none !important; }
   .lx-orbit-core { animation: lx-orbit-calm 2.4s ease-in-out infinite !important; }
@@ -318,7 +352,8 @@ html[data-reply-font='sans'] .lx-md { font-family: var(--lx-font-sans); }
 html[data-reply-font='serif'] .lx-md { font-family: var(--lx-font-serif); }
 html[data-reply-font='system'] .lx-md { font-family: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif; }
 html[data-motion='reduce'] .lx-fade,
-html[data-motion='reduce'] .lx-popin { animation: lx-fade-only 120ms ease both; }
+html[data-motion='reduce'] .lx-popin,
+html[data-motion='reduce'] .lx-spark-enter { animation: lx-fade-only 120ms ease both; }
 html[data-motion='reduce'] .animate-pulse { animation: none !important; opacity: 0.72; }
 html[data-motion='reduce'] .lx-orbit-ring,
 html[data-motion='reduce'] .lx-orbit-sat,

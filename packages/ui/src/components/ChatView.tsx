@@ -13,7 +13,7 @@ import { ArtifactPanel } from './ArtifactPanel';
 import { ProjectPage } from './ProjectPage';
 import { LibraryPanel, ThreadsPanel } from './ProjectPanels';
 import { Button } from './Button';
-import { asSearchMode, isFreePlan, UPGRADE_EVENT, useRefreshPlan, usePlan, type SearchMode } from '../lib/plan';
+import { asSearchMode, isFreePlan, openUpgrade, UPGRADE_EVENT, useRefreshPlan, usePlan, type SearchMode } from '../lib/plan';
 import { isPlanLimit, LimitNotice, UpgradeButton } from './PlanPanel';
 import { ARCHIVE_MAX_MB, CodeGit, CodeSourceChip, codeErrorText, isArchiveName, repoShort, type CodeSource } from './Code';
 import { Composer, effectiveEffort, effectiveLine, showLines, type Connector, type Model, type SpecialMode } from './Composer';
@@ -43,7 +43,7 @@ import { SubscriptionPage } from './SubscriptionPage';
 import { playSpeech, type SpeechHandle } from '../voice/speech';
 import { defaultFocus, type Focus } from './SettingsPanels';
 import { Sidebar, type ChatItem, type CodeInfo, type Mode, type Page, type Theme } from './Sidebar';
-import { IconButton, IncognitoIcon, MenuItem, Popover, cx } from './ui';
+import { ClaudeSpark, IconButton, IncognitoIcon, MenuItem, Popover, cx } from './ui';
 import { copyText, showToast } from '../lib/copy';
 import { confirmDialog, promptDialog } from '../lib/dialogs';
 import { EASE_DRAWER, EASE_OUT, useEscapeLayer, useMediaQuery, useReducedMotion } from '../lib/overlay';
@@ -962,7 +962,20 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   const chatBody = empty && proj ? projEmpty : empty ? (
     <div className="h-full overflow-y-auto">
       <div className="min-h-full flex flex-col items-center px-4">
-        <div className="flex-[5] min-h-[8vh]" />
+        {isFreePlan(planInfo) && !inTeam && !temporary && (
+          <div className="pt-3 pb-1">
+            <button
+              type="button"
+              onClick={() => openUpgrade('buy')}
+              className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-[12px] bg-[var(--lx-card)] border border-[var(--lx-border)] text-[var(--lx-text-2)] hover:border-[var(--lx-border-strong)] hover:text-[var(--lx-text)] transition-[border-color,color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.97]"
+            >
+              <span>{tr('Free 套餐')}</span>
+              <span className="text-[var(--lx-text-3)]">·</span>
+              <span className="font-medium text-[var(--lx-link)]">{tr('升级')}</span>
+            </button>
+          </div>
+        )}
+        <div className="flex-[4.5] min-h-[8vh]" />
         <div className={cx('flex flex-col items-center text-center max-w-[min(640px,92vw)]', temporary ? 'mb-6' : 'mb-6')}>
           <AnimatePresence initial={false}>
             {temporary && (
@@ -983,9 +996,10 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
             initial={reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduced ? 0.1 : 0.2, ease: EASE_OUT }}
-            className="lx-greeting text-[34px] max-sm:text-[26px] leading-tight text-center text-balance"
+            className="lx-greeting inline-flex items-center justify-center gap-3 text-[32px] max-sm:text-[24px] leading-tight text-center text-balance"
           >
-            {greetingText}
+            {!temporary && <ClaudeSpark size={30} className="max-sm:w-6 max-sm:h-6" />}
+            <span>{greetingText}</span>
           </motion.h1>
           <AnimatePresence initial={false}>
             {temporary && (

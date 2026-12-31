@@ -373,6 +373,33 @@ export const Switch = ({ checked, onChange, label }: { checked: boolean; onChang
   </button>
 );
 
+/** Claude 风格暖陶土放射星标 SVG（28×28 整数网格、柔和有机瓣线，仅用于首页问候与空状态点缀） */
+export function ClaudeSpark({ size = 28, className = '' }: { size?: number; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 28 28"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+      className={cx('shrink-0 text-[var(--lx-accent)] lx-spark-enter', className)}
+    >
+      <g stroke="currentColor" strokeWidth="2.15" strokeLinecap="round">
+        <line x1="14" y1="3.2" x2="14" y2="10.4" />
+        <line x1="14" y1="17.6" x2="14" y2="24.8" />
+        <line x1="3.2" y1="14" x2="10.4" y2="14" />
+        <line x1="17.6" y1="14" x2="24.8" y2="14" />
+        <line x1="6.35" y1="6.35" x2="11.45" y2="11.45" />
+        <line x1="16.55" y1="16.55" x2="21.65" y2="21.65" />
+        <line x1="21.65" y1="6.35" x2="16.55" y2="11.45" />
+        <line x1="11.45" y1="16.55" x2="6.35" y2="21.65" />
+      </g>
+      <circle cx="14" cy="14" r="2.2" fill="currentColor" />
+    </svg>
+  );
+}
+
 /** 圆形头像：有 src（服务端 avatarUrl，公开地址）时显示图片；没有或加载失败时显示名字首字符，不出现破图 */
 export function Avatar({ name, size = 28, src, className }: { name: string; size?: number; src?: string | null; className?: string }) {
   const url = src ? resolveApiUrl(src) : '';

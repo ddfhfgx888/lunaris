@@ -308,11 +308,11 @@ fun GeneralSettingsScreen(prefs: Prefs, onOpen: (Dest) -> Unit, onBack: () -> Un
         GroupCard {
             GroupRow(
                 tr("减少动效"), icon = Icons.Outlined.Animation, subtitle = tr("按下不再缩放"),
-                trailing = { Switch(prefs.reduceMotion, prefs.onReduceMotion, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
+                trailing = { ClaudeSwitch(prefs.reduceMotion, prefs.onReduceMotion) },
             )
             GroupRow(
                 tr("触感反馈"), icon = Icons.Outlined.Vibration,
-                trailing = { Switch(prefs.haptics, prefs.onHaptics, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
+                trailing = { ClaudeSwitch(prefs.haptics, prefs.onHaptics) },
             )
         }
         SectionLabel(tr("语音"))
@@ -642,7 +642,7 @@ fun FeaturesSettingsScreen(chatVm: app.lunaris.ui.chat.ChatViewModel, account: A
     @Composable
     fun sw(on: Boolean, feature: String? = null, toggle: () -> Unit) {
         val off = feature != null && !plan.has(feature)
-        Switch(on && !off, { toggle() }, enabled = !off, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+        ClaudeSwitch(on && !off, { toggle() }, enabled = !off)
     }
     val kinds = listOf("chat" to tr("对话"), "title" to tr("标题"), "summary" to tr("摘要"), "research" to tr("研究"))
     val sourceName = mapOf("user" to tr("你设置的"), "platform" to tr("平台默认"), "fallback" to tr("自动"))

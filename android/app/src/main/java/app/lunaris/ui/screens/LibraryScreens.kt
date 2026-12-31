@@ -72,6 +72,7 @@ import app.lunaris.net.Memory
 import app.lunaris.net.Project
 import app.lunaris.net.Skill
 import app.lunaris.ui.components.Backdrop
+import app.lunaris.ui.components.ClaudeSwitch
 import app.lunaris.ui.components.ConfirmDelete
 import app.lunaris.ui.components.PendingDelete
 import app.lunaris.ui.components.Field
@@ -219,7 +220,7 @@ private fun AssistantDialog(
             Field(ins, { ins = it }, tr("指令：这个助手应该怎样工作"), Modifier.fillMaxWidth(), singleLine = false)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("与组织共享"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = c.text)
-                Switch(shared, { shared = it }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+                ClaudeSwitch(shared, { shared = it })
             }
         } else {
             Text(a?.description?.ifBlank { null } ?: a?.instructions.orEmpty().ifBlank { tr("无指令") }, color = c.text2, style = MaterialTheme.typography.bodyMedium)
@@ -251,7 +252,7 @@ fun ConnectorsScreen(vm: LibraryViewModel, onMarket: () -> Unit = {}, onBack: ()
                 val sub = s.lastError?.takeIf { it.isNotBlank() }?.let { tr("连接失败：{0}", it) } ?: tr("{0} 个工具 · {1}", s.tools?.size ?: 0, hostOf(s.url))
                 GroupRow(
                     s.name, icon = Icons.Outlined.Extension, subtitle = sub, onClick = { detail = s },
-                    trailing = if (s.mine) ({ Switch(s.enabled, { vm.setServerEnabled(s.id, it) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) }) else null,
+                    trailing = if (s.mine) ({ ClaudeSwitch(s.enabled, { vm.setServerEnabled(s.id, it) }) }) else null,
                 )
             }
         }
@@ -319,7 +320,7 @@ fun SkillsScreen(vm: LibraryViewModel, onMarket: () -> Unit = {}, onBack: () -> 
             list.forEach { k ->
                 GroupRow(
                     k.name, icon = Icons.Outlined.Description, subtitle = k.description, onClick = { detail = k },
-                    trailing = { Switch(k.enabled, { vm.setSkillEnabled(k.id, it) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
+                    trailing = { ClaudeSwitch(k.enabled, { vm.setSkillEnabled(k.id, it) }) },
                 )
             }
         }
@@ -353,7 +354,7 @@ fun MemoriesScreen(vm: LibraryViewModel, onBack: () -> Unit) {
         GroupCard {
             GroupRow(
                 tr("启用记忆"), icon = Icons.Outlined.Psychology, subtitle = tr("模型可以保存并参考关于你的信息；临时对话不使用"),
-                trailing = { Switch(st.memoryOn, { vm.setMemoryOn(it) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
+                trailing = { ClaudeSwitch(st.memoryOn, { vm.setMemoryOn(it) }) },
             )
             GroupBlock {
                 Field(text, { text = it }, tr("手动添加一条记忆"), Modifier.fillMaxWidth())
@@ -567,7 +568,7 @@ fun PluginsScreen(vm: LibraryViewModel, onBack: () -> Unit) {
             list.forEach { p ->
                 GroupRow(
                     p.name, icon = Icons.Outlined.Extension, subtitle = p.description.ifBlank { null },
-                    trailing = { Switch(p.installed, { vm.setPlugin(p.id, it) }, enabled = !st.busy, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
+                    trailing = { ClaudeSwitch(p.installed, { vm.setPlugin(p.id, it) }, enabled = !st.busy) },
                 )
             }
         }
