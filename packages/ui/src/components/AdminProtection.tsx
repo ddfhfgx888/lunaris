@@ -512,10 +512,10 @@ function Editor({ initial, reload }: { initial: Policy; reload: () => void }) {
                   <Field label={tr('停用账号基础风险分')}>
                     <NumberInput unit={tr('分')} min={0} max={100} value={sc.disabledRisk} onChange={e => setSc({ disabledRisk: Number(e.target.value) || 0 })} />
                   </Field>
-                  <Field label={tr('高风险自动降额阈值')} help={tr('风控分 ≥ 此值时自动套用低信任隐式额度系数')}>
+                  <Field label={tr('高风险自动降额阈值')} help={tr('风控分 ≥ 此值时自动套用低信任隐式额度系数并收紧 RPM（1/3 上限，最低 1 次/分）')}>
                     <NumberInput unit={tr('分')} min={0} max={100} value={sc.autoThrottleAt} onChange={e => setSc({ autoThrottleAt: Number(e.target.value) || 0 })} />
                   </Field>
-                  <Field label={tr('极高风险自动拦截阈值')} help={tr('手动风控分 ≥ 此值且开启风控时直接拦截请求')}>
+                  <Field label={tr('极高风险自动拦截阈值')} help={tr('自动或手动风控分 ≥ 此值且开启风控时直接拦截请求（管理员仅受手动覆盖约束）')}>
                     <NumberInput unit={tr('分')} min={0} max={100} value={sc.autoBlockAt} onChange={e => setSc({ autoBlockAt: Number(e.target.value) || 0 })} />
                   </Field>
                 </FieldGrid>

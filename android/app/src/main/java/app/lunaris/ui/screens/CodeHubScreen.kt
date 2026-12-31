@@ -463,9 +463,17 @@ fun CodeHubScreen(
                                 expanded = expanded,
                                 onToggle = { expandedMap[group.key] = !expanded },
                                 onNewChat = {
-                                    val hint = group.rootLabel?.let { tr("在目录 {0} 中：", it) }
                                     onStartSession(group.projectId, group.deviceId ?: targetDeviceId, null)
-                                    if (hint != null) vm.setPrefill(hint)
+                                    group.rootLabel?.let { root ->
+                                        vm.setPreset(
+                                            app.lunaris.ui.chat.ComposerPreset(
+                                                kind = "dir",
+                                                badge = tr("目录 · {0}", root),
+                                                promptPrefix = tr("在目录 {0} 中：\n", root),
+                                                placeholder = tr("描述要在此目录执行的任务…"),
+                                            )
+                                        )
+                                    }
                                 },
                             )
                         }

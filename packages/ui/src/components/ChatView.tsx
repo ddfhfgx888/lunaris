@@ -16,7 +16,7 @@ import { Button } from './Button';
 import { asSearchMode, isFreePlan, UPGRADE_EVENT, useRefreshPlan, usePlan, type SearchMode } from '../lib/plan';
 import { isPlanLimit, LimitNotice, UpgradeButton } from './PlanPanel';
 import { ARCHIVE_MAX_MB, CodeGit, CodeSourceChip, codeErrorText, isArchiveName, repoShort, type CodeSource } from './Code';
-import { Composer, effectiveEffort, effectiveLine, showLines, type Connector, type Model } from './Composer';
+import { Composer, effectiveEffort, effectiveLine, showLines, type Connector, type Model, type SpecialMode } from './Composer';
 import type { PlusData } from './PlusMenu';
 import type { OrgInfo } from './Console';
 import { TeamChats, TeamPage, type TeamView } from './TeamPage';
@@ -182,7 +182,13 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     : error ? <div className={`${cls} text-sm text-[var(--lx-danger)]`} role="alert">{error}</div> : null;
   const isNarrow = useMediaQuery('(max-width: 767px)');
   const reduced = useReducedMotion();
-  const [sidebar, setSidebar] = useState(() => !narrow());
+  const [sidebar, setSidebar] = useState(() => !narrow() && prefs.get('sidebar', '1') !== '0');
+  const toggleDesktopSidebar = useCallback((next: boolean) => {
+    setSidebar(next);
+    if (!narrow()) prefs.set('sidebar', next ? '1' : '0');
+  }, []);
+  const [specialMode, setSpecialMode] = useState<SpecialMode | null>(null);
+  const lastSpecialRef = useRef<SpecialMode | null>(null);
   useEffect(() => { if (isNarrow) setSidebar(false); }, [isNarrow]);
   const [speakingId, setSpeakingId] = useState('');
   const audioRef = useRef<{ audio: HTMLAudioElement; url: string } | null>(null);
@@ -470,7 +476,17 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
           if (chatIdRef.current && chatIdRef.current !== id) return;
           if (event === 'message.start') {
             aId = data.assistantMessageId;
-            setMsgs(m => m.map(x => x.id === tmp.user ? { ...x, id: data.userMessageId } : x.id === tmp.assistant ? { ...x, id: aId, parentId: data.userMessageId } : x));
+            setMsgs(m => {
+              const seen = new Set<string>();
+              const next: Msg[] = [];
+              for (const x of m) {
+                const mapped = x.id === tmp.user ? { ...x, id: data.userMessageId } : x.id === tmp.assistant ? { ...x, id: aId, parentId: data.userMessageId } : x;
+                if (seen.has(mapped.id)) continue;
+                seen.add(mapped.id);
+                next.push(mapped);
+              }
+              return next;
+            });
             setLeaf(aId);
           } else if (event === 'model.routed') {
             patchLive(aId, c => ({ ...c, routed: { model: data.model, displayName: data.displayName, slot: data.slot, reason: data.reason } }));
@@ -548,7 +564,16 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     setMsgs(dropTemp); setLeaf(x.prevLeaf);
     if (x.regenerate) return;
     if (x.editId) { setEditing({ id: x.editId, text: x.text }); return; }
-    setInput(v => v || x.text); setFiles(f => (f.length ? f : x.files));
+    if (lastSpecialRef.current) {
+      const sm = lastSpecialRef.current;
+      lastSpecialRef.current = null;
+      setSpecialMode(sm);
+      const raw = x.text.startsWith(sm.promptPrefix) ? x.text.slice(sm.promptPrefix.length) : x.text;
+      setInput(v => v || raw);
+    } else {
+      setInput(v => v || x.text);
+    }
+    setFiles(f => (f.length ? f : x.files));
   }
 
   async function refreshTitle(id: string) {
@@ -568,7 +593,11 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   function submit(prefill?: string) {
     const t = (prefill ?? input).trim();
     if (!t && files.length === 0) return;
-    setInput(''); send(t);
+    const sm = !prefill ? specialMode : null;
+    const payload = sm ? (sm.promptPrefix + t) : t;
+    lastSpecialRef.current = sm;
+    if (sm) setSpecialMode(null);
+    setInput(''); send(payload);
   }
 
   /** 图库“用此提示词再生成”：回到聊天，提示词和参数带进生图模式，由用户确认后交由对话模型生成 */
@@ -630,7 +659,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     setShare({ team: false, mine: true, shared: false }); setKbIds([]);
     // 对话级开关回到“新对话默认值”（设置 → 常规）
     setSearchOverride(null); setSandbox(prefs.get('sandbox') === '1'); setResearch(false);
-    setChatProject(null); setChatAssistant(null); setChatCode(null); setCodeSource(null); setDeviceId(''); archCtl.current?.abort(); setPage('chat'); setProj(null); setSide(null); setProjSettings(false);
+    setChatProject(null); setChatAssistant(null); setChatCode(null); setCodeSource(null); setDeviceId(''); setSpecialMode(null); lastSpecialRef.current = null; archCtl.current?.abort(); setPage('chat'); setProj(null); setSide(null); setProjSettings(false);
     if (narrow()) setSidebar(false);
   }, []);
 
@@ -791,7 +820,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const empty = path.length === 0;
   const lastId = path[path.length - 1]?.id;
-  const openSidebar = sidebar ? undefined : () => setSidebar(true);
+  const openSidebar = isNarrow && !sidebar ? () => setSidebar(true) : undefined;
 
   useEffect(() => {
     api<Persona>('/me/personalization').then(r => {
@@ -852,6 +881,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       onVoice={speechEnabled ? t=>{if(chatIdRef.current===chatId) void send(t,{voice:true});} : undefined} transcribeEnabled={transcribeEnabled} onDictated={t => setInput(v => (v ? v + ' ' : '') + t)} onError={setError}
       approvalAllowed={allowAutoApproval} approval={toolApproval} onApproval={setApproval}
       temporary={temporary && mode === 'chat'}
+      specialMode={specialMode} onClearSpecialMode={() => setSpecialMode(null)}
       plus={plus}
       code={mode === 'code' ? {
         started: !!chatId, source: codeSource, uploading: !!archUp, desktop: isDesktopPlatform(),
@@ -972,7 +1002,28 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
         </div>
         <div className="w-full" style={{ maxWidth: 'var(--lx-composer-max)' }}>
           {composer(true)}
-          {mode === 'code' && !temporary && <p className="mt-3 px-3 text-[13px] text-[var(--lx-text-3)] text-center">{tr('在云端沙箱里写代码、运行并迭代。要用已有代码，点输入栏的 + 选“添加代码”。')}</p>}
+          {mode === 'code' && !temporary && (
+            <>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                {([
+                  { label: tr('Code · 写脚本'), title: tr('写脚本'), prefix: tr('写一个脚本，自动完成以下任务：\n'), ph: tr('描述要自动化的任务、输入输出或语言偏好…') },
+                  { label: tr('Code · 修 Bug'), title: tr('修 Bug'), prefix: tr('帮我定位并修复以下代码的 bug：\n'), ph: tr('粘贴报错信息或描述异常现象…') },
+                  { label: tr('Code · 做原型'), title: tr('做原型'), prefix: tr('做一个简洁、可交互的网页原型：\n'), ph: tr('描述页面功能、布局与视觉风格…') },
+                  { label: tr('Code · 读代码'), title: tr('读代码'), prefix: tr('解释以下逻辑并给出重构改进建议：\n'), ph: tr('粘贴代码或说明要分析的文件路径…') },
+                ]).map(item => (
+                  <button
+                    key={item.title}
+                    type="button"
+                    onClick={() => setSpecialMode({ kind: 'code', label: item.label, promptPrefix: item.prefix, placeholder: item.ph })}
+                    className="inline-flex items-center h-8 px-3 rounded-full text-[13px] border border-[var(--lx-border)] bg-[var(--lx-surface)] text-[var(--lx-text-2)] hover:text-[var(--lx-text)] hover:border-[var(--lx-border-strong)] hover:bg-[var(--lx-hover)] transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97]"
+                  >
+                    {item.title}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 px-3 text-[13px] text-[var(--lx-text-3)] text-center">{tr('在云端沙箱里写代码、运行并迭代。要用已有代码，点输入栏的 + 选“添加代码”。')}</p>
+            </>
+          )}
           {errEl('mt-3')}
         </div>
         <div className="flex-[3] min-h-10" />
@@ -1144,13 +1195,14 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       onDelete={async c => { if (!(await confirmDialog({ title: tr('删除对话'), message: tr('确定删除「{0}」吗？删除后无法恢复。', c.title || tr('新对话')), confirmText: tr('删除'), danger: true }))) return; await api(`/chats/${c.id}`, 'DELETE'); if (c.id === chatId) newChat(); loadChats(); }}
       canConsole={canConsole} canCreateOrg={canCreateOrg}
       onSettings={openSettings} onAccount={() => openSettings('profile')} onConsole={onConsole} onImport={() => setImportOpen(true)} onLogout={onLogout}
-      theme={theme} onTheme={onTheme} onClose={() => setSidebar(false)}
+      theme={theme} onTheme={onTheme} onClose={() => toggleDesktopSidebar(false)}
+      collapsed={!isNarrow && !sidebar} onExpand={() => toggleDesktopSidebar(true)}
     />
   );
 
   return (
     <div className="h-full flex bg-[var(--lx-bg)] relative overflow-hidden">
-      {!isNarrow && sidebar && <div className="h-full shrink-0">{sidebarNode}</div>}
+      {!isNarrow && <div className="h-full shrink-0">{sidebarNode}</div>}
       <AnimatePresence>
         {isNarrow && sidebar && (
           <motion.div
@@ -1207,7 +1259,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
         )}
         {page === 'chat' && proj && (
           <header className="flex items-center gap-1 px-3 h-[52px] shrink-0 lx-safe-top">
-            {!sidebar && <IconButton label={tr('展开侧边栏')} onClick={() => setSidebar(true)}><PanelLeft size={18} /></IconButton>}
+            {isNarrow && !sidebar && <IconButton label={tr('展开侧边栏')} onClick={() => setSidebar(true)}><PanelLeft size={18} /></IconButton>}
             {proj.mainChatId && chatId && chatId !== proj.mainChatId && (
               <button type="button" onClick={() => open(proj.mainChatId!)} className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 h-8 px-2 rounded-lg text-[14px] text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]"><ChevronLeft size={15} />{tr('总对话')}</button>
             )}
@@ -1268,7 +1320,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
         )}
         {page === 'chat' && !proj && (
           <header className="flex items-center gap-1 px-3 h-[52px] shrink-0 lx-safe-top">
-            {!sidebar && <>
+            {isNarrow && !sidebar && <>
               <IconButton label={tr('展开侧边栏')} onClick={() => setSidebar(true)}><PanelLeft size={18} /></IconButton>
               <IconButton label={tr('新对话')} onClick={newChat}><SquarePen size={18} /></IconButton>
             </>}
@@ -1361,11 +1413,11 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
           {page.startsWith('team') && <TeamPage key={page} view={(page.slice(5) || 'home') as TeamView} orgs={orgs} canCreate={canCreateOrg} onOpenSidebar={openSidebar} onSwitchOrg={onSwitchOrg} onNavigate={v => goPage(`team-${v}`)}
             onNewChat={newChat} onOpenProject={enterProject} onUseAssistant={id => { newChat(); pickMeta('assistant', id); }} onManageAssistants={() => goPage('assistants')} onOpenChat={id => { setProj(null); setSide(null); open(id).catch(e => setError(e instanceof ApiError ? e.message : tr('打不开对话'))); }} />}
           {page === 'projects' && <ProjectsPage onOpenSidebar={openSidebar} onEnter={enterProject} onImport={() => setImportOpen(true)} />}
-          {page === 'artifacts' && <ArtifactsPage onOpenSidebar={openSidebar} onOpen={openArtifact} designSystems={designSystems} onCreate={(t, dsid) => { newChat(); if (dsid) setDesignId(dsid); setInput(t); }} initialSection={artSection} onGoChat={() => goPage('chat')} onReuse={reuseInChat} />}
+          {page === 'artifacts' && <ArtifactsPage onOpenSidebar={openSidebar} onOpen={openArtifact} designSystems={designSystems} onCreate={(t, dsid, sm) => { newChat(); if (dsid) setDesignId(dsid); if (sm) setSpecialMode(sm); setInput(t); }} initialSection={artSection} onGoChat={() => goPage('chat')} onReuse={reuseInChat} />}
           {page === 'assistants' && <AssistantsPage models={models.filter(x => !x.hybrid)} onOpenSidebar={openSidebar} onChanged={loadMeta} onUse={id => { newChat(); pickMeta('assistant', id); }} onMarket={() => goMarket('assistant')} />}
           {page === 'tasks' && <TasksPage models={models.filter(x => !x.hybrid)} searchEnabled={searchEnabled} onOpenSidebar={openSidebar} onOpenChat={id => { open(id); loadChats(); }} />}
           {page === 'market' && <MarketPage key={marketNav.n} isAdmin={isAdmin} initialTab={marketNav.tab} initialView={marketNav.view} section={marketNav.section} onOpenSidebar={openSidebar} onChanged={loadMeta} onGoAssistants={() => goPage('assistants')} onOpenMemory={() => openSettings('memory')} onOpenPersonalization={() => openSettings('personalization')}
-            onCreateWithAI={() => { newChat(); setInput(tr('请帮我设计一个技能（Agent Skill），用 Markdown 给出完整的 SKILL.md，开头必须有包含 name（小写字母和连字符）和 description 的 YAML 前置信息。我想要的技能是：')); }} onTry={name => { newChat(); setInput(tr('使用技能「{0}」帮我：', name)); }} />}
+            onCreateWithAI={() => { newChat(); setSpecialMode({ kind: 'skill', label: tr('设计技能'), promptPrefix: tr('请帮我设计一个技能（Agent Skill），用 Markdown 给出完整的 SKILL.md，开头必须有包含 name（小写字母和连字符）和 description 的 YAML 前置信息。我想要的技能是：\n'), placeholder: tr('描述你想要的技能用途、触发场景与输出格式…') }); }} onTry={name => { newChat(); setSpecialMode({ kind: 'skill', label: tr('技能 · {0}', name), promptPrefix: tr('使用技能「{0}」帮我：\n', name), placeholder: tr('描述你想用「{0}」完成的任务…', name) }); }} />}
         </motion.div>
       </main>
 

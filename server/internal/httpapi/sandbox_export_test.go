@@ -291,10 +291,11 @@ func TestSandboxExportChatFlow(t *testing.T) {
 	if contains(toolNames(e.last()), "sandbox_export_file") || strings.Contains(systemOf(e.last()), "sandbox_export_file") {
 		t.Fatalf("plan 不应注册导出工具: %v", toolNames(e.last()))
 	}
-	// 没开沙箱的普通对话不注册
+	// 沙箱节点不可用时，普通对话不注册导出工具
+	_, _ = e.s.DB.Exec(context.Background(), `UPDATE sandbox_nodes SET enabled=false`)
 	e.streamChat(tok, newChat5(e, tok), map[string]any{"text": "hello", "model": "demo"}, nil)
 	if contains(toolNames(e.last()), "sandbox_export_file") {
-		t.Fatal("未开沙箱不应注册导出工具")
+		t.Fatal("沙箱不可用时不应注册导出工具")
 	}
 }
 

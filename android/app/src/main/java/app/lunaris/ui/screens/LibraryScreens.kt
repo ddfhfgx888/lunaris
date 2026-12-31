@@ -382,16 +382,23 @@ fun MemoriesScreen(vm: LibraryViewModel, onBack: () -> Unit) {
 
 // ---------------- Artifacts 总览 ----------------
 
+private data class CreateIdea(
+    val name: String,
+    val prompt: String,
+    val placeholder: String,
+    val icon: ImageVector,
+)
+
 private val createIdeas = listOf(
-    Triple(tr("网页"), tr("做一个单页网页："), Icons.Outlined.Language),
-    Triple(tr("图表"), tr("用 SVG 画一张图："), Icons.Outlined.BarChart),
-    Triple(tr("文档"), tr("帮我写一份文档："), Icons.Outlined.Description),
-    Triple(tr("小工具"), tr("做一个可交互的小工具："), Icons.Outlined.Build),
+    CreateIdea(tr("网页"), tr("做一个单页网页：\n"), tr("描述你想做的单页网页主题、内容与风格…"), Icons.Outlined.Language),
+    CreateIdea(tr("图表"), tr("用 SVG 画一张图：\n"), tr("描述要绘制的流程图、架构图或数据图…"), Icons.Outlined.BarChart),
+    CreateIdea(tr("文档"), tr("帮我写一份文档：\n"), tr("描述文档主题、受众或核心要点…"), Icons.Outlined.Description),
+    CreateIdea(tr("小工具"), tr("做一个可交互的小工具：\n"), tr("描述小工具的功能与交互方式…"), Icons.Outlined.Build),
 )
 
 /** Artifacts 总览（参照 Claude）：创建新内容、全部 / 我的 / 与您共享，缩略卡片两列排布。 */
 @Composable
-fun ArtifactsScreen(vm: LibraryViewModel, onBack: () -> Unit, onCreate: (String) -> Unit, onGallery: () -> Unit = {}, onOpen: (ArtifactEntry) -> Unit) {
+fun ArtifactsScreen(vm: LibraryViewModel, onBack: () -> Unit, onCreate: (app.lunaris.ui.chat.ComposerPreset) -> Unit, onGallery: () -> Unit = {}, onOpen: (ArtifactEntry) -> Unit) {
     val st by vm.state.collectAsState()
     val c = LunarisTheme.colors
     var tab by remember { mutableStateOf(0) }
@@ -402,13 +409,22 @@ fun ArtifactsScreen(vm: LibraryViewModel, onBack: () -> Unit, onCreate: (String)
         GroupCard { GroupRow(tr("图片"), icon = Icons.Outlined.Interests, subtitle = tr("生成过的图片，可查看、删除、用同一提示词再生成"), onClick = onGallery) }
         SectionLabel(tr("创建新内容"))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s2)) {
-            createIdeas.forEach { (name, prompt, icon) ->
+            createIdeas.forEach { idea ->
                 Column(
-                    Modifier.width(104.dp).clip(RoundedCornerShape(18.dp)).background(c.surface).clickable { onCreate(prompt) }.padding(Space.s3),
+                    Modifier.width(104.dp).clip(RoundedCornerShape(18.dp)).background(c.surface).clickable {
+                        onCreate(
+                            app.lunaris.ui.chat.ComposerPreset(
+                                kind = "artifact",
+                                badge = tr("产物 · {0}", idea.name),
+                                promptPrefix = idea.prompt,
+                                placeholder = idea.placeholder,
+                            )
+                        )
+                    }.padding(Space.s3),
                     verticalArrangement = Arrangement.spacedBy(Space.s3),
                 ) {
-                    Icon(icon, null, Modifier.size(24.dp), tint = c.accent)
-                    Text(name, style = MaterialTheme.typography.titleSmall, color = c.text)
+                    Icon(idea.icon, null, Modifier.size(24.dp), tint = c.accent)
+                    Text(idea.name, style = MaterialTheme.typography.titleSmall, color = c.text)
                 }
             }
         }

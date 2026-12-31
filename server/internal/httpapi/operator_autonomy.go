@@ -480,7 +480,7 @@ func (s *Server) scanActiveChannels(ctx context.Context, needLiveFetch bool) *op
 		ChanPrio:      map[string]int{},
 		ChanWeight:    map[string]int{},
 		ResearchCache: map[string]*researchedModelSpec{},
-		SearchBudget:  1,
+		SearchBudget:  3,
 	}
 	if s.DB == nil {
 		return st

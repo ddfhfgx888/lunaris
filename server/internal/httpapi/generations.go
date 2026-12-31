@@ -911,14 +911,17 @@ func (s *Server) cancelUpstream(adapter string, c routeCand, taskID string) {
 	}()
 }
 
-// recoverGenerations 服务启动时调用：仅恢复租约已过期或所属节点已失联的残留任务，避免多副本滚动发布误杀兄弟节点在途任务。
+// recoverGenerations 服务启动时调用：单实例重启时立即回收全部未完成任务；多副本集群中仅恢复租约已过期或所属节点已失联的残留任务，避免滚动发布误杀兄弟节点在途任务。
 func (s *Server) recoverGenerations(ctx context.Context) {
-	rows, err := s.DB.Query(ctx, `
-		SELECT id::text, user_id::text, kind, upstream_task_id, channel_id::text
-		FROM generations
-		WHERE `+activeStatusSQL()+`
-		  AND (lease_until IS NULL OR lease_until < now())
-		  AND (worker_instance IS NULL OR worker_instance NOT IN (SELECT id FROM server_instances WHERE seen_at > now() - interval '90 seconds'))`)
+	var peers int
+	_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM server_instances WHERE id::text <> $1 AND seen_at > now() - interval '90 seconds'`, s.instanceID).Scan(&peers)
+	q := `SELECT id::text, user_id::text, kind, upstream_task_id, channel_id::text FROM generations WHERE ` + activeStatusSQL()
+	upd := `UPDATE generations SET status='failed', error=$2, lease_until=NULL, finished_at=now() WHERE id=$1 AND ` + activeStatusSQL()
+	if peers > 0 {
+		q += ` AND (lease_until IS NULL OR lease_until < now()) AND (worker_instance IS NULL OR worker_instance NOT IN (SELECT id::text FROM server_instances WHERE seen_at > now() - interval '90 seconds'))`
+		upd += ` AND (lease_until IS NULL OR lease_until < now())`
+	}
+	rows, err := s.DB.Query(ctx, q)
 	if err != nil {
 		return
 	}
@@ -942,7 +945,7 @@ func (s *Server) recoverGenerations(ctx context.Context) {
 			}
 			continue
 		}
-		_, _ = s.DB.Exec(ctx, `UPDATE generations SET status='failed', error=$2, lease_until=NULL, finished_at=now() WHERE id=$1 AND `+activeStatusSQL()+` AND (lease_until IS NULL OR lease_until < now())`, it.id, interruptedMsg)
+		_, _ = s.DB.Exec(ctx, upd, it.id, interruptedMsg)
 	}
 }
 

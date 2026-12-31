@@ -9,6 +9,7 @@ import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { usePlan } from '../lib/plan';
 import { previewDoc } from '../lib/artifacts';
 import { ArtifactStudio, type StudioKind } from './ArtifactStudio';
+import type { SpecialMode } from './Composer';
 import { Button } from './Button';
 import { Connectors, Skills } from './Settings';
 import { AssistantsPanel } from './AssistantsPanel';
@@ -162,7 +163,7 @@ const creators: { k: StudioKind; label: string; hint: string; bg: string; iconCo
 export type ArtifactSection = 'artifacts' | 'images' | 'design';
 
 export function ArtifactsPage({ onOpenSidebar, onOpen, onCreate, initialSection = 'artifacts', onGoChat, onReuse, designSystems }: {
-  onOpenSidebar?: () => void; onOpen: (a: ArtifactEntry) => void; onCreate: (prompt: string, designSystemId?: string) => void;
+  onOpenSidebar?: () => void; onOpen: (a: ArtifactEntry) => void; onCreate: (prompt: string, designSystemId?: string, mode?: SpecialMode) => void;
   initialSection?: ArtifactSection; onGoChat?: () => void; onReuse?: (g: Generation) => void;
   designSystems?: { id: string; name: string }[];
 }) {
@@ -189,7 +190,7 @@ export function ArtifactsPage({ onOpenSidebar, onOpen, onCreate, initialSection 
         kind={studio}
         designSystems={designSystems}
         onBack={() => setStudio(null)}
-        onLaunchChat={(prompt, dsid) => { setStudio(null); onCreate(prompt, dsid); }}
+        onLaunchChat={(prompt, dsid, mode) => { setStudio(null); onCreate(prompt, dsid, mode); }}
       />
     );
   }

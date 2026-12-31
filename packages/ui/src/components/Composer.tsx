@@ -2,7 +2,7 @@ import { tr } from '../i18n';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { supportBottom } from '../lib/supportBottom';
 import { AnimatePresence, motion } from 'motion/react';
-import { AudioLines, ArrowUp, Check, ChevronDown, FileText, Globe, Image as ImageIcon, Loader2, Lock, Maximize2, Mic, Minimize2, Paperclip, Plug, Plus, Route, Square, Telescope, Terminal, Video, X } from 'lucide-react';
+import { AudioLines, ArrowUp, Check, ChevronDown, Code2, FileText, Globe, Image as ImageIcon, Loader2, Lock, Maximize2, Mic, Minimize2, Paperclip, Plug, Plus, Route, Shapes, Sparkles, Square, Telescope, Terminal, Video, X } from 'lucide-react';
 import { ApiError, apiUpload, prefs } from '../lib/api';
 import { EASE_OUT, useReducedMotion } from '../lib/overlay';
 import { TIER_NAME, usePlan, type SearchMode } from '../lib/plan';
@@ -66,6 +66,13 @@ export type ImageGenMode = {
   models?: MediaModel[] | null; currentId?: string; onPick?: (id: string) => void; note?: string;
 };
 
+export type SpecialMode = {
+  kind: 'artifact' | 'code' | 'skill';
+  label: string;
+  promptPrefix: string;
+  placeholder?: string;
+};
+
 export type ComposerProps = {
   value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean; onStop: () => void;
   models: Model[]; model: string; onModel: (id: string) => void;
@@ -85,9 +92,11 @@ export type ComposerProps = {
   /** 研究模式（需要已配置搜索服务） */
   researchEnabled: boolean; research: boolean; onResearch: (v: boolean) => void;
   /** 语音听写（需要管理员配置带转写能力的模型）；识别出的文字追加到输入框 */
-  onVoice?: (text:string)=>void; transcribeEnabled: boolean; onDictated: (text: string) => void; onError: (msg: string) => void;
+  realtimeModel?: string; onOpenLive?: () => void; liveActive?: boolean; onVoice?: (text:string)=>void; transcribeEnabled: boolean; onDictated: (text: string) => void; onError: (msg: string) => void;
   /** 临时对话（无痕模式）：启用虚线外框视觉提示（与 Android 端保持一致） */
   temporary?: boolean;
+  /** 特殊模式 / 模板胶囊：显示在输入框上方，发送时自动拼接隐藏提示词，避免把长预提示词塞进输入框 */
+  specialMode?: SpecialMode | null; onClearSpecialMode?: () => void;
   /** 工具调用确认模式；管理员禁用自动时 approvalAllowed 为 false，不显示选择器 */
   approvalAllowed: boolean; approval: 'ask' | 'auto' | 'turbo'; onApproval: (a: 'ask' | 'auto' | 'turbo') => void;
   /** “+”菜单里的技能、设计系统、设备、记忆等 */
@@ -397,7 +406,31 @@ export function Composer(p: ComposerProps) {
       )}
     </AnimatePresence>
     <div className={cx('lx-composer w-full px-3 pt-3 pb-2.5', p.temporary && 'lx-composer-temp')} style={{ borderRadius: 'var(--lx-radius-input)' }}>
-      {code?.chip && <div className="flex flex-wrap gap-2 px-1 pb-2 pt-1">{code.chip}</div>}
+      {(code?.chip || p.specialMode) && (
+        <div className="flex flex-wrap gap-2 px-1 pb-2 pt-1">
+          {p.specialMode && (
+            <motion.span
+              key={`sm-${p.specialMode.kind}-${p.specialMode.label}`}
+              layout={!reduced}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+              animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+              transition={{ duration: reduced ? 0.08 : 0.15, ease: EASE_OUT }}
+              className="inline-flex items-center gap-1.5 h-7 pl-2.5 pr-1 text-[12.5px] font-medium rounded-full border border-[color-mix(in_srgb,var(--lx-accent)_28%,transparent)] text-[var(--lx-accent)] bg-[color-mix(in_srgb,var(--lx-accent)_10%,transparent)]"
+            >
+              {p.specialMode.kind === 'artifact' ? <Shapes size={13} /> : p.specialMode.kind === 'code' ? <Code2 size={13} /> : <Sparkles size={13} />}
+              <span className="max-w-[220px] truncate">{p.specialMode.label}</span>
+              {p.onClearSpecialMode && (
+                <button type="button" aria-label={tr('关闭 {0}', p.specialMode.label)} onClick={p.onClearSpecialMode}
+                  className="grid place-items-center h-5 w-5 rounded-full hover:bg-[color-mix(in_srgb,var(--lx-accent)_18%,transparent)] transition-[background-color,transform] duration-100 active:scale-[0.9]">
+                  <X size={12} />
+                </button>
+              )}
+            </motion.span>
+          )}
+          {code?.chip}
+        </div>
+      )}
       {p.files.length > 0 && (
         <div className="flex flex-wrap gap-2.5 px-1 pb-2.5 pt-1" aria-label={tr('已添加的附件')}>
           <AnimatePresence mode="popLayout" initial={false}>
@@ -419,7 +452,7 @@ export function Composer(p: ComposerProps) {
       <div className="relative">
         <textarea ref={taRef}
           className={cx('block w-full bg-transparent outline-none resize-none pl-1.5 pr-8 py-0.5 text-[16px] leading-[1.5]', p.large ? 'min-h-[48px]' : '')}
-          rows={p.large ? 2 : 1} value={p.value} placeholder={img ? tr('描述你想生成的图片，或通过 + 添加参考图…') : (p.placeholder ?? tr('有什么可以帮你？'))} aria-label={tr('消息')} enterKeyHint="send" autoFocus={p.autoFocus}
+          rows={p.large ? 2 : 1} value={p.value} placeholder={img ? tr('描述你想生成的图片，或通过 + 添加参考图…') : (p.specialMode?.placeholder ?? p.placeholder ?? tr('有什么可以帮你？'))} aria-label={tr('消息')} enterKeyHint="send" autoFocus={p.autoFocus}
           onChange={e => p.onChange(e.target.value)}
           onKeyDown={e => {
             if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); toggleExpand(); return; }
@@ -459,7 +492,23 @@ export function Composer(p: ComposerProps) {
         </div>
         <div className="flex-1" />
 
-        {p.transcribeEnabled && can('transcribe') && !p.busy && <MicButton onVoice={!p.value && !p.files.length && !img && !p.code && can('speech') ? p.onVoice : undefined} onError={p.onError} onText={t => p.onDictated(t)} />}
+        {(p.realtimeModel || p.onOpenLive) && !p.code && (
+          <button
+            type="button"
+            title={tr('Live 实时对话 ({0})', p.realtimeModel || modelName)}
+            aria-label={p.liveActive ? tr('打开实时对话') : tr('Live 实时对话')}
+            className={cx(
+              'grid h-9 w-9 place-items-center rounded-full transition',
+              p.liveActive
+                ? 'bg-emerald-500/20 text-emerald-500 ring-1 ring-emerald-500/50 hover:bg-emerald-500/30'
+                : 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]',
+            )}
+            onClick={p.onOpenLive}
+          >
+            <AudioLines size={18} />
+          </button>
+        )}
+        {p.transcribeEnabled && can('transcribe') && !p.busy && <MicButton onVoice={!(p.realtimeModel || p.onOpenLive) && !p.value && !p.files.length && !img && !p.code && can('speech') ? p.onVoice : undefined} onError={p.onError} onText={t => p.onDictated(t)} />}
         <button
           type="button"
           aria-label={p.busy ? tr('停止生成') : img ? tr('生成图片') : tr('发送')}

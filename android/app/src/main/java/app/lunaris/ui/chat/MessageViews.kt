@@ -200,13 +200,41 @@ fun AssistantMessage(
     val streaming = m.status == "streaming"
     val imageMedia = m.content.media?.filter { it.kind == "image" }.orEmpty()
     val hasMedia = imageMedia.isNotEmpty()
+    val hasFiles = !m.content.files.isNullOrEmpty()
     val visibleSteps = m.content.steps?.filterNot { hasMedia && it.name == "generate_image" && it.error == null && !it.confirming }.orEmpty()
-    val thinkingNow = streaming && m.content.text.isEmpty() && m.content.steps.isNullOrEmpty() && !hasMedia
+    val reasoningText = m.content.reasoning?.trim().orEmpty()
+    val hasRunningStep = visibleSteps.any { it.running }
+    val hasVisibleText = m.content.text.isNotBlank()
+    val thinkingNow = streaming && !hasVisibleText && !hasRunningStep && !hasMedia && !hasFiles
+    val rInfo = m.content.reasoningInfo
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Space.s2),
     ) {
-        m.content.reasoning?.takeIf { it.isNotBlank() }?.let { Reasoning(it, thinkingNow, m.content.reasoningInfo?.takeIf { i -> i.auto }?.effort) }
+        when {
+            reasoningText.isNotEmpty() -> {
+                Reasoning(reasoningText, thinkingNow, rInfo?.takeIf { i -> i.auto }?.effort)
+            }
+            thinkingNow -> {
+                val lbl = if (rInfo?.used == true && rInfo.visibility == "none") {
+                    tr("思考中（该模型不展示思考过程）")
+                } else {
+                    tr("思考中…")
+                }
+                ThinkingIndicator(label = lbl, size = 18.dp)
+            }
+            !streaming && rInfo?.used == true && (rInfo.visibility == "none" || rInfo.visibility == "encrypted") -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("·", color = c.text3, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (rInfo.visibility == "encrypted") tr("已进行思考（内容已加密，无法查看）")
+                        else tr("已进行思考（该模型不展示思考过程）"),
+                        color = c.text3,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        }
         visibleSteps.takeIf { it.isNotEmpty() }?.let { Steps(it, onApprove) }
         imageMedia.forEach { ref -> GenerationInline(ref.generationId, onRegenerate = onRegenerateImage) }
         val smooth = rememberSmoothText(m.content.text, streaming, m.status == "stopped" || m.status == "error")
@@ -233,9 +261,7 @@ fun AssistantMessage(
         }
           }
         }
-        if (streaming && m.content.text.isEmpty() && m.content.steps.isNullOrEmpty() && m.content.reasoning.isNullOrEmpty() && !hasMedia) {
-            ThinkingIndicator(label = tr("思考中…"), size = 18.dp)
-        }
+        m.content.files?.takeIf { it.isNotEmpty() }?.let { ExportedFilesColumn(it) }
         m.content.citations?.takeIf { it.isNotEmpty() }?.let { Sources(it) }
         if (m.status == "error") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

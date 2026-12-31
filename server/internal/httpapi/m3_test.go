@@ -391,8 +391,8 @@ func TestM3Features(t *testing.T) {
 	// 关闭记忆
 	e.call("PUT", api+"/me/preferences", tok, map[string]any{"memory": false})
 	send(newChat(map[string]any{}), map[string]any{"text": "hello", "model": "demo", "search": "off"})
-	if strings.Contains(systemOf(e.last()), "User likes tea") || strings.Join(toolNames(e.last()), ",") != "web_fetch" {
-		t.Fatalf("关闭记忆后不应注入: %v", e.last())
+	if strings.Contains(systemOf(e.last()), "User likes tea") || contains(toolNames(e.last()), "memory_save") || contains(toolNames(e.last()), "web_search") {
+		t.Fatalf("关闭记忆后不应注入记忆或 memory_save: %v", e.last())
 	}
 	e.call("PUT", api+"/me/preferences", tok, map[string]any{"memory": true})
 	if c, _ := e.call("DELETE", api+"/memories/"+mem.Data[0].ID, tok, nil); c != 204 {

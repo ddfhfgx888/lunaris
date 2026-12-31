@@ -453,11 +453,42 @@ func v1CleanError(c map[string]any) {
 	c["error"] = map[string]any{"message": upstreamErrMsg(raw, status), "type": "upstream_error", "code": code, "param": nil}
 }
 
+func v1UserPromptText(messages []any) string {
+	var b strings.Builder
+	for _, raw := range messages {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if role, _ := m["role"].(string); role != "user" {
+			continue
+		}
+		switch c := m["content"].(type) {
+		case string:
+			if c != "" {
+				b.WriteString(c)
+				b.WriteByte('\n')
+			}
+		case []any:
+			for _, part := range c {
+				pm, ok := part.(map[string]any)
+				if !ok {
+					continue
+				}
+				if tp, _ := pm["type"].(string); tp == "text" {
+					if tx, _ := pm["text"].(string); tx != "" {
+						b.WriteString(tx)
+						b.WriteByte('\n')
+					}
+				}
+			}
+		}
+	}
+	return b.String()
+}
+
 func (s *Server) v1Chat(w http.ResponseWriter, r *http.Request) {
 	k := keyOf(r)
-	if !s.riskGate(w, r, "chat", k.UserID, "") {
-		return
-	}
 	ctx := r.Context()
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	var body map[string]any
@@ -465,7 +496,11 @@ func (s *Server) v1Chat(w http.ResponseWriter, r *http.Request) {
 		oaiErr(w, http.StatusBadRequest, "invalid_request", "请求体不是有效的 JSON")
 		return
 	}
-	if msgs, _ := body["messages"].([]any); len(msgs) == 0 {
+	msgs, _ := body["messages"].([]any)
+	if !s.riskGate(w, r, "chat", k.UserID, v1UserPromptText(msgs)) {
+		return
+	}
+	if len(msgs) == 0 {
 		oaiErrParam(w, http.StatusBadRequest, "invalid_request", "messages 不能为空", "messages")
 		return
 	}

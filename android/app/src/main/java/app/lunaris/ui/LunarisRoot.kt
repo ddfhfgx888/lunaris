@@ -374,7 +374,7 @@ private fun SignedInContent(session: Phase.SignedIn, app: AppViewModel, prefs: P
                 }
                 Dest.Artifacts -> ArtifactsScreen(
                     library, onBack = { go(Dest.Chat) },
-                    onCreate = { prompt -> chat.newChat(); chat.setPrefill(prompt); go(Dest.Chat) },
+                    onCreate = { preset -> chat.newChat(); chat.setPreset(preset); go(Dest.Chat) },
                     onGallery = { personaFrom = Dest.Artifacts; go(Dest.Gallery) },
                 ) { e ->
                     chat.open(e.chatId); chat.requestArtifact(e.artifact.identifier); go(Dest.Chat)

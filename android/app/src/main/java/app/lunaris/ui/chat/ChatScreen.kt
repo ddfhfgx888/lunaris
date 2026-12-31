@@ -534,7 +534,7 @@ fun ChatScreen(
                 label = "chatEmptySwap",
             ) { isEmpty ->
                 if (isEmpty) {
-                    EmptyState(state, session.me.displayName, session.me.email, Modifier.padding(top = topH, bottom = bottomH), vm::setCodeRepo, vm::setCodeBranch, vm::setCodePermission) { input = it }
+                    EmptyState(state, session.me.displayName, session.me.email, Modifier.padding(top = topH, bottom = bottomH), vm::setCodeRepo, vm::setCodeBranch, vm::setCodePermission) { preset -> vm.setPreset(preset) }
                 } else {
                     LazyColumn(
                         state = list,
@@ -712,7 +712,7 @@ fun ChatScreen(
             ) {
                 Composer(
                     state = state,
-                    placeholder = if (state.mode == "code") tr("描述你想构建或修复的内容…") else if (state.img.on) tr("描述你想生成的图片，或点 + 添加参考图…") else tr("与 {0} 对话…", brand),
+                    placeholder = state.preset?.placeholder ?: if (state.mode == "code") tr("描述你想构建或修复的内容…") else if (state.img.on) tr("描述你想生成的图片，或点 + 添加参考图…") else tr("与 {0} 对话…", brand),
                     input = input,
                     onInput = { input = it },
                     micAvailable = session.boot.transcribeConfigured && plan.has("transcribe"),
@@ -738,6 +738,7 @@ fun ChatScreen(
                     onClearProject = { vm.pickProject(null) },
                     onClearAssistant = { vm.pickAssistant(null) },
                     onClearDevice = { vm.selectDevice(null) },
+                    onClearPreset = vm::clearPreset,
                 )
             }
         }
@@ -847,13 +848,14 @@ private data class CodeQuickAction(
     val title: String,
     val subtitle: String,
     val prompt: String,
+    val placeholder: String,
 )
 
 @Composable
 private fun EmptyState(
     state: ChatUiState, displayName: String?, email: String, modifier: Modifier,
     onRepo: (String) -> Unit, onBranch: (String) -> Unit, onPermission: (String) -> Unit,
-    onSuggest: (String) -> Unit,
+    onSelectPreset: (ComposerPreset) -> Unit,
 ) {
     val c = LunarisTheme.colors
     Column(
@@ -938,10 +940,10 @@ private fun EmptyState(
             )
             Spacer(Modifier.height(24.dp))
             val actions = listOf(
-                CodeQuickAction(Icons.Outlined.Terminal, c.accent, tr("写脚本"), tr("批处理与自动化"), tr("写一个脚本，批量重命名文件")),
-                CodeQuickAction(Icons.Outlined.BugReport, Color(0xFFC25E4A), tr("修 Bug"), tr("定位并修复问题"), tr("帮我定位并修复这段代码的 bug：")),
-                CodeQuickAction(Icons.Outlined.Web, Color(0xFF4A7298), tr("做原型"), tr("可交互网页预览"), tr("做一个简洁、可交互的网页原型：")),
-                CodeQuickAction(Icons.Outlined.Code, Color(0xFF4E8264), tr("读代码"), tr("解析与重构建议"), tr("解释这段代码并给出改进建议：")),
+                CodeQuickAction(Icons.Outlined.Terminal, c.accent, tr("写脚本"), tr("批处理与自动化"), tr("写一个脚本，自动完成以下任务：\n"), tr("描述要自动化的任务、输入输出或语言偏好…")),
+                CodeQuickAction(Icons.Outlined.BugReport, Color(0xFFC25E4A), tr("修 Bug"), tr("定位并修复问题"), tr("帮我定位并修复以下代码的 bug：\n"), tr("粘贴报错信息或描述异常现象…")),
+                CodeQuickAction(Icons.Outlined.Web, Color(0xFF4A7298), tr("做原型"), tr("可交互网页预览"), tr("做一个简洁、可交互的网页原型：\n"), tr("描述页面功能、布局与视觉风格…")),
+                CodeQuickAction(Icons.Outlined.Code, Color(0xFF4E8264), tr("读代码"), tr("解析与重构建议"), tr("解释这段代码并给出改进建议：\n"), tr("粘贴代码或说明要分析的文件路径…")),
             )
             Column(
                 Modifier.fillMaxWidth().widthIn(max = 360.dp).padding(horizontal = Space.s2),
@@ -953,7 +955,16 @@ private fun EmptyState(
                             Column(
                                 Modifier
                                     .weight(1f)
-                                    .pressable { onSuggest(item.prompt) }
+                                    .pressable {
+                                        onSelectPreset(
+                                            ComposerPreset(
+                                                kind = "code",
+                                                badge = "Code · ${item.title}",
+                                                promptPrefix = item.prompt,
+                                                placeholder = item.placeholder,
+                                            )
+                                        )
+                                    }
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(c.surface)
                                     .border(0.75.dp, c.line, RoundedCornerShape(20.dp))
@@ -1075,10 +1086,12 @@ private fun Composer(
     onClearProject: () -> Unit = {},
     onClearAssistant: () -> Unit = {},
     onClearDevice: () -> Unit = {},
+    onClearPreset: () -> Unit = {},
 ) {
     val c = LunarisTheme.colors
     var focused by remember { mutableStateOf(false) }
     val active = buildList<Pair<String, (() -> Unit)?>> {
+        state.preset?.let { add(it.badge to onClearPreset) }
         state.projects.firstOrNull { it.id == state.projectId }?.let { add(tr("项目：{0}", it.name) to onClearProject) }
         state.devices.firstOrNull { it.id == state.deviceId }?.let { add(tr("电脑：{0}", it.name) to onClearDevice) } ?: state.deviceId?.let { add(tr("电脑") to onClearDevice) }
         if (state.mode == "code" && state.empty && state.codeArchive != null) add((tr("压缩包：") + state.codeArchive.name) to null)

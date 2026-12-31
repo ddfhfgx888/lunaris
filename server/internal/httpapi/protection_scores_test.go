@@ -1,6 +1,11 @@
 package httpapi
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestComputeUserScoresAndImplicitQuotaScale(t *testing.T) {
 	cfg := defaultScoringConfig()
@@ -79,4 +84,89 @@ func TestComputeUserScoresAndImplicitQuotaScale(t *testing.T) {
 	if r := pol.reason("chat", "203.0.113.42", "normal text", 12); r != "network" {
 		t.Fatalf("expected blocked CIDR to trigger network, got %q", r)
 	}
+}
+
+func TestRiskGateAutoThrottleAutoBlockAndV1Words(t *testing.T) {
+	e := tSetup(t)
+	userTok, uid := e.user(t, "risky@x.com")
+
+	// Set policy with autoThrottleAt=50, autoBlockAt=90, chat=9 RPM (throttled -> 3 RPM), words="secretbanword"
+	pol := protection{
+		Enabled: true,
+		Observe: false,
+		Chat:    9,
+		Words:   "secretbanword",
+		Scoring: scoringConfig{
+			UnverifiedRisk:  20,
+			TriggerRiskEach: 18,
+			NewAccountRisk:  15,
+			DisabledRisk:    40,
+			AutoThrottleAt:  50,
+			AutoBlockAt:     90,
+			VerifiedTrust:   20,
+			AgeTrustPer30d:  8,
+			PaidTrust:       25,
+			HighTrustScale:  120,
+			LowTrustScale:   75,
+		},
+		Benefits: map[string]benefit{},
+	}
+	if err := e.s.saveSetting(t.Context(), protectionKey, pol); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. High-risk user (riskOverride=60 >= autoThrottleAt=50) should be throttled at 3 RPM (chat/3)
+	r60 := 60
+	pol.Benefits[uid] = benefit{RiskOverride: &r60}
+	if err := e.s.saveSetting(t.Context(), protectionKey, pol); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if !e.s.riskGate(tResponseRecorder(), tRequestWithIP("198.51.100.10"), "chat", uid, "ok") {
+			t.Fatalf("expected request %d within throttled RPM=3 to pass", i+1)
+		}
+	}
+	w := tResponseRecorder()
+	if e.s.riskGate(w, tRequestWithIP("198.51.100.10"), "chat", uid, "ok") {
+		t.Fatal("expected 4th request to be throttled by autoThrottleAt")
+	}
+	if w.Code != 429 || !strings.Contains(w.Body.String(), "risk.denied") {
+		t.Fatalf("expected 429 risk.denied, got %d %s", w.Code, w.Body.String())
+	}
+
+	// 2. AutoBlockAt=90 blocks with 403 risk.denied and records risk.trigger
+	r95 := 95
+	pol.Benefits[uid] = benefit{RiskOverride: &r95}
+	if err := e.s.saveSetting(t.Context(), protectionKey, pol); err != nil {
+		t.Fatal(err)
+	}
+	w2 := tResponseRecorder()
+	if e.s.riskGate(w2, tRequestWithIP("198.51.100.11"), "chat", uid, "ok") {
+		t.Fatal("expected request with risk=95 >= autoBlockAt=90 to be blocked")
+	}
+	if w2.Code != 403 || !strings.Contains(w2.Body.String(), "risk.denied") {
+		t.Fatalf("expected 403 risk.denied, got %d %s", w2.Code, w2.Body.String())
+	}
+	var triggerCount int
+	if err := e.s.DB.QueryRow(t.Context(), `SELECT COUNT(*) FROM audit_logs WHERE actor_id=$1 AND action='risk.trigger'`, uid).Scan(&triggerCount); err != nil || triggerCount < 2 {
+		t.Fatalf("expected >=2 risk.trigger audit rows, got %d (err=%v)", triggerCount, err)
+	}
+
+	// 3. v1UserPromptText extracts string and multimodal user text only
+	got := v1UserPromptText([]any{
+		map[string]any{"role": "system", "content": "ignore secretbanword"},
+		map[string]any{"role": "user", "content": "hello"},
+		map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": "secretbanword"}}},
+	})
+	if !strings.Contains(got, "secretbanword") || strings.Contains(got, "ignore ") {
+		t.Fatalf("unexpected v1UserPromptText: %q", got)
+	}
+	_ = userTok
+}
+
+func tResponseRecorder() *httptest.ResponseRecorder { return httptest.NewRecorder() }
+func tRequestWithIP(ip string) *http.Request {
+	r := httptest.NewRequest("POST", "/api/v1/chats/test/messages", nil)
+	r.RemoteAddr = ip + ":12345"
+	return r
 }

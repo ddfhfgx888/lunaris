@@ -523,8 +523,10 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 		}
 		extra = append(extra, skillsPrompt(skills))
 	}
-	extra = append(extra, s.registerSkillManagementTools(registry, c, gate, p.Background || access.Shared || temporary)...)
-	extra = append(extra, s.registerTaskTools(registry, gate, p.Background || access.Shared || temporary)...)
+	// Code 计划模式严格保持只读：不注入会写入技能/定时任务的变更工具
+	skipAgentMgmt := p.Background || access.Shared || temporary || (cs != nil && cs.Permission == "plan")
+	extra = append(extra, s.registerSkillManagementTools(registry, c, gate, skipAgentMgmt)...)
+	extra = append(extra, s.registerTaskTools(registry, gate, skipAgentMgmt)...)
 	if cs != nil {
 		if codeDev != nil {
 			for k, t := range markHeavy(s.desktopTools(codeDev, cs.Permission)) {

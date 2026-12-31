@@ -110,6 +110,8 @@ data class ChatUiState(
     val codeChats: Set<String> = emptySet(),
     /** 从“创建新内容”等入口带入输入框的文字，输入框取走后清空 */
     val prefill: String? = null,
+    /** 当前激活的特殊模式 / 模板胶囊（产物创建、Code 快捷模板、远程目录等） */
+    val preset: ComposerPreset? = null,
     /** 没能发出、退回给用户的内容；输入框（或编辑框）取走后清空 */
     val returned: Returned? = null,
     val voiceLang: String = "auto",
@@ -148,8 +150,16 @@ data class ChatUiState(
     val currentTitle: String get() = (chats + codeChatsList).firstOrNull { it.id == chatId }?.title?.takeIf { it.isNotBlank() } ?: chatTitle
 }
 
+/** 输入框上方的特殊模式 / 模板胶囊：发送时在后台自动拼接 promptPrefix，输入框保持干净 */
+data class ComposerPreset(
+    val kind: String,         // "artifact" | "code" | "dir"
+    val badge: String,
+    val promptPrefix: String,
+    val placeholder: String? = null,
+)
+
 /** [editId] 不为空：这是对那条消息的编辑，退回编辑框而不是输入框。 */
-data class Returned(val text: String, val editId: String? = null)
+data class Returned(val text: String, val editId: String? = null, val preset: ComposerPreset? = null)
 
 class ChatViewModel(private val api: LunarisApi, private val settings: SettingsStore) : ViewModel() {
     private val _state = MutableStateFlow(ChatUiState())
@@ -297,6 +307,10 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
     fun setVoiceLang(v: String) = _state.update { it.copy(voiceLang = v) }
 
     fun setPrefill(text: String?) = _state.update { it.copy(prefill = text) }
+
+    fun setPreset(preset: ComposerPreset?) = _state.update { it.copy(preset = preset) }
+
+    fun clearPreset() = _state.update { it.copy(preset = null) }
 
     /** 登录已过期时界面正在离开：先不取，重新登录后再放回输入框。 */
     fun takeReturned(): Returned? {
@@ -729,6 +743,7 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
         if (!received) _state.update {
             if (it.chatId != id) it
             else it.copy(msgs = ChatSync.dropTemp(it.msgs), leaf = s0.leaf, files = if (back != null && back.editId == null) s0.files + it.files else it.files,
+                preset = back?.preset ?: it.preset,
                 returned = back, error = cause?.userMessage() ?: if (broken) tr("连接中断，请重试") else null)
         }
         if (server == null || ChatSync.generating(server.messages)) settle(id)
@@ -740,7 +755,7 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
         pollJob = null
         openJob?.cancel()
         openJob = null
-        _state.update { it.copy(chatCode = null, gitOutput = null, chatId = null, chatTitle = "", chatMine = true, chatShared = false, chatInTeam = false, threadStatus = null, msgs = emptyList(), leaf = null, error = null, files = emptyList(), temporary = keepTemporary && it.temporary, projectId = null, assistantId = null, deviceId = null, sandbox = false, research = false, searchOverride = null, personaMode = "inherit", personaPreset = null, personaName = "") }
+        _state.update { it.copy(chatCode = null, gitOutput = null, chatId = null, chatTitle = "", chatMine = true, chatShared = false, chatInTeam = false, threadStatus = null, msgs = emptyList(), leaf = null, error = null, files = emptyList(), preset = null, temporary = keepTemporary && it.temporary, projectId = null, assistantId = null, deviceId = null, sandbox = false, research = false, searchOverride = null, personaMode = "inherit", personaPreset = null, personaName = "") }
     }
 
     fun stop() {
@@ -829,13 +844,22 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
         val s0 = _state.value
         if (s0.busy || s0.model.isEmpty()) return
         val sendFiles = if (branch || root) emptyList() else s0.files
+        val activePreset = if (!branch && !root) s0.preset else null
         val regenerate = text.isEmpty() && sendFiles.isEmpty()
         if (regenerate && parentId == null) return
-        val back = if (regenerate) null else Returned(text, editId)
+        val actualText = if (activePreset != null) {
+            val prefix = activePreset.promptPrefix
+            when {
+                text.isBlank() -> prefix.trimEnd()
+                prefix.endsWith("\n") || prefix.endsWith("：") || prefix.endsWith(": ") -> prefix + text
+                else -> "$prefix\n$text"
+            }
+        } else text
+        val back = if (regenerate) null else Returned(text, editId, activePreset)
 
         settleJob?.cancel()
         // 同步置 busy=true，确保 LiveVoiceOverlay 等观察者在首帧不会把尚在排队的请求误判为已结束
-        _state.update { it.copy(busy = true, error = null) }
+        _state.update { it.copy(busy = true, error = null, preset = if (activePreset != null) null else it.preset) }
         job = viewModelScope.launch {
             var chatId = s0.chatId
             var started = false
@@ -859,7 +883,7 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
                 }
                 // 乐观显示：先放临时消息，message.start 后换成真实 id
                 val userParent = if (root) null else (if (branch) parentId else s0.leaf)
-                val tmpU = Msg(ChatSync.TMP_U, userParent, "user", MsgContent(text = text, files = sendFiles))
+                val tmpU = Msg(ChatSync.TMP_U, userParent, "user", MsgContent(text = actualText, files = sendFiles))
                 val tmpA = Msg(ChatSync.TMP_A, if (regenerate) parentId else ChatSync.TMP_U, "assistant", MsgContent(steps = emptyList(), citations = emptyList()), status = "streaming")
                 _state.update { it.copy(msgs = ChatSync.dropTemp(it.msgs) + (if (regenerate) listOf(tmpA) else listOf(tmpU, tmpA)), leaf = ChatSync.TMP_A, files = if (sendFiles.isEmpty()) it.files else emptyList()) }
 
@@ -878,7 +902,7 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
                     ).takeIf { it.n != null || it.size != null || it.aspectRatio != null || it.quality != null }
                 } else null
                 val req = SendReq(
-                    text = text,
+                    text = actualText,
                     model = s0.model,
                     parentId = if (branch || regenerate) parentId else null,
                     root = root,
@@ -949,6 +973,21 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
             "media" -> patch(aId) { cur ->
                 val id = d.str("generationId")
                 if (id.isEmpty() || cur.media.orEmpty().any { it.generationId == id }) cur else cur.copy(media = cur.media.orEmpty() + app.lunaris.net.MediaRef(id, d.str("kind").ifEmpty { "image" }))
+            }
+            "file.created" -> {
+                val id = d.str("id")
+                if (id.isNotEmpty()) {
+                    val ref = FileRef(
+                        id = id,
+                        name = d.str("name").ifEmpty { "file" },
+                        mime = d.str("mime"),
+                        size = (d["size"] as? JsonPrimitive)?.longOrNull,
+                        kind = d.str("kind").ifEmpty { null },
+                    )
+                    patch(aId) { cur ->
+                        cur.copy(files = cur.files.orEmpty().filterNot { it.id == id } + ref)
+                    }
+                }
             }
             "reasoning.info" -> patch(aId) {
                 it.copy(reasoningInfo = ReasoningInfo(d.str("visibility"), (d["used"] as? JsonPrimitive)?.booleanOrNull ?: false, d.str("effort").ifEmpty { null }, (d["auto"] as? JsonPrimitive)?.booleanOrNull ?: false))

@@ -185,10 +185,21 @@ func (p protection) reason(kind, ip, body string, hour int) string {
 	}
 	return ""
 }
+func (s *Server) logRiskTrigger(ctx context.Context, ip, kind, uid, reason string, observe bool) {
+	if s.DB == nil {
+		return
+	}
+	if ok, _ := s.limiter.allow("risk-log:"+ip, 10); ok {
+		_, _ = s.DB.Exec(ctx, "INSERT INTO audit_logs(actor_id,action,target_type,detail,ip) VALUES ($1,'risk.trigger',$2,jsonb_build_object('reason',$3::text,'observe',$4::boolean),$5)", nullIfEmpty(uid), kind, reason, observe, ip)
+	}
+}
+
 func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, body string) bool {
+	ip := clientIP(r)
 	if uid != "" && (kind == "chat" || kind == "payment") {
 		var blocked bool
 		if s.DB.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM operator_actions a JOIN users u ON u.id::text=a.target WHERE kind='restrict' AND target=$1 AND expires>now() AND platform_role='')", uid).Scan(&blocked) == nil && blocked {
+			s.logRiskTrigger(r.Context(), ip, kind, uid, "operator_restrict", false)
 			writeErr(w, 403, "risk.denied", "此请求受平台访问策略限制，请联系支持")
 			return false
 		}
@@ -201,6 +212,7 @@ func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, bod
 	// 管理员显式针对单用户设置的封禁/限速，即使全局开关关闭也应立即生效（与隐形额度倍率保持一致）
 	if uid != "" && ((kind == "chat" && b.ChatBlocked) || (kind == "payment" && b.PaymentBlocked)) {
 		if !p.Enabled {
+			s.logRiskTrigger(r.Context(), ip, kind, uid, "personal_block", false)
 			writeErr(w, 403, "risk.denied", "此请求受平台访问策略限制，请联系支持")
 			return false
 		}
@@ -208,13 +220,13 @@ func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, bod
 	if !p.Enabled {
 		if uid != "" && kind == "chat" && b.ChatRPM > 0 {
 			if ok, _ := s.limiter.allow("personal-chat:"+uid, b.ChatRPM); !ok {
+				s.logRiskTrigger(r.Context(), ip, kind, uid, "personal_rate", false)
 				writeErr(w, 429, "risk.denied", "此请求受平台访问策略限制，请联系支持")
 				return false
 			}
 		}
 		return true
 	}
-	ip := clientIP(r)
 	reason := p.reason(kind, ip, body, time.Now().UTC().Add(time.Duration(p.TimeOffset)*time.Hour).Hour())
 	if reason == "" && (kind == "chat" || kind == "payment") {
 		lang, _, _ := strings.Cut(r.Header.Get("Accept-Language"), ",")
@@ -232,16 +244,27 @@ func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, bod
 	if reason == "" && ((kind == "chat" && b.ChatBlocked) || (kind == "payment" && b.PaymentBlocked)) {
 		reason = "account"
 	}
-	// 同时支持人工风控覆盖分与自动计算风控分触发 AutoBlockAt 拦截
+	n := map[string]int{"payment": p.Payment, "chat": p.Chat, "register": p.Register, "login": p.Login}[kind]
+	// 同时支持人工风控覆盖分与自动计算风控分触发 AutoBlockAt 拦截与 AutoThrottleAt 自动降速
 	if reason == "" && uid != "" && (kind == "chat" || kind == "payment") {
 		sc := p.normalizedScoring()
-		if sc.AutoBlockAt > 0 {
+		if sc.AutoBlockAt > 0 || sc.AutoThrottleAt > 0 {
+			riskScore := 0
 			if b.RiskOverride != nil {
-				if *b.RiskOverride >= sc.AutoBlockAt {
-					reason = "score"
-				}
-			} else if s.userAutoRiskScore(r.Context(), uid, sc, b) >= sc.AutoBlockAt {
+				riskScore = clampInt(*b.RiskOverride, 0, 100)
+			} else {
+				riskScore = s.userAutoRiskScore(r.Context(), uid, sc, b)
+			}
+			if sc.AutoBlockAt > 0 && riskScore >= sc.AutoBlockAt {
 				reason = "score"
+			} else if sc.AutoThrottleAt > 0 && riskScore >= sc.AutoThrottleAt {
+				throttledRPM := 5
+				if n > 0 {
+					throttledRPM = max(1, n/3)
+				}
+				if ok, _ := s.limiter.allow("risk:throttle:"+kind+":user:"+uid, throttledRPM); !ok {
+					reason = "throttle"
+				}
 			}
 		}
 	}
@@ -256,7 +279,6 @@ func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, bod
 			reason = "age"
 		}
 	}
-	n := map[string]int{"payment": p.Payment, "chat": p.Chat, "register": p.Register, "login": p.Login}[kind]
 	if reason == "" && kind == "chat" && b.ChatRPM > 0 {
 		if ok, _ := s.limiter.allow("personal-chat:"+uid, b.ChatRPM); !ok {
 			reason = "rate"
@@ -299,15 +321,12 @@ func (s *Server) riskDecision(w http.ResponseWriter, r *http.Request, p protecti
 	if reason == "" || !p.Enabled {
 		return true
 	}
-	ip := clientIP(r)
-	if ok, _ := s.limiter.allow("risk-log:"+ip, 10); ok {
-		_, _ = s.DB.Exec(r.Context(), "INSERT INTO audit_logs(actor_id,action,target_type,detail,ip) VALUES ($1,'risk.trigger',$2,jsonb_build_object('reason',$3::text,'observe',$4::boolean),$5)", nullIfEmpty(uid), kind, reason, p.Observe, ip)
-	}
+	s.logRiskTrigger(r.Context(), clientIP(r), kind, uid, reason, p.Observe)
 	if p.Observe {
 		return true
 	}
 	status := 403
-	if reason == "rate" {
+	if reason == "rate" || reason == "throttle" {
 		status = 429
 	}
 	writeErr(w, status, "risk.denied", "此请求受平台访问策略限制，请联系支持")

@@ -76,6 +76,7 @@ export function Sidebar(p: {
   canConsole: boolean; canCreateOrg?: boolean;
   onSettings: (tab?: string) => void; onAccount: () => void; onConsole: () => void; onImport?: () => void; onLogout: () => void;
   theme: Theme; onTheme: (t: Theme) => void; onClose: () => void;
+  collapsed?: boolean; onExpand?: () => void;
 }) {
   const updater = getHost().updater;
   const [upd, setUpd] = useState<HostUpdaterState | null>(null);
@@ -137,8 +138,115 @@ export function Sidebar(p: {
       )}>{icon}</button>
   );
 
+  const accountMenu = (close: () => void) => (
+    <div role="menu">
+      <AccountSection email={p.email} close={close} />
+      <div className="my-1.5 border-t border-[var(--lx-border)]" />
+      <MenuItem icon={<SettingsIcon size={17} />} title={tr('设置')} right={<span className="text-xs text-[var(--lx-text-3)]">Ctrl+,</span>} onClick={() => { close(); p.onSettings(); }} />
+      <MenuItem icon={<SlidersHorizontal size={17} />} title={tr('个性化')} hint={tr('风格 · 语气 · 首页称呼')} onClick={() => { close(); p.onSettings('personalization'); }} />
+      <MenuItem icon={<User size={17} />} title={tr('使用情况')} hint={tight ? `${tight.label} ${Math.round(tight.w.percent * 100)}%` : paid && !team ? tr('额外用量积分 {0}', money(p.balance)) : undefined} onClick={() => { close(); p.onSettings('usage'); }} />
+      {paid && manageBilling && <MenuItem icon={<CreditCard size={17} />} title={tr('团队套餐与席位')} onClick={() => { close(); openTeamSettings('billing'); }} />}
+      {paid && !team && plan && <MenuItem icon={<CreditCard size={17} />} title={isFreePlan(plan) ? tr('升级订阅') : tr('订阅与方案')} hint={payOpen===false?tr('暂未开放 · 可用兑换码'):undefined} onClick={()=>{close();openUpgrade('buy')}}/>}
+      <MenuItem icon={<Headphones size={17} />} title={tr('帮助与客服')} onClick={() => { close(); openHelp(); }} />
+      <MenuItem icon={<Download size={17} />} title={tr('下载客户端')} hint={isWeb ? 'Windows · macOS · Android' : tr('手机 / 其他桌面端')} onClick={() => { close(); p.onSettings('downloads'); }} />
+      {updater && (
+        <MenuItem
+          icon={<RefreshCw size={17} className={upd?.status === 'checking' || upd?.status === 'installing' ? 'animate-spin' : ''} />}
+          title={
+            upd?.status === 'installing' ? tr('正在重启安装…')
+              : upd?.status === 'downloaded' ? tr('重启更新 v{0}', upd.latestVersion ?? '')
+              : tr('检查更新')
+          }
+          hint={
+            upd?.status === 'installing' ? tr('即将自动重启')
+              : upd?.status === 'downloading' ? tr('下载中 {0}%', upd.percent ?? 0)
+              : upd?.status === 'downloaded' ? tr('已下载，点击立即安装')
+              : upd?.status === 'up_to_date' ? tr('v{0} · 已是最新', upd.currentVersion)
+              : upd?.currentVersion ? tr('当前 v{0}', upd.currentVersion) : undefined
+          }
+          onClick={() => {
+            close();
+            if (upd?.status === 'installing') return;
+            if (upd?.status === 'downloaded') void updater.install();
+            else void updater.check(true);
+          }}
+        />
+      )}
+      {p.canConsole && <MenuItem icon={<Users size={17} />} title={tr('团队设置')} onClick={() => { close(); p.onConsole(); }} />}
+      <div className="my-1.5 border-t border-[var(--lx-border)]" />
+      <div className="flex items-center gap-1 px-2.5 py-1" role="radiogroup" aria-label={tr('外观')}>
+        <span className="text-sm mr-auto">{tr('外观')}</span>
+        {([['system', tr('自动')], ['light', tr('浅色')], ['dark', tr('深色')]] as const).map(([v, label]) => (
+          <button key={v} type="button" role="radio" aria-checked={p.theme === v} onClick={() => p.onTheme(v)}
+            className={cx('px-2 h-7 rounded-md text-[13px] transition-[background-color,color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.95]', p.theme === v ? 'bg-[var(--lx-selected)] text-[var(--lx-text)] font-medium' : 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]')}>{label}</button>
+        ))}
+      </div>
+      <div className="my-1.5 border-t border-[var(--lx-border)]" />
+      <MenuItem icon={<LogOut size={17} />} title={accounts.length > 1 ? tr('退出此账号') : tr('退出登录')} onClick={() => { close(); p.onLogout(); }} />
+      {accounts.length > 1 && <MenuItem icon={<LogOut size={17} />} title={tr('退出所有账号')} onClick={() => { close(); void signOutAll(); }} />}
+    </div>
+  );
+
+  if (p.collapsed) {
+    const railBtn = (key: string, icon: React.ReactNode, label: string, onClick: () => void, active?: boolean, disabled?: boolean) => (
+      <button key={key} type="button" aria-label={label} title={label} aria-current={active ? 'page' : undefined} disabled={disabled} onClick={onClick}
+        className={cx(
+          'grid place-items-center h-9 w-9 rounded-lg transition-[background-color,color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.94] disabled:opacity-40',
+          active ? 'bg-[var(--lx-selected)] text-[var(--lx-text)]' : 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]',
+        )}>
+        {icon}
+      </button>
+    );
+    const nextMode: Mode = code ? 'chat' : 'code';
+    const nextModeLabel = code ? tr('对话') : 'Code';
+    return (
+      <aside className="h-full w-[56px] shrink-0 flex flex-col items-center bg-[var(--lx-sidebar)] border-r border-[var(--lx-border)] py-2 gap-1 lx-safe-top lx-safe-bottom transition-[width] duration-200 ease-[var(--lx-ease-out)]" aria-label={tr('侧边栏')}>
+        {railBtn('expand', <PanelLeft size={18} />, tr('展开侧边栏'), p.onExpand ?? (() => {}))}
+        {railBtn('mode', code ? <MessageSquareText size={17} strokeWidth={1.7} /> : <Code2 size={17} strokeWidth={1.7} />, nextMode === 'code' && !can('code') ? offText('code') : `${tr('模式')} · ${nextModeLabel}`, () => p.onMode(nextMode), false, nextMode === 'code' && !can('code'))}
+        <div className="w-6 h-px bg-[var(--lx-border)] my-1 shrink-0" />
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col items-center gap-1 w-full px-1">
+          {railBtn('new', <Plus size={18} strokeWidth={1.7} />, code ? tr('新会话') : tr('新对话'), p.onNew, p.page === 'chat' && p.activeId === null)}
+          {railBtn('search', <Search size={17} strokeWidth={1.6} />, tr('搜索'), p.onSearch)}
+          {!code && team && <>
+            {railBtn('team-home', <House size={17} strokeWidth={1.6} />, tr('首页'), () => p.onPage('team-home'), p.page === 'team-home')}
+            {railBtn('team-chats', <MessageSquareText size={17} strokeWidth={1.6} />, tr('共享对话'), () => p.onPage('team-chats'), p.page === 'team-chats')}
+            {railBtn('projects', <Layers size={17} strokeWidth={1.6} />, tr('项目'), () => p.onPage('projects'), p.page === 'projects')}
+            {railBtn('artifacts', <Shapes size={17} strokeWidth={1.6} />, tr('产物'), () => p.onPage('artifacts'), p.page === 'artifacts')}
+            {railBtn('team-assistants', <UserRound size={17} strokeWidth={1.6} />, tr('团队助手'), () => p.onPage('team-assistants'), p.page === 'team-assistants' || p.page === 'assistants')}
+            {railBtn('team-kb', <BookOpen size={17} strokeWidth={1.6} />, tr('知识库'), () => p.onPage('team-kb'), p.page === 'team-kb')}
+            {railBtn('team-members', <Users size={17} strokeWidth={1.6} />, tr('团队成员'), () => p.onPage('team-members'), p.page === 'team-members')}
+            {railBtn('market', <Store size={17} strokeWidth={1.6} />, tr('个性化市场'), () => p.onPage('market'), p.page === 'market')}
+            {can('scheduledTasks') && railBtn('tasks', <Clock size={17} strokeWidth={1.6} />, tr('定时任务'), () => p.onPage('tasks'), p.page === 'tasks')}
+          </>}
+          {!code && !team && <>
+            {railBtn('projects', <Layers size={17} strokeWidth={1.6} />, tr('项目'), () => p.onPage('projects'), p.page === 'projects')}
+            {railBtn('artifacts', <Shapes size={17} strokeWidth={1.6} />, tr('产物'), () => p.onPage('artifacts'), p.page === 'artifacts')}
+            {railBtn('assistants', <UserRound size={17} strokeWidth={1.6} />, tr('助手'), () => p.onPage('assistants'), p.page === 'assistants')}
+            {railBtn('team', <Users size={17} strokeWidth={1.6} />, tr('团队'), () => p.onPage('team'), p.page === 'team')}
+            {railBtn('market', <Store size={17} strokeWidth={1.6} />, tr('个性化市场'), () => p.onPage('market'), p.page === 'market')}
+            {can('scheduledTasks') && railBtn('tasks', <Clock size={17} strokeWidth={1.6} />, tr('定时任务'), () => p.onPage('tasks'), p.page === 'tasks')}
+          </>}
+          {code && <>
+            {railBtn('market', <Store size={17} strokeWidth={1.6} />, tr('个性化市场'), () => p.onPage('market'), p.page === 'market')}
+            {can('scheduledTasks') && railBtn('tasks', <Clock size={17} strokeWidth={1.6} />, tr('定时任务'), () => p.onPage('tasks'), p.page === 'tasks')}
+          </>}
+        </div>
+        <div className="pt-2 border-t border-[var(--lx-border)] w-full flex justify-center shrink-0">
+          <Popover up width="w-[272px]" trigger={({ open, toggle }) => (
+            <button type="button" aria-expanded={open} aria-label={tr('账户菜单')} title={name} onClick={toggle}
+              className={cx('grid place-items-center h-9 w-9 rounded-lg transition-[background-color,transform] duration-100 active:scale-[0.94]', open ? 'bg-[var(--lx-selected)]' : 'hover:bg-[var(--lx-hover)]')}>
+              <Avatar name={name} src={profile?.avatarUrl} size={26} />
+            </button>
+          )}>
+            {accountMenu}
+          </Popover>
+        </div>
+      </aside>
+    );
+  }
+
   return (
-    <aside className="h-full w-[var(--lx-sidebar-w)] max-w-[86vw] shrink-0 flex flex-col bg-[var(--lx-sidebar)] border-r border-[var(--lx-border)] lx-safe-top" aria-label={tr('侧边栏')}>
+    <aside className="h-full w-[var(--lx-sidebar-w)] max-w-[86vw] shrink-0 flex flex-col bg-[var(--lx-sidebar)] border-r border-[var(--lx-border)] lx-safe-top transition-[width] duration-200 ease-[var(--lx-ease-out)]" aria-label={tr('侧边栏')}>
       <div className="flex items-center gap-2 px-2.5 h-[52px] shrink-0">
         <IconButton label={tr('收起侧边栏')} onClick={p.onClose} className="text-[var(--lx-text)]"><PanelLeft size={18} /></IconButton>
         <span className="flex-1 min-w-0 truncate"><Brand name={p.brand} logoUrl={p.logoUrl} size="sm" textOnly={!p.logoUrl} /></span>
@@ -222,54 +330,7 @@ export function Sidebar(p: {
             <ChevronDown size={14} className={cx('text-[var(--lx-text-2)] transition-transform duration-150 ease-[var(--lx-ease-out)]', open && 'rotate-180')} />
           </button>
         )}>
-          {close => (
-            <div role="menu">
-              <AccountSection email={p.email} close={close} />
-              <div className="my-1.5 border-t border-[var(--lx-border)]" />
-              <MenuItem icon={<SettingsIcon size={17} />} title={tr('设置')} right={<span className="text-xs text-[var(--lx-text-3)]">Ctrl+,</span>} onClick={() => { close(); p.onSettings(); }} />
-              <MenuItem icon={<SlidersHorizontal size={17} />} title={tr('个性化')} hint={tr('风格 · 语气 · 首页称呼')} onClick={() => { close(); p.onSettings('personalization'); }} />
-              <MenuItem icon={<User size={17} />} title={tr('使用情况')} hint={tight ? `${tight.label} ${Math.round(tight.w.percent * 100)}%` : paid && !team ? tr('额外用量积分 {0}', money(p.balance)) : undefined} onClick={() => { close(); p.onSettings('usage'); }} />
-              {paid && manageBilling && <MenuItem icon={<CreditCard size={17} />} title={tr('团队套餐与席位')} onClick={() => { close(); openTeamSettings('billing'); }} />}
-              {paid && !team && plan && <MenuItem icon={<CreditCard size={17} />} title={isFreePlan(plan) ? tr('升级订阅') : tr('订阅与方案')} hint={payOpen===false?tr('暂未开放 · 可用兑换码'):undefined} onClick={()=>{close();openUpgrade('buy')}}/>}
-              <MenuItem icon={<Headphones size={17} />} title={tr('帮助与客服')} onClick={() => { close(); openHelp(); }} />
-              <MenuItem icon={<Download size={17} />} title={tr('下载客户端')} hint={isWeb ? 'Windows · macOS · Android' : tr('手机 / 其他桌面端')} onClick={() => { close(); p.onSettings('downloads'); }} />
-              {updater && (
-                <MenuItem
-                  icon={<RefreshCw size={17} className={upd?.status === 'checking' || upd?.status === 'installing' ? 'animate-spin' : ''} />}
-                  title={
-                    upd?.status === 'installing' ? tr('正在重启安装…')
-                      : upd?.status === 'downloaded' ? tr('重启更新 v{0}', upd.latestVersion ?? '')
-                      : tr('检查更新')
-                  }
-                  hint={
-                    upd?.status === 'installing' ? tr('即将自动重启')
-                      : upd?.status === 'downloading' ? tr('下载中 {0}%', upd.percent ?? 0)
-                      : upd?.status === 'downloaded' ? tr('已下载，点击立即安装')
-                      : upd?.status === 'up_to_date' ? tr('v{0} · 已是最新', upd.currentVersion)
-                      : upd?.currentVersion ? tr('当前 v{0}', upd.currentVersion) : undefined
-                  }
-                  onClick={() => {
-                    close();
-                    if (upd?.status === 'installing') return;
-                    if (upd?.status === 'downloaded') void updater.install();
-                    else void updater.check(true);
-                  }}
-                />
-              )}
-              {p.canConsole && <MenuItem icon={<Users size={17} />} title={tr('团队设置')} onClick={() => { close(); p.onConsole(); }} />}
-              <div className="my-1.5 border-t border-[var(--lx-border)]" />
-              <div className="flex items-center gap-1 px-2.5 py-1" role="radiogroup" aria-label={tr('外观')}>
-                <span className="text-sm mr-auto">{tr('外观')}</span>
-                {([['system', tr('自动')], ['light', tr('浅色')], ['dark', tr('深色')]] as const).map(([v, label]) => (
-                  <button key={v} type="button" role="radio" aria-checked={p.theme === v} onClick={() => p.onTheme(v)}
-                    className={cx('px-2 h-7 rounded-md text-[13px] transition-[background-color,color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.95]', p.theme === v ? 'bg-[var(--lx-selected)] text-[var(--lx-text)] font-medium' : 'text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)]')}>{label}</button>
-                ))}
-              </div>
-              <div className="my-1.5 border-t border-[var(--lx-border)]" />
-              <MenuItem icon={<LogOut size={17} />} title={accounts.length > 1 ? tr('退出此账号') : tr('退出登录')} onClick={() => { close(); p.onLogout(); }} />
-              {accounts.length > 1 && <MenuItem icon={<LogOut size={17} />} title={tr('退出所有账号')} onClick={() => { close(); void signOutAll(); }} />}
-            </div>
-          )}
+          {accountMenu}
         </Popover>
       </div>
 

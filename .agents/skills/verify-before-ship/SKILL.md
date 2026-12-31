@@ -11,6 +11,8 @@ Never report a UI, rendering, or runtime fix as complete until the applicable ga
 
 ## Gate 1 — Automated Tests & Builds
 
+Cross-Platform Parity Checklist: confirm every shared contract, UX flow, or bug fix has been checked and aligned across Web (`packages/ui/`, `web/`), Desktop (`windows/desktop/`), Android (`android/`), CLI (`cli/`), and Go Backend (`server/`), or note explicitly why a platform is N/A.
+
 - **Backend**: `go vet ./...` and `go test ./internal/...`
 - **Web / UI**: `npm run i18n:check` and `npm run build:web`
 - **Android**: `./gradlew :app:testDebugUnitTest`

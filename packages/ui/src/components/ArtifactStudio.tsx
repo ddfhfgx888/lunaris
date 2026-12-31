@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { showToast } from '../lib/copy';
 import { COLS, evalFormula } from '../lib/formula';
+import type { SpecialMode } from './Composer';
 import { Button } from './Button';
 import { cx, fieldCls } from './ui';
 
@@ -59,16 +60,22 @@ export function ArtifactStudio({ kind, designSystems, onBack, onLaunchChat }: {
   kind: StudioKind;
   designSystems?: { id: string; name: string }[];
   onBack: () => void;
-  onLaunchChat: (prompt: string, designSystemId?: string) => void;
+  onLaunchChat: (prompt: string, designSystemId?: string, mode?: SpecialMode) => void;
 }) {
   const meta = STUDIO_META[kind];
   const [title, setTitle] = useState(tr('未命名'));
+  const makeMode = (extraPrefix = ''): SpecialMode => ({
+    kind: 'artifact',
+    label: tr('产物 · {0}', meta.title),
+    promptPrefix: meta.promptPrefix + extraPrefix,
+    placeholder: meta.placeholder,
+  });
 
   if (kind === 'sheet') {
-    return <SpreadsheetStudio title={title} onTitle={setTitle} onBack={onBack} onAsk={txt => onLaunchChat(meta.promptPrefix + txt)} />;
+    return <SpreadsheetStudio title={title} onTitle={setTitle} onBack={onBack} onAsk={txt => onLaunchChat(txt, undefined, makeMode())} />;
   }
   if (kind === 'whiteboard') {
-    return <WhiteboardStudio title={title} onTitle={setTitle} onBack={onBack} onAsk={txt => onLaunchChat(meta.promptPrefix + txt)} />;
+    return <WhiteboardStudio title={title} onTitle={setTitle} onBack={onBack} onAsk={txt => onLaunchChat(txt, undefined, makeMode())} />;
   }
   return (
     <SplitCreatorStudio
@@ -77,7 +84,7 @@ export function ArtifactStudio({ kind, designSystems, onBack, onLaunchChat }: {
       onTitle={setTitle}
       designSystems={designSystems ?? []}
       onBack={onBack}
-      onLaunchChat={onLaunchChat}
+      onLaunchChat={(txt, dsid, extraPrefix) => onLaunchChat(txt, dsid, makeMode(extraPrefix))}
     />
   );
 }
@@ -97,7 +104,7 @@ function SplitCreatorStudio({ kind, title, onTitle, designSystems, onBack, onLau
   onTitle: (v: string) => void;
   designSystems: { id: string; name: string }[];
   onBack: () => void;
-  onLaunchChat: (prompt: string, designSystemId?: string) => void;
+  onLaunchChat: (prompt: string, designSystemId?: string, extraPrefix?: string) => void;
 }) {
   const meta = STUDIO_META[kind];
   const [prompt, setPrompt] = useState('');
@@ -112,22 +119,14 @@ function SplitCreatorStudio({ kind, title, onTitle, designSystems, onBack, onLau
 
   function submit() {
     const parts: string[] = [];
-    if (kind === 'data') {
-      parts.push(meta.promptPrefix + dataFmt + '\n');
-    } else {
-      parts.push(meta.promptPrefix);
-    }
     if (title.trim() && title !== tr('未命名')) parts.push(tr('标题：{0}', title.trim()));
     if (prompt.trim()) parts.push(prompt.trim());
     if (kind === 'doc' && docBody.trim()) parts.push(tr('\n现有草稿内容：\n{0}', docBody.trim()));
     const pages = kind === 'slides' ? slides.filter(s => s.trim()) : kind === 'design' ? artboards.filter(s => s.trim()) : [];
     if (pages.length) parts.push(tr('\n现有草稿内容：\n{0}', pages.join('\n\n---\n\n')));
     if (attachedFile) parts.push(tr('\n参考文件（{0}）：\n{1}', attachedFile.name, attachedFile.content.slice(0, 12000)));
-    if (!prompt.trim() && !(kind === 'doc' && docBody.trim()) && !pages.length && !attachedFile) {
-      showToast(tr('请先输入想法或导入参考文件'), 'err');
-      return;
-    }
-    onLaunchChat(parts.join('\n'), designId || undefined);
+    const extraPrefix = kind === 'data' ? dataFmt + '\n' : '';
+    onLaunchChat(parts.join('\n'), designId || undefined, extraPrefix);
   }
 
   function onFilePicked(f?: File) {

@@ -211,7 +211,7 @@ func TestOperatorAutonomyCatalog(t *testing.T) {
 		body := string(b)
 		var content string
 		switch {
-		case strings.Contains(body, "technical pricing & model catalog analyst"):
+		case strings.Contains(body, "model catalog analyst"):
 			content = `{"displayName":"Brand New Pro","contextWindow":200000,"maxOutput":32768,"capabilities":["chat","tools","vision","reasoning"],"priceInputUsd":3.0,"priceOutputUsd":15.0,"pricePerCallUsd":0,"recommendedTier":"plus","featured":true,"summary":"新一代全能推理主力模型"}`
 		case strings.Contains(body, "summarize live AI model release"):
 			content = `{"items":[{"topic":"Brand New Pro","summary":"发布新一代 200K 推理模型","priceHint":"$3/$15 per 1M","sourceUrl":"https://docs.example.ai/pricing"}]}`

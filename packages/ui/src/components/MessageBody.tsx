@@ -175,49 +175,65 @@ export function MessageBody({ m, onOpenArtifact, onOpenThread, activeArtifact, o
   const reduced = useReducedMotion();
   const hasMedia = !!(c.media && c.media.length > 0);
   const visibleSteps = (c.steps ?? []).filter(s => !(hasMedia && s.name === 'generate_image' && !s.error && !s.confirming));
-  // 一旦模型转入工具调用或媒体生成，思考阶段已经结束，不再卡在“思考中…”转圈
-  const thinkingNow = m.status === 'streaming' && segs.length === 0 && !(c.steps && c.steps.length > 0) && !hasMedia;
+  const hasVisibleOutput = segs.some(sg => sg.kind === 'artifact' || sg.text.trim().length > 0);
+  const reasoningText = (c.reasoning ?? '').trim();
+  const hasRunningStep = visibleSteps.some(s => s.running);
+  // 单一思考状态机：仅在尚无可见输出、无运行中工具步骤、无媒体生成时处于思考中；整条消息只渲染一个思考槽位，彻底避免双思考窗口
+  const thinkingNow = m.status === 'streaming' && !hasVisibleOutput && !hasRunningStep && !hasMedia;
+  const reasoningHidden = !!(c.reasoningInfo && (c.reasoningInfo.hidden || c.reasoningInfo.visibility === 'none' || c.reasoningInfo.visibility === 'encrypted'));
+  const isEncryptedReasoning = c.reasoningInfo?.hidden === 'encrypted' || c.reasoningInfo?.visibility === 'encrypted';
+
+  const thinkingBlock = reasoningText ? (
+    <div className="text-sm text-[var(--lx-text-2)]">
+      <button
+        type="button"
+        aria-expanded={thinkOpen}
+        onClick={() => setThinkOpen(o => !o)}
+        className="cursor-pointer select-none inline-flex items-center gap-2 py-1 -ml-1 px-1.5 rounded-md hover:text-[var(--lx-text)] hover:bg-[var(--lx-hover)] transition-colors duration-150 ease-[var(--lx-ease-out)]"
+      >
+        {thinkingNow ? <ThinkingMark size={16} /> : <ChevronRight size={14} className={cx('transition-transform duration-150 ease-[var(--lx-ease-out)]', thinkOpen && 'rotate-90')} />}
+        <ThinkingLabel active={thinkingNow}>
+          {thinkingNow ? tr('思考中…') : (c.reasoningInfo?.visibility === 'summary' ? tr('思考摘要') : tr('思考过程'))}{c.reasoningInfo?.auto && c.reasoningInfo.effort ? tr('（自动：{0}）', effortLabel[c.reasoningInfo.effort] ?? c.reasoningInfo.effort) : ''}
+        </ThinkingLabel>
+        {thinkingNow && <ChevronRight size={13} className={cx('text-[var(--lx-text-3)] transition-transform duration-150 ease-[var(--lx-ease-out)]', thinkOpen && 'rotate-90')} />}
+      </button>
+      <AnimatePresence initial={false}>
+        {thinkOpen && (
+          <motion.div
+            initial={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            animate={reduced ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            transition={{ duration: reduced ? 0.1 : 0.2, ease: EASE_OUT }}
+            className="overflow-hidden"
+          >
+            <div className="mt-1.5 pl-4 border-l-2 border-[var(--lx-border)] whitespace-pre-wrap max-h-[42dvh] overflow-y-auto overscroll-contain">{c.reasoning}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  ) : thinkingNow ? (
+    <ThinkingIndicator
+      label={
+        c.reasoningInfo?.used && (c.reasoningInfo.hidden || c.reasoningInfo.visibility === 'none') && !isEncryptedReasoning
+          ? tr('思考中（该模型不展示思考过程）')
+          : tr('思考中…')
+      }
+      size={18}
+    />
+  ) : m.status !== 'streaming' && c.reasoningInfo?.used && reasoningHidden ? (
+    <div className="text-sm text-[var(--lx-text-2)] inline-flex items-center gap-2" role="status">
+      <span aria-hidden className="inline-flex items-center">·</span>
+      <span>
+        {isEncryptedReasoning
+          ? tr('已进行思考（内容已加密，无法查看）')
+          : tr('已进行思考（该模型不展示思考过程）')}
+      </span>
+    </div>
+  ) : null;
+
   return (
     <div className="flex flex-col gap-3">
-      {c.reasoningInfo && c.reasoningInfo.used && !c.reasoning && (
-        <div className="text-sm text-[var(--lx-text-2)] inline-flex items-center gap-2" role="status">
-          <span aria-hidden className="inline-flex items-center">{c.reasoningInfo.hidden || !thinkingNow ? '·' : <ThinkingMark size={16} />}</span>
-          <ThinkingLabel active={!c.reasoningInfo.hidden && thinkingNow}>
-            {c.reasoningInfo.hidden === 'encrypted' || c.reasoningInfo.visibility === 'encrypted' ? tr('已进行思考（内容已加密，无法查看）')
-              : c.reasoningInfo.hidden || c.reasoningInfo.visibility === 'none' ? (thinkingNow && !c.reasoningInfo.hidden ? tr('思考中（该模型不展示思考过程）') : tr('已进行思考（该模型不展示思考过程）'))
-              : thinkingNow ? tr('思考中…') : tr('已进行思考')}
-          </ThinkingLabel>
-        </div>
-      )}
-      {c.reasoning && (
-        <div className="text-sm text-[var(--lx-text-2)]">
-          <button
-            type="button"
-            aria-expanded={thinkOpen}
-            onClick={() => setThinkOpen(o => !o)}
-            className="cursor-pointer select-none inline-flex items-center gap-2 py-1 -ml-1 px-1.5 rounded-md hover:text-[var(--lx-text)] hover:bg-[var(--lx-hover)] transition-colors duration-150 ease-[var(--lx-ease-out)]"
-          >
-            {thinkingNow ? <ThinkingMark size={16} /> : <ChevronRight size={14} className={cx('transition-transform duration-150 ease-[var(--lx-ease-out)]', thinkOpen && 'rotate-90')} />}
-            <ThinkingLabel active={thinkingNow}>
-              {thinkingNow ? tr('思考中…') : (c.reasoningInfo?.visibility === 'summary' ? tr('思考摘要') : tr('思考过程'))}{c.reasoningInfo?.auto && c.reasoningInfo.effort ? tr('（自动：{0}）', effortLabel[c.reasoningInfo.effort] ?? c.reasoningInfo.effort) : ''}
-            </ThinkingLabel>
-            {thinkingNow && <ChevronRight size={13} className={cx('text-[var(--lx-text-3)] transition-transform duration-150 ease-[var(--lx-ease-out)]', thinkOpen && 'rotate-90')} />}
-          </button>
-          <AnimatePresence initial={false}>
-            {thinkOpen && (
-              <motion.div
-                initial={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                animate={reduced ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-                exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                transition={{ duration: reduced ? 0.1 : 0.2, ease: EASE_OUT }}
-                className="overflow-hidden"
-              >
-                <div className="mt-1.5 pl-4 border-l-2 border-[var(--lx-border)] whitespace-pre-wrap max-h-[42dvh] overflow-y-auto overscroll-contain">{c.reasoning}</div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      )}
+      {thinkingBlock}
       {visibleSteps.length > 0 && (
         <ol className="flex flex-col gap-1.5" aria-label={tr('工具步骤')}>
           {visibleSteps.map(s => (
@@ -261,9 +277,6 @@ export function MessageBody({ m, onOpenArtifact, onOpenThread, activeArtifact, o
         </ol>
       )}
       {hasMedia && <div className="flex flex-col gap-3">{c.media!.map(x => <GenerationInline key={x.generationId} id={x.generationId} onReuse={onReuseImage} />)}</div>}
-      {segs.length === 0 && m.status === 'streaming' && !(c.steps && c.steps.length) && !c.reasoning && !(c.reasoningInfo && c.reasoningInfo.used) && !hasMedia && (
-        <ThinkingIndicator label={tr('思考中…')} size={18} />
-      )}
       {m.role === 'assistant' && m.status === 'done' && !c.text?.trim() && !c.error && !visibleSteps.length && !hasMedia && !c.files?.length && (
         <div className="text-sm text-[var(--lx-text-2)]" role="status">{tr('模型没有返回内容，可以重新生成或换个模型。')}</div>
       )}

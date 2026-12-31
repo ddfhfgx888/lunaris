@@ -301,7 +301,13 @@ data class Step(
 data class Citation(val n: Int = 0, val title: String = "", val url: String = "", val snippet: String? = null)
 
 @Serializable
-data class FileRef(val id: String, val name: String, val mime: String = "")
+data class FileRef(
+    val id: String,
+    val name: String,
+    val mime: String = "",
+    val size: Long? = null,
+    val kind: String? = null,
+)
 
 @Serializable
 data class UploadedFile(val id: String, val name: String, val mime: String = "", val size: Long = 0, val readable: Boolean = false)
