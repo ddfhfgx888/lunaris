@@ -35,9 +35,9 @@ export function fmtIn(iso?: string | null): string {
   return tr('约 {0} 天后', Math.round(h / 24));
 }
 
-const barColor = (p: number) => (p >= 0.9 ? 'var(--lx-danger)' : p >= 0.7 ? 'var(--lx-warning)' : 'var(--lx-accent)');
+const barColor = (p: number) => (p >= 0.92 ? 'var(--lx-danger)' : p >= 0.78 ? 'var(--lx-warning)' : 'var(--lx-text)');
 
-/** 一条窗口配额进度：长条百分比（剩余比例）+ 双段「原有 / 翻倍」视觉分段 + 恢复时间提示（用户侧不暴露具体金额） */
+/** 一条窗口配额进度：严格 3 行 Claude / Linear 紧凑布局（标题+细描边徽章+剩余% / 5px 双胶囊同色系进度条 / 单行极简时间提示） */
 export function WindowBar({ label, w, sub }: { label: string; w: LimitWindow; sub?: string }) {
   const pct = w.unlimited ? 0 : Math.min(1, Math.max(0, w.percent));
   const usedPct = w.exceeded ? 100 : Math.min(99, Math.floor(pct * 100));
@@ -50,83 +50,82 @@ export function WindowBar({ label, w, sub }: { label: string; w: LimitWindow; su
   const baseShare = hasBoost ? (100 / (100 + boostPct)) * 100 : 100;
   const bonusShare = hasBoost ? 100 - baseShare : 0;
   const multLabel = ((100 + boostPct) / 100).toFixed(boostPct % 100 === 0 ? 0 : 1);
-  // 剩余条按「先消耗基础段，再消耗翻倍加成段」拆分展示，让用户一眼看清基础与翻倍两段剩余容量
   const usedInBase = Math.min(pct * 100, baseShare);
   const usedInBonus = Math.max(0, pct * 100 - baseShare);
   const baseRemWidth = Math.max(0, baseShare - usedInBase);
   const bonusRemWidth = Math.max(0, bonusShare - usedInBonus);
+  const metaParts: string[] = [];
+  if (!w.unlimited) {
+    if (hasBoost && w.bonusUntil) metaParts.push(tr('翻倍加成至 {0}', fmtAt(w.bonusUntil)));
+    else if (w.exceeded) metaParts.push(tr('已用完'));
+    else metaParts.push(tr('已用 {0}%', usedPct));
+    metaParts.push(w.resetAt ? tr('{0} 重置', fmtAt(w.resetAt)) : tr('当前窗口满额可用'));
+  }
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 text-[14px]">
-        <span className="font-medium">{label}</span>
-        {sub && <span className="text-[var(--lx-text-2)] text-[12.5px]">{sub}</span>}
+        <span className="font-medium text-[var(--lx-text)]">{label}</span>
+        {sub && <span className="text-[var(--lx-text-3)] text-[12px]">{sub}</span>}
         {hasBoost && (
-          <span className="inline-flex items-center gap-1 px-2 h-5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+          <span
+            className="inline-flex items-center px-1.5 h-5 rounded-full text-[11px] font-medium border"
+            style={{
+              background: 'color-mix(in srgb, var(--lx-accent) 10%, var(--lx-surface))',
+              color: 'color-mix(in srgb, var(--lx-accent) 82%, var(--lx-text))',
+              borderColor: 'color-mix(in srgb, var(--lx-accent) 24%, transparent)',
+            }}
+          >
             {boostPct === 100 ? tr('2× 限时翻倍') : tr('{0}× 临时加成 (+{1}%)', multLabel, boostPct)}
           </span>
         )}
-        <span className={cx('ml-auto tabular-nums font-semibold', w.exceeded ? 'text-[var(--lx-danger)]' : 'text-[var(--lx-text)]')}>
+        <span className={cx('ml-auto tabular-nums text-[12.5px] font-medium', w.exceeded ? 'text-[var(--lx-danger)]' : 'text-[var(--lx-text)]')}>
           {w.unlimited ? tr('不限额') : w.exceeded ? tr('剩余 0%') : tr('剩余 {0}%', remPct)}
         </span>
       </div>
       {!w.unlimited && (
         <div
-          className="relative mt-2 h-3 rounded-full bg-[var(--lx-hover)] overflow-hidden flex items-stretch"
+          className="mt-1.5 flex items-center gap-1"
           role="progressbar"
           aria-label={tr('{0}配额', label)}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={remPct}
         >
-          {/* 原有基础段 */}
-          <div className="relative h-full bg-[var(--lx-hover)] overflow-hidden" style={{ width: `${baseShare}%` }}>
+          {/* 原有基础胶囊 */}
+          <div className="h-[5px] rounded-full bg-[color-mix(in_srgb,var(--lx-text)_7%,transparent)] overflow-hidden" style={{ width: `${baseShare}%` }}>
             <div
-              className="h-full transition-all duration-300 ease-[var(--lx-ease-out)]"
+              className="h-full rounded-full transition-all duration-300 ease-[var(--lx-ease-out)]"
               style={{
                 width: baseShare > 0 ? `${Math.min(100, (baseRemWidth / baseShare) * 100)}%` : '0%',
                 background: barColor(pct),
               }}
             />
           </div>
-          {/* 分隔缝 + 临时翻倍/加成段 */}
+          {/* 临时翻倍/加成独立胶囊（同色系柔暖陶土，无红绿撞色） */}
           {hasBoost && (
-            <>
-              <div className="w-[2px] shrink-0 bg-[var(--lx-surface)] z-10" />
-              <div className="relative h-full bg-emerald-500/15 overflow-hidden" style={{ width: `${bonusShare}%` }}>
-                <div
-                  className="h-full transition-all duration-300 ease-[var(--lx-ease-out)] bg-gradient-to-r from-emerald-500 to-teal-400"
-                  style={{
-                    width: bonusShare > 0 ? `${Math.min(100, (bonusRemWidth / bonusShare) * 100)}%` : '0%',
-                  }}
-                />
-              </div>
-            </>
+            <div
+              className="h-[5px] rounded-full overflow-hidden"
+              style={{
+                width: `${bonusShare}%`,
+                background: 'color-mix(in srgb, var(--lx-accent) 12%, var(--lx-surface))',
+              }}
+            >
+              <div
+                className="h-full rounded-full transition-all duration-300 ease-[var(--lx-ease-out)]"
+                style={{
+                  width: bonusShare > 0 ? `${Math.min(100, (bonusRemWidth / bonusShare) * 100)}%` : '0%',
+                  background: 'color-mix(in srgb, var(--lx-accent) 68%, var(--lx-surface))',
+                }}
+              />
+            </div>
           )}
         </div>
       )}
-      {hasBoost && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[var(--lx-text-2)]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full" style={{ background: barColor(pct) }} />
-            {tr('原有基础')}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-medium">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            {boostPct === 100 ? tr('翻倍加成 (+100%)') : tr('临时加成 (+{0}%)', boostPct)}
-          </span>
-          {w.bonusUntil && <span className="ml-auto text-[var(--lx-text-3)]">{tr('{0} 到期', fmtAt(w.bonusUntil))}</span>}
+      {!w.unlimited && (
+        <div className={cx('mt-1.5 text-[11.5px] tabular-nums truncate', w.exceeded ? 'text-[var(--lx-danger)]' : 'text-[var(--lx-text-3)]')}>
+          {metaParts.join(' · ')}
         </div>
       )}
-      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[var(--lx-text-2)]">
-        {!w.unlimited && (
-          <span className="tabular-nums shrink-0 whitespace-nowrap">
-            {w.exceeded ? <span className="text-[var(--lx-danger)] font-medium">{tr('已用完')}</span> : tr('已用 {0}%', usedPct)}
-          </span>
-        )}
-        <span className="ml-auto text-right">
-          {w.resetAt ? tr('重置提示：{0} 恢复（{1}）', fmtAt(w.resetAt), fmtIn(w.resetAt)) : tr('当前窗口满额可用')}
-        </span>
-      </div>
     </div>
   );
 }
@@ -191,7 +190,7 @@ export function PlanPanel() {
   },[expires,refresh]);
   if (!billingOn()) return null;
   if (!plan) return <div className="p-4 rounded-xl bg-[var(--lx-card)] text-sm text-[var(--lx-text-2)]">{tr('正在读取套餐…')}</div>;
-  const box = 'p-4 rounded-xl bg-[var(--lx-card)]';
+  const box = 'p-4 rounded-[14px] bg-[var(--lx-card)] border border-[var(--lx-border)]';
   const team = plan.team;
   if (team?.locked) return <div className={cx(box, 'text-sm text-[var(--lx-text-2)]')}>{tr('团队套餐未生效')}</div>;
   const img = plan.images;

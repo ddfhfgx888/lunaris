@@ -65,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.lunaris.net.Assistant
 import app.lunaris.net.McpServer
 import app.lunaris.net.Memory
@@ -97,15 +98,24 @@ fun Page(
     BackHandler(enabled = showBack, onBack = onBack)
     Backdrop(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = Space.s1), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = Space.s1), verticalAlignment = Alignment.CenterVertically) {
                 if (showBack) IconButton44(Icons.AutoMirrored.Outlined.ArrowBack, tr("返回"), onBack, tint = c.text)
                 else Spacer(Modifier.size(Space.touch))
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.text, textAlign = TextAlign.Center)
+                Text(
+                    title,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    ),
+                    color = c.text,
+                    textAlign = TextAlign.Center,
+                )
                 if (action != null) action() else Spacer(Modifier.size(Space.touch))
             }
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Space.s4),
-                verticalArrangement = Arrangement.spacedBy(Space.s3),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 content()
                 Spacer(Modifier.height(Space.s6))

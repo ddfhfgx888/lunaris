@@ -51,7 +51,7 @@ import app.lunaris.ui.theme.LunarisTheme
 import app.lunaris.ui.theme.Motion
 import app.lunaris.ui.theme.Space
 
-/** 主按钮：黑底白字的全圆角药丸（深色模式反色），登录、确认类操作使用。 */
+/** 主按钮：精致紧凑圆角矩形（高度 43dp、圆角 11dp、14sp Medium），对齐 Claude / Linear 精炼风格。 */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -63,15 +63,16 @@ fun PrimaryButton(
     val c = LunarisTheme.colors
     val reduce = LocalReduceMotion.current
     val alpha by animateFloatAsState(if (enabled) 1f else 0.35f, tween(if (reduce) 0 else Motion.durFast, easing = Motion.easeOut), label = "primaryAlpha")
+    val shape = RoundedCornerShape(11.dp)
     Box(
         modifier
-            .defaultMinSize(minWidth = 120.dp)
-            .height(48.dp)
+            .defaultMinSize(minWidth = 108.dp)
+            .height(43.dp)
             .pressable(enabled = enabled && !loading, onClick = onClick)
             .alpha(alpha)
-            .clip(CircleShape)
+            .clip(shape)
             .background(c.ink)
-            .padding(horizontal = 22.dp)
+            .padding(horizontal = 18.dp)
             .semantics { role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
@@ -81,15 +82,19 @@ fun PrimaryButton(
             label = "primaryLoad",
         ) { isLoading ->
             if (isLoading) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = c.onInk, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = c.onInk, strokeWidth = 2.dp)
             } else {
-                Text(text, color = c.onInk, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text,
+                    color = c.onInk,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                )
             }
         }
     }
 }
 
-/** 次级按钮：浅灰药丸，支持 loading 状态。 */
+/** 次级按钮：浅灰细边圆角矩形，支持 loading 状态。 */
 @Composable
 fun SecondaryButton(
     text: String,
@@ -102,15 +107,16 @@ fun SecondaryButton(
     val c = LunarisTheme.colors
     val reduce = LocalReduceMotion.current
     val alpha by animateFloatAsState(if (enabled) 1f else 0.35f, tween(if (reduce) 0 else Motion.durFast, easing = Motion.easeOut), label = "secondaryAlpha")
+    val shape = RoundedCornerShape(11.dp)
     Box(
         modifier
-            .defaultMinSize(minWidth = 120.dp)
-            .height(48.dp)
+            .defaultMinSize(minWidth = 108.dp)
+            .height(43.dp)
             .pressable(enabled = enabled && !loading, onClick = onClick)
             .alpha(alpha)
-            .clip(CircleShape)
+            .clip(shape)
             .background(c.subtle)
-            .padding(horizontal = 22.dp)
+            .padding(horizontal = 18.dp)
             .semantics { role = Role.Button },
         contentAlignment = Alignment.Center,
     ) {
@@ -120,11 +126,56 @@ fun SecondaryButton(
             label = "secondaryLoad",
         ) { isLoading ->
             if (isLoading) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = if (danger) c.danger else c.text, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = if (danger) c.danger else c.text, strokeWidth = 2.dp)
             } else {
-                Text(text, color = if (danger) c.danger else c.text, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text,
+                    color = if (danger) c.danger else c.text,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                )
             }
         }
+    }
+}
+
+/** Claude / Linear 纤细开关（42×24dp，无厚重外描边，纯白滑块带极轻投影，开启态采用深炭黑或克制陶土橙）。 */
+@Composable
+fun ClaudeSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val c = LunarisTheme.colors
+    val reduce = LocalReduceMotion.current
+    val dur = if (reduce) 0 else 160
+    val trackOn = if (c.isDark) c.accent else Color(0xFF141413)
+    val trackOff = if (c.isDark) Color(0x2EFFFFFF) else Color(0x24141413)
+    val trackColor by animateColorAsState(if (checked) trackOn else trackOff, tween(dur, easing = Motion.easeOut), label = "swTrack")
+    val thumbOffset by animateFloatAsState(if (checked) 18f else 0f, tween(dur, easing = Motion.easeOut), label = "swThumb")
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val hapticsOn = LocalHaptics.current
+    Box(
+        modifier
+            .alpha(if (enabled) 1f else 0.4f)
+            .size(width = 42.dp, height = 24.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .clickable(enabled = enabled) {
+                if (hapticsOn) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
+            .padding(2.dp)
+            .semantics { role = Role.Switch },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .padding(start = thumbOffset.dp)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color.White),
+        )
     }
 }
 
@@ -247,7 +298,7 @@ fun Field(
         value = value,
         onValueChange = onValueChange,
         singleLine = singleLine,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.text),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = c.text),
         cursorBrush = SolidColor(c.accent),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
@@ -256,12 +307,12 @@ fun Field(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .card(RoundedCornerShape(13.dp))
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                    .defaultMinSize(minHeight = 44.dp)
+                    .card(RoundedCornerShape(10.dp))
+                    .padding(horizontal = 13.dp, vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (value.isEmpty()) Text(placeholder, color = c.text3, style = MaterialTheme.typography.bodyLarge)
+                if (value.isEmpty()) Text(placeholder, color = c.text3, style = MaterialTheme.typography.bodyMedium)
                 inner()
             }
         },
@@ -270,17 +321,22 @@ fun Field(
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(horizontal = Space.s2, vertical = Space.s1), color = LunarisTheme.colors.text3, style = MaterialTheme.typography.labelSmall)
+    Text(
+        text,
+        modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 0.dp),
+        color = LunarisTheme.colors.text3,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+    )
 }
 
-/** 设置页分组：白底卡片 + 细描边 + 细腻分割线（克制精巧）。 */
+/** 设置页分组：白底卡片 + 极细 1dp 描边 + 细腻分割线（圆角 14dp，Claude / Linear 紧凑质感）。 */
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val c = LunarisTheme.colors
     Column(
         modifier
             .fillMaxWidth()
-            .card(RoundedCornerShape(16.dp))
+            .card(RoundedCornerShape(14.dp))
             .background(c.line),
         verticalArrangement = Arrangement.spacedBy(0.5.dp),
         content = content,
@@ -328,18 +384,19 @@ fun GroupRow(
                     onClick()
                 } else Modifier
             )
-            .defaultMinSize(minHeight = 54.dp)
-            .padding(horizontal = 15.dp, vertical = 10.dp),
+            .defaultMinSize(minHeight = 49.dp)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = iconTint)
+        if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = iconTint)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, color = tint, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
-            if (subtitle != null) Text(subtitle, color = c.text3, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+            Text(label, color = tint, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), maxLines = 2)
+            if (subtitle != null) Text(subtitle, color = c.text3, style = MaterialTheme.typography.labelSmall, maxLines = 2)
         }
         if (value != null) Text(
-            value, Modifier.widthIn(max = 180.dp), color = c.text2, style = MaterialTheme.typography.bodyMedium,
+            value, Modifier.widthIn(max = 180.dp), color = c.text2,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End,
         )
         trailing?.invoke()

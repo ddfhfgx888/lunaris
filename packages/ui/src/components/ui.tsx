@@ -318,19 +318,19 @@ export function Popover({ trigger, children, align = 'left', up = false, width =
   );
 }
 
-/** 仅视觉轨道开关，供 MenuItem 内嵌使用（避免在 <button> 内嵌套 <button> 导致双触发） */
+/** 仅视觉轨道开关，供 MenuItem 内嵌使用（Claude / Linear 42×24px 纤细尺寸） */
 export const SwitchThumb = ({ checked }: { checked: boolean }) => (
   <span
     aria-hidden="true"
     className={cx(
-      'relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors duration-150 ease-[var(--lx-ease-out)]',
-      checked ? 'bg-[var(--lx-accent)]' : 'bg-[color-mix(in_srgb,var(--lx-text)_22%,transparent)]',
+      'relative inline-block h-6 w-[42px] shrink-0 rounded-full transition-colors duration-150 ease-[var(--lx-ease-out)]',
+      checked ? 'bg-[var(--lx-accent)]' : 'bg-[color-mix(in_srgb,var(--lx-text)_18%,transparent)]',
     )}
   >
     <span
       className={cx(
-        'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ease-[var(--lx-ease-out)]',
-        checked ? 'translate-x-4' : 'translate-x-0',
+        'absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.22)] transition-transform duration-150 ease-[var(--lx-ease-out)]',
+        checked ? 'translate-x-[18px]' : 'translate-x-0',
       )}
     />
   </span>
@@ -360,14 +360,14 @@ export const Switch = ({ checked, onChange, label }: { checked: boolean; onChang
     aria-label={label}
     onClick={e => { e.stopPropagation(); onChange(!checked); }}
     className={cx(
-      'relative h-5 w-9 shrink-0 rounded-full transition-[background-color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.94]',
-      checked ? 'bg-[var(--lx-accent)]' : 'bg-[color-mix(in_srgb,var(--lx-text)_22%,transparent)]',
+      'relative h-6 w-[42px] shrink-0 rounded-full transition-[background-color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.95]',
+      checked ? 'bg-[var(--lx-accent)]' : 'bg-[color-mix(in_srgb,var(--lx-text)_18%,transparent)]',
     )}
   >
     <span
       className={cx(
-        'absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-150 ease-[var(--lx-ease-out)]',
-        checked ? 'translate-x-4' : 'translate-x-0',
+        'absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.22)] transition-transform duration-150 ease-[var(--lx-ease-out)]',
+        checked ? 'translate-x-[18px]' : 'translate-x-0',
       )}
     />
   </button>

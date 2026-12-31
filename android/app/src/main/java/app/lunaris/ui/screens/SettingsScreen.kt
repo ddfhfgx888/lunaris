@@ -2,7 +2,9 @@ package app.lunaris.ui.screens
 
 import app.lunaris.i18n.tr
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -88,6 +90,7 @@ import app.lunaris.ui.Dest
 import app.lunaris.ui.Phase
 import app.lunaris.ui.chat.ChatUiState
 import app.lunaris.ui.chat.effortLabel
+import app.lunaris.ui.components.ClaudeSwitch
 import app.lunaris.ui.components.Field
 import app.lunaris.ui.components.GroupBlock
 import app.lunaris.ui.components.GroupCard
@@ -528,20 +531,62 @@ fun BillingSettingsScreen(session: Phase.SignedIn, vm: AccountViewModel, onBack:
     Page(tr("账单"), onBack) {
         val pl = app.lunaris.ui.LocalPlan.current
         val regionLabel = if (pl.usageRegion.isBlank() || pl.usageRegion == "global") tr("全球节点 · 全端通用") else tr("{0} 区域 · 全端通用", pl.usageRegion)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(Space.s6), verticalArrangement = Arrangement.spacedBy(Space.s3)) {
-            Text(plan ?: tr("未订阅套餐"), style = MaterialTheme.typography.titleLarge, color = c.text)
-            if (ends != null) Text(tr("到期 {0}", ends.take(10)), style = MaterialTheme.typography.bodyMedium, color = c.text3)
-            app.lunaris.ui.components.PrimaryButton(tr("购买 / 升级套餐"), onBuy, Modifier.fillMaxWidth())
+        val cardBorder = if (c.isDark) c.line else androidx.compose.ui.graphics.Color(0x14141413)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(c.surface)
+                .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        plan ?: tr("未订阅套餐"),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        ),
+                        color = c.text,
+                    )
+                    if (ends != null) {
+                        Text(
+                            tr("到期 {0}", ends.take(10)),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = c.text3,
+                        )
+                    }
+                }
+                if (pl.slug.isNotBlank()) {
+                    Text(
+                        pl.slug.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                        color = c.text2,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(c.subtle)
+                            .border(0.5.dp, cardBorder, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            PrimaryButton(tr("购买 / 升级套餐"), onBuy, Modifier.fillMaxWidth())
             WindowBar(tr("5 小时配额"), pl.windows.fiveHour)
             WindowBar(tr("7 天配额（1W）"), pl.windows.sevenDay)
-            Text(tr("使用区域：{0}（Web / 桌面 / 手机 / CLI）", regionLabel), style = MaterialTheme.typography.bodySmall, color = c.text3)
+            Text(
+                tr("使用区域：{0}（Web / 桌面 / 手机 / CLI）", regionLabel),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                color = c.text3,
+            )
         }
         SectionLabel(tr("额外用量"))
         GroupCard {
             GroupRow(
                 tr("允许使用额外用量"), icon = Icons.Outlined.Bolt,
                 subtitle = tr("套餐窗口配额用完后，自动衔接使用已兑换的额外额度"),
-                trailing = { Switch(pl.extraUsage.enabled, { vm.setAllowExtraUsage(it) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
+                trailing = { ClaudeSwitch(pl.extraUsage.enabled, { vm.setAllowExtraUsage(it) }) },
             )
         }
         val imgRows = listOf(
@@ -566,16 +611,21 @@ fun BillingSettingsScreen(session: Phase.SignedIn, vm: AccountViewModel, onBack:
             }
         }
         SectionLabel(tr("兑换码"))
-        GroupCard {
-            GroupBlock {
-                Field(code, { code = it }, tr("输入兑换码"), Modifier.fillMaxWidth())
-                Spacer(Modifier.height(Space.s3))
-                PrimaryButton(tr("兑换"), { vm.redeem(code) { b -> code = ""; onBalance(b) } }, Modifier.fillMaxWidth(), enabled = code.isNotBlank(), loading = state.redeeming)
-                state.message?.let { Text(it, color = c.success, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Space.s2)) }
-                state.error?.let { Text(it, color = c.danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Space.s2)) }
+        // 单层极简输入框 + 紧凑按钮（去双层套娃边框）
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(code, { code = it }, tr("输入兑换码"), Modifier.weight(1f))
+                PrimaryButton(
+                    tr("兑换"),
+                    { vm.redeem(code) { b -> code = ""; onBalance(b) } },
+                    enabled = code.isNotBlank(),
+                    loading = state.redeeming,
+                )
             }
+            state.message?.let { Text(it, color = c.success, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp)) }
+            state.error?.let { Text(it, color = c.danger, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp)) }
         }
-        Text(tr("套餐、额外用量权益和重置卡可通过在线购买或兑换码获得。"), color = c.text3, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Space.s2))
+        Text(tr("套餐、额外用量权益和重置卡可通过在线购买或兑换码获得。"), color = c.text3, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -695,27 +745,49 @@ fun UsageScreen(session: Phase.SignedIn, vm: AccountViewModel, onBack: () -> Uni
     Page(tr("使用情况"), onBack) {
         val pl = app.lunaris.ui.LocalPlan.current
         val regionLabel = if (pl.usageRegion.isBlank() || pl.usageRegion == "global") tr("全球节点 · 全端通用") else tr("{0} 区域 · 全端通用", pl.usageRegion)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface).padding(Space.s6), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
+        val cardBorder = if (c.isDark) c.line else androidx.compose.ui.graphics.Color(0x14141413)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(c.surface)
+                .border(1.dp, cardBorder, RoundedCornerShape(14.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text(pl.name.ifBlank { tr("当前配额") }, style = MaterialTheme.typography.titleMedium, color = c.text)
+                Text(
+                    pl.name.ifBlank { tr("当前配额") },
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 20.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    ),
+                    color = c.text,
+                )
                 if (pl.slug.isNotBlank()) {
                     Text(
                         pl.slug.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
                         color = c.text2,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c.subtle).padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(c.subtle)
+                            .border(0.5.dp, cardBorder, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
             }
             WindowBar(tr("5 小时配额"), pl.windows.fiveHour)
             WindowBar(tr("7 天配额（1W）"), pl.windows.sevenDay)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(tr("使用区域：{0}（Web / 桌面 / 手机 / CLI）", regionLabel), style = MaterialTheme.typography.bodySmall, color = c.text2)
-                Text(
-                    if (pl.limitsResetAt != null) tr("上次人工重置：{0}", whenText(pl.limitsResetAt)) else tr("配额按滚动窗口自动恢复，不展示明细账单。"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.text3,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tr("使用区域：{0}（Web / 桌面 / 手机 / CLI）", regionLabel), style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp), color = c.text3)
+                if (pl.limitsResetAt != null) {
+                    Text(
+                        tr("上次人工重置：{0}", whenText(pl.limitsResetAt)),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, fontFeatureSettings = "tnum"),
+                        color = c.text3,
+                    )
+                }
             }
         }
         val imgRows = listOf(
@@ -737,14 +809,14 @@ fun UsageScreen(session: Phase.SignedIn, vm: AccountViewModel, onBack: () -> Uni
                 GroupRow(
                     tr("允许使用额外用量"), icon = Icons.Outlined.Bolt,
                     subtitle = tr("仅在 5 小时或 7 天窗口用完时无缝衔接，窗口内正常使用不消耗"),
-                    trailing = { Switch(pl.extraUsage.enabled, { vm.setAllowExtraUsage(it) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent)) },
+                    trailing = { ClaudeSwitch(pl.extraUsage.enabled, { vm.setAllowExtraUsage(it) }) },
                 )
             }
         }
     }
 }
 
-/** 套餐窗口配额：长条百分比（剩余比例）+ 双段「原有 / 翻倍」视觉分段 + 恢复时间提示（用户侧不展示具体金额）。 */
+/** 套餐窗口配额：严格 3 行精简布局（标题+细徽章+剩余% / 5dp 双胶囊同色系进度条 / 单行极简时间提示），全部 tabular-nums。 */
 @Composable
 internal fun WindowBar(label: String, w: app.lunaris.net.PlanWindow) {
     val c = LunarisTheme.colors
@@ -761,71 +833,100 @@ internal fun WindowBar(label: String, w: app.lunaris.net.PlanWindow) {
     val usedInBonus = (ratio - baseShare).coerceAtLeast(0f)
     val baseRemRatio = if (baseShare > 0f) ((baseShare - usedInBase) / baseShare).coerceIn(0f, 1f) else 0f
     val bonusRemRatio = if (bonusShare > 0f) ((bonusShare - usedInBonus) / bonusShare).coerceIn(0f, 1f) else 0f
-    val barTint = when {
-        w.exceeded || ratio >= 0.9f -> c.danger
-        ratio >= 0.7f -> c.warning
-        else -> c.accent
+
+    val trackBg = if (c.isDark) androidx.compose.ui.graphics.Color(0x14FFFFFF) else androidx.compose.ui.graphics.Color(0x0F141413)
+    val baseFill = when {
+        w.exceeded || ratio >= 0.92f -> c.danger
+        ratio >= 0.78f -> c.warning
+        else -> if (c.isDark) androidx.compose.ui.graphics.Color(0xFFE8E6E1) else androidx.compose.ui.graphics.Color(0xFF141413)
     }
-    val boostTint = androidx.compose.ui.graphics.Color(0xFF10B981)
+    val boostTrack = if (c.isDark) androidx.compose.ui.graphics.Color(0x24E08A6A) else androidx.compose.ui.graphics.Color(0xFFF4EFEA)
+    val boostFill = if (c.isDark) androidx.compose.ui.graphics.Color(0xB8E08A6A) else androidx.compose.ui.graphics.Color(0xFFE5A894)
+    val badgeBg = if (c.isDark) androidx.compose.ui.graphics.Color(0x24E08A6A) else androidx.compose.ui.graphics.Color(0xFFF4EFEA)
+    val badgeFg = if (c.isDark) androidx.compose.ui.graphics.Color(0xFFE8A890) else androidx.compose.ui.graphics.Color(0xFF9A4D33)
+    val badgeBorder = if (c.isDark) androidx.compose.ui.graphics.Color(0x38E08A6A) else androidx.compose.ui.graphics.Color(0x2E9A4D33)
     val multStr = if (boostPct % 100 == 0) "${(100 + boostPct) / 100}" else "%.1f".format(java.util.Locale.US, (100 + boostPct) / 100.0)
+
+    fun shortDate(iso: String?): String = whenText(iso).removePrefix("2026-").removePrefix("2027-")
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // 第 1 行：标题 + 细描边小徽章，右侧剩余百分比（tabular-nums）
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = c.text)
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                    color = c.text,
+                )
                 if (hasBoost) {
-                    Text(
-                        if (boostPct == 100) tr("2× 限时翻倍") else tr("{0}× 加成", multStr),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = boostTint,
-                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(boostTint.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
+                    Box(
+                        Modifier
+                            .height(20.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(badgeBg)
+                            .border(0.5.dp, badgeBorder, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (boostPct == 100) tr("2× 限时翻倍") else tr("{0}× 加成", multStr),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                            color = badgeFg,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
             Text(
                 if (w.unlimited) tr("不限") else if (w.exceeded) tr("剩余 0%") else tr("剩余 {0}%", remPct),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    fontFeatureSettings = "tnum",
+                ),
                 color = if (w.exceeded) c.danger else c.text,
             )
         }
+        // 第 2 行：纤细 5dp 双胶囊进度条（无红绿硬撞）
         if (!w.unlimited) {
             Row(
-                Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(c.subtle),
+                Modifier.fillMaxWidth().height(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(baseShare.coerceAtLeast(0.05f)).fillMaxHeight().background(c.subtle)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(baseRemRatio).background(barTint))
+                Box(Modifier.weight(baseShare.coerceAtLeast(0.05f)).fillMaxHeight().clip(RoundedCornerShape(999.dp)).background(trackBg)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(baseRemRatio).clip(RoundedCornerShape(999.dp)).background(baseFill))
                 }
                 if (hasBoost) {
-                    Spacer(Modifier.width(2.dp).fillMaxHeight().background(c.surface))
-                    Box(Modifier.weight(bonusShare.coerceAtLeast(0.05f)).fillMaxHeight().background(boostTint.copy(alpha = 0.18f))) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(bonusRemRatio).background(boostTint))
+                    Box(Modifier.weight(bonusShare.coerceAtLeast(0.05f)).fillMaxHeight().clip(RoundedCornerShape(999.dp)).background(boostTrack)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(bonusRemRatio).clip(RoundedCornerShape(999.dp)).background(boostFill))
                     }
                 }
             }
-            if (hasBoost) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(
-                        if (boostPct == 100) tr("原有基础 · 翻倍加成 (+100%)") else tr("原有基础 · 临时加成 (+{0}%)", boostPct),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = boostTint,
-                    )
-                    if (w.bonusUntil != null) {
-                        Text(tr("{0} 到期", whenText(w.bonusUntil)), style = MaterialTheme.typography.labelSmall, color = c.text3)
-                    }
+            // 第 3 行：单行极简小字（合并翻倍到期与重置时间）
+            val metaParts = buildList {
+                if (hasBoost && w.bonusUntil != null) {
+                    add(tr("翻倍加成至 {0}", shortDate(w.bonusUntil)))
+                } else if (w.exceeded) {
+                    add(tr("已用完"))
+                } else {
+                    add(tr("已用 {0}%", usedPct))
+                }
+                if (w.resetAt != null) {
+                    add(tr("{0} 重置", shortDate(w.resetAt)))
+                } else {
+                    add(tr("当前窗口满额可用"))
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    if (w.exceeded) tr("已用完") else tr("已用 {0}%", usedPct),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (w.exceeded) c.danger else c.text3,
-                )
-                Text(
-                    if (w.resetAt != null) tr("重置提示：{0} 恢复", whenText(w.resetAt)) else tr("当前窗口满额可用"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.text3,
-                )
-            }
+            Text(
+                metaParts.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.5.sp,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = if (w.exceeded) c.danger else c.text3,
+                maxLines = 1,
+            )
         }
     }
 }

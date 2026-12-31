@@ -63,13 +63,22 @@ type Props = {
 const row = '!py-1.5 !gap-2.5 text-[13.5px] leading-5';
 const FLY_W = 232;
 
-/** 带箭头的一行：悬停或点击后在旁边弹出子菜单（触发点感知动画 + 窄屏带返回头部 + 指针移出宽限防误关） */
-function Sub({ id, sub, setSub, icon, title, count, children }: { id: string; sub: string; setSub: (v: string) => void; icon: React.ReactNode; title: string; count?: string; children: React.ReactNode }) {
+/** 带箭头的一行：悬停或点击后在旁边弹出子菜单（共享防抖定时器 + 透明悬停桥接，彻底杜绝跨行移动时旧定时器误关） */
+function Sub({ id, sub, openSub, cancelClose, scheduleClose, icon, title, count, children }: {
+  id: string;
+  sub: string;
+  openSub: (id: string) => void;
+  cancelClose: () => void;
+  scheduleClose: (expectedId?: string, delay?: number) => void;
+  icon: React.ReactNode;
+  title: string;
+  count?: string;
+  children: React.ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  const timer = useRef<number | undefined>(undefined);
   const flyRef = useRef<HTMLDivElement>(null);
   const openedByHover = useRef(false);
-  const [pos, setPos] = useState<{ style: React.CSSProperties; origin: string; narrow: boolean }>({ style: {}, origin: 'top left', narrow: false });
+  const [pos, setPos] = useState<{ style: React.CSSProperties; origin: string; narrow: boolean; flip: boolean }>({ style: {}, origin: 'top left', narrow: false, flip: false });
   const open = sub === id;
   const reduced = useReducedMotion();
 
@@ -82,7 +91,7 @@ function Sub({ id, sub, setSub, icon, title, count, children }: { id: string; su
   }, [open, children]);
 
   const show = (viaHover = false) => {
-    window.clearTimeout(timer.current);
+    cancelClose();
     openedByHover.current = viaHover;
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
@@ -92,6 +101,7 @@ function Sub({ id, sub, setSub, icon, title, count, children }: { id: string; su
         style: { left: 8, width: vw - 16, top: Math.min(r.bottom + 4, vh - 180), maxHeight: Math.max(160, vh - r.bottom - 16) },
         origin: 'top center',
         narrow: true,
+        flip: false,
       });
     } else {
       const flip = r.right + FLY_W + 8 > vw && r.left - FLY_W - 8 > 0;
@@ -100,18 +110,21 @@ function Sub({ id, sub, setSub, icon, title, count, children }: { id: string; su
         style: { left: flip ? r.left - FLY_W - 4 : Math.min(r.right + 4, vw - FLY_W - 8), width: FLY_W, top, maxHeight: vh - top - 12 },
         origin: flip ? 'top right' : 'top left',
         narrow: false,
+        flip,
       });
     }
-    setSub(id);
+    openSub(id);
   };
-  const hide = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => { openedByHover.current = false; setSub(''); }, 200); };
+  const hide = () => {
+    openedByHover.current = false;
+    scheduleClose(id, 260);
+  };
   const canHover = () => typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   return (
     <div ref={ref} onMouseEnter={() => { if (canHover()) show(true); }} onMouseLeave={() => { if (canHover()) hide(); }}>
       <MenuItem className={row} icon={icon} title={title} aria-expanded={open} onClick={() => {
-        if (open && !openedByHover.current) { setSub(''); }
+        if (open && !openedByHover.current) { openSub(''); }
         else { show(false); }
       }}
         right={<span className="inline-flex items-center gap-1 text-xs text-[var(--lx-text-3)]">{count}<ChevronRight size={14} /></span>} />
@@ -128,21 +141,34 @@ function Sub({ id, sub, setSub, icon, title, count, children }: { id: string; su
               animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
               exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
               transition={{ duration: reduced ? 0.1 : 0.14, ease: EASE_OUT }}
-              onMouseEnter={() => window.clearTimeout(timer.current)}
+              onMouseEnter={() => cancelClose()}
               onMouseLeave={() => { if (canHover()) hide(); }}
-              className="lx-pop fixed z-[65] p-1.5 overflow-y-auto overscroll-contain"
-              style={{ ...pos.style, borderRadius: 'var(--lx-radius-card)', transformOrigin: pos.origin }}
+              className="fixed z-[65]"
+              style={{ ...pos.style, transformOrigin: pos.origin }}
             >
-              {pos.narrow && (
-                <button
-                  type="button"
-                  onClick={() => setSub('')}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 mb-1 border-b border-[var(--lx-border)] text-[13px] font-medium text-[var(--lx-text-2)] hover:text-[var(--lx-text)]"
-                >
-                  <ArrowLeft size={14} />{title}
-                </button>
+              {/* 透明桥接层：覆盖父菜单与弹出子菜单之间的间隙，防止鼠标横移/斜移穿过空隙时误触发关闭 */}
+              {!pos.narrow && (
+                <div
+                  aria-hidden
+                  onMouseEnter={() => cancelClose()}
+                  className={cx('absolute top-0 bottom-0 w-3', pos.flip ? '-right-3' : '-left-3')}
+                />
               )}
-              {children}
+              <div
+                className="lx-pop p-1.5 overflow-y-auto overscroll-contain max-h-full"
+                style={{ borderRadius: 'var(--lx-radius-card)', maxHeight: pos.style.maxHeight }}
+              >
+                {pos.narrow && (
+                  <button
+                    type="button"
+                    onClick={() => openSub('')}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 mb-1 border-b border-[var(--lx-border)] text-[13px] font-medium text-[var(--lx-text-2)] hover:text-[var(--lx-text)]"
+                  >
+                    <ArrowLeft size={14} />{title}
+                  </button>
+                )}
+                {children}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>,
@@ -159,9 +185,19 @@ export function PlusMenu(p: Props) {
   const d = p.data;
   const { can, offText } = usePlan();
   const [sub, setSub] = useState('');
+  const closeTimer = useRef<number | undefined>(undefined);
+  const cancelClose = () => { window.clearTimeout(closeTimer.current); };
+  const openSub = (id: string) => { cancelClose(); setSub(id); };
+  const scheduleClose = (expectedId?: string, delay = 260) => {
+    cancelClose();
+    closeTimer.current = window.setTimeout(() => {
+      setSub(cur => (!expectedId || cur === expectedId ? '' : cur));
+    }, delay);
+  };
+  useEffect(() => () => cancelClose(), []);
   const enabledSkills = d.skills.filter(s => s.enabled).length;
   const onConnectors = p.connectors.filter(c => p.mcpIds.includes(c.id)).length;
-  const subProps = { sub, setSub };
+  const subProps = { sub, openSub, cancelClose, scheduleClose };
   const cp = p.code;
   const [gitOpen, setGitOpen] = useState(false);
   const [repo, setRepo] = useState('');
@@ -170,13 +206,13 @@ export function PlusMenu(p: Props) {
   const repoOk = /^https:\/\/\S+$/.test(repo.trim());
   /** 套餐不含的功能：灰字 + “升级”标记，点一下直达 设置 → 套餐与账单 → 购买 */
   const Off = ({ icon, title, f }: { icon: React.ReactNode; title: string; f: string }) => (
-    <MenuItem className={cx(row, 'text-[var(--lx-text-2)]')} icon={icon} title={title} hint={offText(f)} aria-disabled="true" onMouseEnter={() => setSub('')}
-      onClick={() => { setSub(''); openUpgrade(); }} right={<UpgradeChip />} />
+    <MenuItem className={cx(row, 'text-[var(--lx-text-2)]')} icon={icon} title={title} hint={offText(f)} aria-disabled="true" onMouseEnter={() => scheduleClose(undefined, 140)}
+      onClick={() => { openSub(''); openUpgrade(); }} right={<UpgradeChip />} />
   );
   const inp = 'h-8 w-full px-2.5 rounded-lg border border-[var(--lx-border-strong)] bg-[var(--lx-surface)] text-[13.5px] outline-none focus:border-[var(--lx-accent)]';
   return (
     <Popover up width="w-[248px]" trigger={({ open, toggle }) => (
-      <button type="button" aria-label={tr('添加内容与工具')} aria-expanded={open} onClick={() => { setSub(''); toggle(); }}
+      <button type="button" aria-label={tr('添加内容与工具')} aria-expanded={open} onClick={() => { openSub(''); toggle(); }}
         className={cx(
           'grid place-items-center h-9 w-9 rounded-lg text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)] transition-[background-color,color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.94]',
           open && 'bg-[var(--lx-hover)] text-[var(--lx-text)]',
@@ -188,7 +224,7 @@ export function PlusMenu(p: Props) {
     )}>
       {close => (
         <div role="menu" onMouseLeave={() => undefined}>
-          <MenuItem className={row} icon={<Paperclip size={17} />} title={tr('上传或添加文件')} right={<span className="text-xs text-[var(--lx-text-3)]">Ctrl+U</span>} onMouseEnter={() => setSub('')} onClick={() => { close(); p.onPickFile(); }} />
+          <MenuItem className={row} icon={<Paperclip size={17} />} title={tr('上传或添加文件')} right={<span className="text-xs text-[var(--lx-text-3)]">Ctrl+U</span>} onMouseEnter={() => scheduleClose(undefined, 140)} onClick={() => { close(); p.onPickFile(); }} />
           {cp && !cp.started && (can('code')
             ? <Sub id="code" {...subProps} icon={<Code2 size={17} />} title={tr('添加代码')} count={cp.source ? '1' : undefined}>
               <MenuItem className={row} icon={<FileArchive size={16} />} title={tr('上传压缩包')} hint={cp.uploading ? tr('上传中…') : undefined} disabled={cp.uploading}
@@ -251,7 +287,7 @@ export function PlusMenu(p: Props) {
             <Sep />
             <MenuItem className={row} icon={<Layers size={16} />} title={tr('管理设计系统')} onClick={() => { close(); d.onOpenSettings('design'); }} />
           </Sub>
-          <MenuItem className={row} icon={<Puzzle size={17} />} title={tr('添加插件')} onMouseEnter={() => setSub('')} onClick={() => { close(); d.onOpenSettings('plugins'); }} />
+          <MenuItem className={row} icon={<Puzzle size={17} />} title={tr('添加插件')} onMouseEnter={() => scheduleClose(undefined, 140)} onClick={() => { close(); d.onOpenSettings('plugins'); }} />
           {d.persona && (() => {
             const ps = d.persona;
             const label = ps.mode === 'off' ? tr('关闭') : ps.mode === 'preset' ? ps.name : ps.accountName ? tr('跟随账号') : '';
@@ -279,17 +315,17 @@ export function PlusMenu(p: Props) {
               right={d.deviceId === x.id ? <Check size={15} /> : undefined} />)}
           </Sub>
 
-          {p.imageGen && (can('imageGen') ? <MenuItem className={row} icon={<ImagePlus size={17} />} title={tr('生成图片')} onMouseEnter={() => setSub('')} onClick={() => { close(); p.imageGen!.onOpen(); }} right={p.imageGen.active ? <Check size={15} /> : undefined} />
+          {p.imageGen && (can('imageGen') ? <MenuItem className={row} icon={<ImagePlus size={17} />} title={tr('生成图片')} onMouseEnter={() => scheduleClose(undefined, 140)} onClick={() => { close(); p.imageGen!.onOpen(); }} right={p.imageGen.active ? <Check size={15} /> : undefined} />
             : <Off icon={<ImagePlus size={17} />} title={tr('生成图片')} f="imageGen" />)}
-          {p.videoGen && (can('videoGen') ? <MenuItem className={row} icon={<Video size={17} />} title={tr('生成视频')} onMouseEnter={() => setSub('')} onClick={() => { close(); p.videoGen!.onOpen(); }} right={p.videoGen.active ? <Check size={15} /> : undefined} />
+          {p.videoGen && (can('videoGen') ? <MenuItem className={row} icon={<Video size={17} />} title={tr('生成视频')} onMouseEnter={() => scheduleClose(undefined, 140)} onClick={() => { close(); p.videoGen!.onOpen(); }} right={p.videoGen.active ? <Check size={15} /> : undefined} />
             : <Off icon={<Video size={17} />} title={tr('生成视频')} f="videoGen" />)}
 
           <Sep />
-          {p.searchEnabled && (can('webSearch') ? <MenuItem className={row} icon={<Globe size={17} />} title={tr('联网搜索')} hint={tr('本对话')} onMouseEnter={() => setSub('')} onClick={() => p.onSearchMode(nextSearchMode(p.searchMode))} right={<span className="text-xs text-[var(--lx-text-3)]" aria-label={tr('联网搜索：{0}', SEARCH_MODE_LABEL[p.searchMode])}>{SEARCH_MODE_LABEL[p.searchMode]}</span>} />
+          {p.searchEnabled && (can('webSearch') ? <MenuItem className={row} icon={<Globe size={17} />} title={tr('联网搜索')} hint={tr('本对话')} onMouseEnter={() => scheduleClose(undefined, 140)} onClick={() => p.onSearchMode(nextSearchMode(p.searchMode))} right={<span className="text-xs text-[var(--lx-text-3)]" aria-label={tr('联网搜索：{0}', SEARCH_MODE_LABEL[p.searchMode])}>{SEARCH_MODE_LABEL[p.searchMode]}</span>} />
             : <Off icon={<Globe size={17} />} title={tr('联网搜索')} f="webSearch" />)}
 
           <Sep />
-          {can('research') || !p.researchEnabled ? <MenuItem className={row} icon={<Telescope size={17} />} title={tr('研究')} hint={p.researchEnabled ? tr('本对话') : undefined} onMouseEnter={() => setSub('')} onClick={() => p.researchEnabled && p.onResearch(!p.research)}
+          {can('research') || !p.researchEnabled ? <MenuItem className={row} icon={<Telescope size={17} />} title={tr('研究')} hint={p.researchEnabled ? tr('本对话') : undefined} onMouseEnter={() => scheduleClose(undefined, 140)} onClick={() => p.researchEnabled && p.onResearch(!p.research)}
             right={p.researchEnabled ? (p.research ? <Check size={15} /> : undefined) : <Soon />} />
             : <Off icon={<Telescope size={17} />} title={tr('研究')} f="research" />}
           <Sub id="memory" {...subProps} icon={<Brain size={17} />} title={tr('记忆')} count={d.temporary?.on ? tr('临时对话') : d.memory ? tr('开') : tr('关')}>
