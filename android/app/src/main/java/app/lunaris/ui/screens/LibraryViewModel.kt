@@ -40,6 +40,7 @@ data class LibraryState(
     val artifacts: List<ArtifactEntry>? = null,
     val memoryOn: Boolean = true,
     val shared: List<app.lunaris.net.SharedArtifact>? = null,
+    val sites: List<app.lunaris.net.HostedSite>? = null,
     val plugins: List<app.lunaris.net.Plugin>? = null,
     val busy: Boolean = false,
 )
@@ -110,6 +111,44 @@ class LibraryViewModel(private val api: LunarisApi) : ViewModel() {
 
     // ---- Artifacts 总览：汇总最近 20 个对话里的 artifact ----
     fun loadShared() = run { _state.update { it.copy(shared = api.sharedArtifacts()) } }
+    fun loadSites() = run { _state.update { it.copy(sites = api.hostedSites("all")) } }
+    fun toggleSitePublished(site: app.lunaris.net.HostedSite) = run(true) {
+        api.patchHostedSite(site.id, app.lunaris.net.HostedSitePatchReq(published = !site.published))
+        _state.update { it.copy(sites = api.hostedSites("all")) }
+        _toast.tryEmit(if (!site.published) tr("站点已上线") else tr("站点已下线"))
+    }
+    fun updateSiteSharing(site: app.lunaris.net.HostedSite, visibility: String, emails: List<String>) = run(true) {
+        val shares = emails.map { it.trim().lowercase() }.filter { it.contains("@") }.distinct()
+            .map { app.lunaris.net.HostedSiteShare(targetType = "email", targetValue = it, role = "viewer") }
+        api.patchHostedSite(site.id, app.lunaris.net.HostedSitePatchReq(visibility = visibility, shares = shares))
+        _state.update { it.copy(sites = api.hostedSites("all")) }
+        _toast.tryEmit(tr("站点分享设置已保存"))
+    }
+    fun deleteSite(id: String) = run(true) {
+        api.deleteHostedSite(id)
+        _state.update { it.copy(sites = api.hostedSites("all")) }
+        _toast.tryEmit(tr("已删除站点"))
+    }
+    fun publishArtifactSite(entry: ArtifactEntry, visibility: String = "link", onPublished: (app.lunaris.net.HostedSite) -> Unit = {}) = run(true) {
+        val rt = when (entry.artifact.type.lowercase()) {
+            "svg", "markdown", "html" -> entry.artifact.type.lowercase()
+            else -> "html"
+        }
+        val site = api.createHostedSite(
+            app.lunaris.net.HostedSiteCreateReq(
+                chatId = entry.chatId,
+                artifactIdentifier = entry.artifact.identifier,
+                title = entry.artifact.title.ifBlank { tr("未命名站点") },
+                runtime = rt,
+                content = entry.artifact.content,
+                visibility = visibility,
+                published = true,
+            ),
+        )
+        _state.update { it.copy(sites = api.hostedSites("all")) }
+        _toast.tryEmit(tr("站点已发布：{0}", site.url))
+        onPublished(site)
+    }
     fun loadPlugins() = run { _state.update { it.copy(plugins = api.plugins()) } }
     fun setPlugin(id: String, on: Boolean) = run(true) {
         if (on) api.installPlugin(id) else api.uninstallPlugin(id)

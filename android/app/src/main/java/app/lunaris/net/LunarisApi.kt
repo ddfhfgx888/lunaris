@@ -244,6 +244,11 @@ class LunarisApi(val client: ApiClient) {
     suspend fun remoteAudit(before: Long? = null): RemoteAuditList = client.get("/me/remote-audit?limit=50" + (before?.let { "&before=$it" } ?: ""))
     suspend fun plan(): PlanInfo = client.get("/me/plan")
     suspend fun projectList(): List<Project> = client.get<DataList<Project>>("/projects").data
+    // ---- 托管站点 ----
+    suspend fun hostedSites(scope: String = "all"): List<HostedSite> = client.get<DataList<HostedSite>>("/sites?scope=$scope").data
+    suspend fun createHostedSite(req: HostedSiteCreateReq): HostedSite = client.call<HostedSiteResp, HostedSiteCreateReq>("/sites", HttpMethod.Post, req).site
+    suspend fun patchHostedSite(id: String, req: HostedSitePatchReq): HostedSite = client.call<HostedSiteResp, HostedSitePatchReq>("/sites/$id", HttpMethod.Patch, req).site
+    suspend fun deleteHostedSite(id: String) { client.download("/sites/$id", HttpMethod.Delete) }
     suspend fun createProject(i: ProjectIn) = client.call<IdResp, ProjectIn>("/projects", HttpMethod.Post, i)
     /** [clearCode]：明确传 code: null 取消关联；空字段默认不发送，服务端会当成“不改”。 */
     suspend fun patchProject(id: String, i: ProjectIn, clearCode: Boolean = false) {

@@ -5,6 +5,7 @@ import (
 	"html"
 	"log"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -110,33 +111,85 @@ func maskEmail(e string) string {
 
 func htmlEsc(s string) string { return html.EscapeString(s) }
 
-// mailHTML：简单的邮件 HTML 外壳（内联样式，兼容主流邮箱客户端）。body 须已转义。
+// mailHTML：高质感暖石色邮件外壳（table 布局 + 全内联 CSS，兼容 Gmail / Apple Mail / Outlook / QQ 邮箱）。body 须已转义。
 func mailHTML(brand, title, body string) string {
-	return `<!doctype html><html><body style="margin:0;padding:24px;background:#f5f5f4;font-family:-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;color:#191919">` +
-		`<div style="max-width:480px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:28px">` +
-		`<div style="font-size:18px;font-weight:600;margin-bottom:16px">` + htmlEsc(brand) + `</div>` +
-		`<div style="font-size:16px;font-weight:600;margin-bottom:12px">` + htmlEsc(title) + `</div>` +
-		`<div style="font-size:14px;line-height:1.7">` + body + `</div>` +
-		`<div style="margin-top:24px;font-size:12px;color:#737373">这是一封系统邮件，请勿直接回复。如果不是你本人操作，请忽略本邮件。</div>` +
-		`</div></body></html>`
+	return mailHTMLWithOpts(brand, title, body, "", "这是一封系统邮件，请勿直接回复。如果不是你本人操作，请忽略本邮件。")
+}
+
+func mailHTMLWithOpts(brand, title, body, badge, footer string) string {
+	if strings.TrimSpace(brand) == "" {
+		brand = "Lunaris"
+	}
+	badgeHTML := ""
+	if strings.TrimSpace(badge) != "" {
+		badgeHTML = `<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#F6ECE7;color:#B45331;font-size:11px;font-weight:600;letter-spacing:0.4px;margin-bottom:14px">` + htmlEsc(badge) + `</span>`
+	}
+	return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>` + htmlEsc(title) + `</title></head>` +
+		`<body style="margin:0;padding:0;background-color:#F5F3EE;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;color:#1C1917;-webkit-font-smoothing:antialiased">` +
+		`<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F5F3EE;padding:36px 16px">` +
+		`<tr><td align="center">` +
+		`<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E7E2D8;border-radius:20px;overflow:hidden;box-shadow:0 8px 28px rgba(28,25,23,0.06)">` +
+		`<tr><td style="height:4px;background:linear-gradient(90deg,#C96442 0%,#DF8965 55%,#E9C6B2 100%);font-size:0;line-height:0">&nbsp;</td></tr>` +
+		`<tr><td style="padding:28px 32px 0 32px">` +
+		`<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>` +
+		`<td style="width:32px;height:32px;border-radius:9px;background:#FAF8F4;border:1px solid #E5DFD5;text-align:center;vertical-align:middle;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:17px;color:#1C1917">L<span style="color:#C96442">.</span></td>` +
+		`<td style="padding-left:10px;font-family:Georgia,'Times New Roman',serif;font-size:20px;font-weight:600;letter-spacing:-0.2px;color:#1C1917">` + htmlEsc(brand) + `</td>` +
+		`</tr></table>` +
+		`</td></tr>` +
+		`<tr><td style="padding:22px 32px 28px 32px">` +
+		badgeHTML +
+		`<h1 style="margin:0 0 14px 0;font-family:Georgia,'PingFang SC','Microsoft YaHei',serif;font-size:22px;line-height:1.35;font-weight:600;color:#1C1917">` + htmlEsc(title) + `</h1>` +
+		`<div style="font-size:15px;line-height:1.75;color:#3F3B36">` + body + `</div>` +
+		`</td></tr>` +
+		`<tr><td style="padding:18px 32px 24px 32px;background-color:#FAF8F4;border-top:1px solid #EFECE6">` +
+		`<div style="font-size:12px;line-height:1.65;color:#78716C">` + htmlEsc(footer) + `</div>` +
+		`<div style="margin-top:8px;font-size:11px;color:#A8A29E">© ` + htmlEsc(brand) + ` · Powered by Lunaris Cloud</div>` +
+		`</td></tr>` +
+		`</table>` +
+		`</td></tr></table></body></html>`
+}
+
+// supportThreadMailHTML：邮件客服（AI 自动回复 / 转人工确认 / 人工坐席回信）专属精美模板。
+func supportThreadMailHTML(brand string, ticketNo int64, subject, senderLabel, queueLabel, bodyText, footerNote string) string {
+	badge := "工单 #" + strconv.FormatInt(ticketNo, 10)
+	if strings.TrimSpace(queueLabel) != "" {
+		badge += " · " + queueLabel
+	}
+	safeLines := strings.ReplaceAll(htmlEsc(strings.TrimSpace(bodyText)), "\n", "<br>")
+	body := `<div style="margin:0 0 16px 0;padding:12px 14px;border-radius:12px;background:#FAF8F4;border:1px solid #ECE7DE">` +
+		`<div style="font-size:12px;color:#78716C;margin-bottom:4px">处理方</div>` +
+		`<div style="font-size:14px;font-weight:600;color:#1C1917">` + htmlEsc(senderLabel) + `</div>` +
+		`</div>` +
+		`<div style="padding:18px 20px;border-radius:14px;background:#FFFFFF;border:1px solid #EAE5DC;font-size:15px;line-height:1.8;color:#292524">` + safeLines + `</div>` +
+		`<p style="margin:18px 0 0 0;font-size:13px;color:#78716C">直接回复本邮件即可在同一工单线程中继续沟通，无需重新开单。</p>`
+	if strings.TrimSpace(footerNote) == "" {
+		footerNote = "您收到此邮件是因为您联系了 " + brand + " 客户支持（support@lunariscloud.com）。"
+	}
+	return mailHTMLWithOpts(brand, subject, body, badge, footerNote)
 }
 
 var codePurposeText = map[string]string{
 	"register": "注册账号", "login": "登录", "reset": "重置密码", "verify": "验证邮箱",
 }
 
-// codeMail 生成验证码邮件。resetLink 非空时附“打开重置页面”的链接（链接里不含验证码）。
+// codeMail 生成精美验证码邮件。resetLink 非空时附主按钮链接（链接里不含验证码）。
 func codeMail(brand, to, purpose, code, resetLink string) mailer.Message {
 	what := codePurposeText[purpose]
+	if what == "" {
+		what = "安全验证"
+	}
 	subject := brand + " " + what + "验证码：" + code
 	text := "你正在" + what + "，验证码是：" + code + "\n\n10 分钟内有效，只能使用一次。请勿把验证码告诉任何人。\n"
-	body := `<p>你正在` + htmlEsc(what) + `，验证码是：</p>` +
-		`<p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:12px 0">` + htmlEsc(code) + `</p>` +
-		`<p>10 分钟内有效，只能使用一次。请勿把验证码告诉任何人。</p>`
+	body := `<p style="margin:0 0 16px 0">你正在进行 <strong>` + htmlEsc(what) + `</strong> 操作，请使用以下 6 位一次性安全验证码完成验证：</p>` +
+		`<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:18px 0 20px 0"><tr><td align="center" style="padding:22px 16px;background-color:#FAF8F4;border:1px solid #E7E1D6;border-radius:14px">` +
+		`<div style="font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:#1C1917;padding-left:10px">` + htmlEsc(code) + `</div>` +
+		`<div style="margin-top:8px;font-size:12px;color:#78716C">10 分钟内有效 · 仅限单次使用</div>` +
+		`</td></tr></table>` +
+		`<p style="margin:0;font-size:13.5px;color:#57534E">为了保护你的账号安全，请勿将此验证码泄露给任何人。</p>`
 	if resetLink != "" {
 		text += "\n打开重置页面：" + resetLink + "\n"
-		body += `<p><a href="` + htmlEsc(resetLink) + `" style="color:#c96442">打开重置密码页面</a></p>`
+		body += `<div style="margin-top:22px"><a href="` + htmlEsc(resetLink) + `" style="display:inline-block;padding:11px 22px;border-radius:999px;background-color:#1C1917;color:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none">打开重置密码页面</a></div>`
 	}
 	text += "\n如果不是你本人操作，请忽略本邮件。\n— " + brand
-	return mailer.Message{To: to, Subject: subject, Text: text, HTML: mailHTML(brand, what+"验证码", body)}
+	return mailer.Message{To: to, Subject: subject, Text: text, HTML: mailHTMLWithOpts(brand, what+"验证码", body, "安全验证", "这是一封系统安全邮件，请勿直接回复。如果不是你本人操作，请忽略本邮件。")}
 }

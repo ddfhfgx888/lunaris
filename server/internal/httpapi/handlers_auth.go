@@ -279,6 +279,22 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "auth."+status, "账号不可用（待审核或已停用）")
 		return
 	}
+	// 风控自适应校验：高风险账号且平台已开启邮件服务时，要求补充邮箱一次性验证码
+	var pol protection
+	if s.loadSetting(r.Context(), protectionKey, &pol) && pol.Enabled && !pol.Observe && s.emailEnabled(r.Context()) {
+		sc := pol.normalizedScoring()
+		riskScore := s.userAutoRiskScore(r.Context(), id, sc, pol.currentBenefit(id))
+		if sc.AutoThrottleAt > 0 && riskScore >= sc.AutoThrottleAt {
+			if strings.TrimSpace(c.EmailCode) == "" {
+				writeErr(w, http.StatusUnauthorized, "auth.email_code_required", "检测到登录环境存在风控风险，请完成邮箱验证码验证")
+				return
+			}
+			if err := s.consumeEmailCode(r.Context(), c.Email, "login", c.EmailCode); err != nil {
+				writeAuthErr(w, err)
+				return
+			}
+		}
+	}
 	if totpEnabled {
 		if strings.TrimSpace(c.TotpCode) == "" {
 			writeErr(w, http.StatusUnauthorized, "auth.totp_required", "该账号已启用两步验证，请输入 6 位动态验证码或备用恢复码")

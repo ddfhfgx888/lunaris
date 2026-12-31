@@ -21,7 +21,8 @@ const supportTicketSelect = `
 	t.guest_email, t.guest_name, t.source, t.category, t.subject, t.status, t.handler_mode,
 	COALESCE(t.assigned_agent_id::text,''), COALESCE(a.display_name,''), COALESCE(a.avatar_url,''), t.priority, t.handoff_summary,
 	t.rating, t.rating_note, t.last_message_preview, t.last_message_at,
-	t.unread_for_agent, t.unread_for_user, t.created_at, t.updated_at, t.closed_at
+	t.unread_for_agent, t.unread_for_user, t.created_at, t.updated_at, t.closed_at,
+	t.automation_status, t.queue, t.intent, t.intent_confidence, t.email_from, t.email_last_message_id
 	FROM support_tickets t
 	LEFT JOIN users u ON u.id=t.user_id
 	LEFT JOIN support_agents a ON a.id=t.assigned_agent_id`
@@ -40,6 +41,9 @@ type supportTicketRow struct {
 	UnreadForAgent, UnreadForUser                           int
 	CreatedAt, UpdatedAt                                    time.Time
 	ClosedAt                                                *time.Time
+	AutomationStatus, Queue, Intent                         string
+	IntentConfidence                                        float64
+	EmailFrom, EmailLastMessageID                           string
 }
 
 func scanSupportTicket(scan func(dest ...any) error) (*supportTicketRow, error) {
@@ -50,8 +54,25 @@ func scanSupportTicket(scan func(dest ...any) error) (*supportTicketRow, error) 
 		&t.AssignedAgentID, &t.AssignedAgentName, &t.AssignedAgentAvatar, &t.Priority, &t.HandoffSummary,
 		&t.Rating, &t.RatingNote, &t.LastMessagePreview, &t.LastMessageAt,
 		&t.UnreadForAgent, &t.UnreadForUser, &t.CreatedAt, &t.UpdatedAt, &t.ClosedAt,
+		&t.AutomationStatus, &t.Queue, &t.Intent, &t.IntentConfidence, &t.EmailFrom, &t.EmailLastMessageID,
 	)
 	return t, err
+}
+
+func effectiveAutomationStatus(status, handlerMode, saved string) string {
+	if status == "resolved" || status == "closed" {
+		return status
+	}
+	if saved != "" {
+		return saved
+	}
+	if status == "waiting_human" {
+		return "pending_human"
+	}
+	if handlerMode == "human" {
+		return "human_handling"
+	}
+	return "ai_handling"
 }
 
 func (t *supportTicketRow) json(forStaff bool) map[string]any {
@@ -80,6 +101,12 @@ func (t *supportTicketRow) json(forStaff bool) map[string]any {
 		"createdAt":              t.CreatedAt,
 		"updatedAt":              t.UpdatedAt,
 		"closedAt":               t.ClosedAt,
+		"automationStatus":       effectiveAutomationStatus(t.Status, t.HandlerMode, t.AutomationStatus),
+		"queue":                  t.Queue,
+		"intent":                 t.Intent,
+		"intentConfidence":       t.IntentConfidence,
+		"emailFrom":              t.EmailFrom,
+		"emailLastMessageId":     t.EmailLastMessageID,
 	}
 	if forStaff {
 		m["handoffSummary"] = t.HandoffSummary
@@ -96,7 +123,7 @@ func (s *Server) loadSupportMessages(ctx context.Context, ticketID string, inclu
 	rows, err := s.DB.Query(ctx, `
 		SELECT m.id::text, m.sender_type, m.sender_id, m.sender_name,
 		       CASE WHEN m.sender_type='agent' THEN COALESCE(a.avatar_url,'') ELSE '' END,
-		       m.content, m.internal_note, m.tool_actions, m.created_at
+		       m.content, m.internal_note, m.tool_actions, m.email_message_id, m.email_attachments, m.created_at
 		FROM support_messages m
 		LEFT JOIN support_agents a ON m.sender_type='agent' AND m.sender_id = a.id::text
 		WHERE `+cond+` ORDER BY m.created_at ASC LIMIT 300`, ticketID)
@@ -106,26 +133,32 @@ func (s *Server) loadSupportMessages(ctx context.Context, ticketID string, inclu
 	defer rows.Close()
 	out := []map[string]any{}
 	for rows.Next() {
-		var id, st, sid, sname, savatar, content string
+		var id, st, sid, sname, savatar, content, emailMID string
 		var internal bool
-		var toolsRaw json.RawMessage
+		var toolsRaw, attRaw json.RawMessage
 		var at time.Time
-		if rows.Scan(&id, &st, &sid, &sname, &savatar, &content, &internal, &toolsRaw, &at) == nil {
+		if rows.Scan(&id, &st, &sid, &sname, &savatar, &content, &internal, &toolsRaw, &emailMID, &attRaw, &at) == nil {
 			var tools any = []any{}
 			if len(toolsRaw) > 0 {
 				_ = json.Unmarshal(toolsRaw, &tools)
 			}
+			var atts any = []any{}
+			if len(attRaw) > 0 {
+				_ = json.Unmarshal(attRaw, &atts)
+			}
 			out = append(out, map[string]any{
-				"id":              id,
-				"ticketId":        ticketID,
-				"senderType":      st,
-				"senderId":        sid,
-				"senderName":      sname,
-				"senderAvatarUrl": savatar,
-				"content":         content,
-				"internalNote":    internal,
-				"toolActions":     tools,
-				"createdAt":       at,
+				"id":               id,
+				"ticketId":         ticketID,
+				"senderType":       st,
+				"senderId":         sid,
+				"senderName":       sname,
+				"senderAvatarUrl":  savatar,
+				"content":          content,
+				"internalNote":     internal,
+				"toolActions":      tools,
+				"emailMessageId":   emailMID,
+				"emailAttachments": atts,
+				"createdAt":        at,
 			})
 		}
 	}

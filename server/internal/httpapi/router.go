@@ -106,6 +106,15 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 	r.Use(middleware.RequestID, realIP(d.TrustedProxies), middleware.Recoverer, s.trackRequest, i18n.Middleware, withClient)
 	r.Get("/healthz", s.healthzHandler)
 	r.Get("/readyz", s.readyzHandler)
+	if d.DB != nil {
+		// 托管站点公开/鉴权访问路径：/s/{slug}
+		r.Get("/s/{slug}", s.serveHostedSite)
+		r.Head("/s/{slug}", s.serveHostedSite)
+		r.Get("/s/{slug}/*", s.serveHostedSite)
+		r.Head("/s/{slug}/*", s.serveHostedSite)
+		// Cloudflare Email Worker 入站邮件客服 Webhook
+		r.Post("/api/webhooks/email-inbound", s.handleEmailInboundWebhook)
+	}
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -130,6 +139,7 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 		r.Head("/brand/assets/{id}", s.serveBrandAsset)
 		r.Post("/webhooks/renewal/stripe", s.renewalHook)
 		r.Post("/webhooks/office/dingtalk", s.dingInbound)
+		r.Post("/webhooks/email-inbound", s.handleEmailInboundWebhook)
 		r.Post("/webhooks/card-platform/{id}", s.handleIntegrationWebhook)
 		r.Post("/webhooks/payment/{provider}/{id}", s.handleIntegrationWebhook)
 		r.Get("/webhooks/payment/{provider}/{id}", s.handleIntegrationWebhook)
@@ -174,6 +184,7 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 			r.With(requireSupportPerm("kb:manage")).Delete("/quick-replies/{id}", s.deleteSupportQuickReply)
 			r.With(requireSupportPerm("kb:manage")).Post("/quick-replies/restore-presets", s.restoreSupportPresetTemplates)
 		})
+		r.Post("/auth/identify", s.authIdentify)
 		r.Post("/auth/register", s.register)
 		r.Post("/auth/login", s.login)
 		r.Post("/auth/refresh", s.refresh)
@@ -182,6 +193,10 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 		r.Head("/avatars/{publicId}", s.serveAvatar)
 		r.Get("/invites/{code}", s.publicInvite)       // 注册页校验邀请码（公开，见 invites.go）
 		r.Get("/shares/{token}", s.getPublicChatShare) // 公开只读对话分享快照（见 chat_share.go）
+		r.Get("/sites/view/{slug}", s.serveHostedSite)
+		r.Head("/sites/view/{slug}", s.serveHostedSite)
+		r.Get("/sites/view/{slug}/*", s.serveHostedSite)
+		r.Head("/sites/view/{slug}/*", s.serveHostedSite)
 		s.authExtraPublicRoutes(r)                     // 邮箱验证码、找回密码、第三方登录（auth_routes.go）
 		// 客户端更新：公开接口，不需要登录
 		r.Get("/downloads", s.listDownloads)
@@ -273,6 +288,13 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 			r.Put("/me/git", s.putGit)
 			r.Delete("/me/git", s.deleteGit)
 			r.Get("/artifacts", s.listArtifacts)
+			r.Get("/sites/config", s.getHostedSitesConfig)
+			r.Get("/sites", s.listHostedSites)
+			r.Post("/sites", s.createHostedSite)
+			r.Get("/sites/{id}", s.getHostedSite)
+			r.Patch("/sites/{id}", s.updateHostedSite)
+			r.Delete("/sites/{id}", s.deleteHostedSite)
+			r.Post("/sites/{id}/republish", s.republishHostedSite)
 			r.Get("/memories", s.listMemories)
 			r.Post("/memories", s.createMemory)
 			r.Post("/memories/import", s.importMemories)
@@ -417,6 +439,16 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 				r.Put("/storage", s.putStorageSettings)
 				r.Post("/storage/test", s.testStorageSettings)
 				r.Get("/cluster/status", s.getClusterStatus)
+				r.Get("/sites/settings", s.adminGetSiteSettings)
+				r.Put("/sites/settings", s.adminPutSiteSettings)
+				r.Get("/sites/nodes", s.adminListSiteNodes)
+				r.Post("/sites/nodes", s.adminCreateSiteNode)
+				r.Patch("/sites/nodes/{id}", s.adminPatchSiteNode)
+				r.Delete("/sites/nodes/{id}", s.adminDeleteSiteNode)
+				r.Post("/sites/nodes/{id}/test", s.adminTestSiteNode)
+				r.Get("/sites", s.adminListHostedSites)
+				r.Patch("/sites/{id}", s.adminPatchHostedSite)
+				r.Delete("/sites/{id}", s.adminDeleteHostedSite)
 				r.Get("/cluster/jobs", s.listClusterJobs)
 				r.Post("/cluster/jobs/{id}/retry", s.retryClusterJob)
 				r.Post("/cluster/jobs/{id}/cancel", s.cancelClusterJob)

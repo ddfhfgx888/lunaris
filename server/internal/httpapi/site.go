@@ -27,7 +27,7 @@ func WithSite(d Deps, webDir string, next http.Handler) http.Handler {
 	dir := filepath.Join(webDir, "site")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if r.Method != http.MethodGet && r.Method != http.MethodHead || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/v1/") {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/v1/") || strings.HasPrefix(p, "/s/") {
 			next.ServeHTTP(w, r)
 			return
 		}

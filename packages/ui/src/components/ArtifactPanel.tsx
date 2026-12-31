@@ -1,8 +1,9 @@
 import { tr } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, ChevronLeft, ChevronRight, Copy, Download, Share2, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Download, Globe, Share2, X } from 'lucide-react';
 import { previewDoc, type Artifact } from '../lib/artifacts';
+import { PublishSiteModal } from './HostedSites';
 import { Markdown } from './Markdown';
 import { SandboxFrame } from './SandboxFrame';
 import { useCopied } from '../lib/copy';
@@ -10,11 +11,12 @@ import { EASE_DRAWER, useEscapeLayer, useMediaQuery, useReducedMotion } from '..
 import { IconButton, cx } from './ui';
 
 // 右侧 Artifacts 面板：同一 identifier 的多次输出就是版本；桌面端支持拖拽左缘平滑调宽。
-export function ArtifactPanel({ versions, onClose, onShare }: { versions: Artifact[]; onClose: () => void; onShare?: (identifier: string) => void }) {
+export function ArtifactPanel({ versions, chatId, onClose, onShare }: { versions: Artifact[]; chatId?: string; onClose: () => void; onShare?: (identifier: string) => void }) {
   const [idx, setIdx] = useState(versions.length - 1);
   const [tab, setTab] = useState<'preview' | 'code'>('preview');
   const [widthPx, setWidthPx] = useState<number | null>(null);
   const [resizing, setResizing] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const asideRef = useRef<HTMLElement>(null);
   const { done: copied, copy: copyArt } = useCopied();
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -124,6 +126,11 @@ export function ArtifactPanel({ versions, onClose, onShare }: { versions: Artifa
         <IconButton label={copied ? tr('已复制') : tr('复制')} className="@max-md:order-2" onClick={copy}>
           {copied ? <Check size={16} className="text-[var(--lx-success)]" /> : <Copy size={16} />}
         </IconButton>
+        {canPreview && (
+          <IconButton label={tr('发布为托管站点')} className="@max-md:order-2" onClick={() => setPublishing(true)}>
+            <Globe size={16} />
+          </IconButton>
+        )}
         {onShare && <IconButton label={tr('分享给同事')} className="@max-md:order-2" onClick={() => onShare(a.identifier)}><Share2 size={16} /></IconButton>}
         <IconButton label={tr('下载')} className="@max-md:order-2" onClick={download}><Download size={16} /></IconButton>
         <IconButton label={tr('关闭面板')} onClick={onClose}><X size={18} /></IconButton>
@@ -139,6 +146,13 @@ export function ArtifactPanel({ versions, onClose, onShare }: { versions: Artifa
           <pre className="p-5 text-sm font-mono whitespace-pre-wrap break-words">{a.content}</pre>
         )}
       </div>
+      {publishing && (
+        <PublishSiteModal
+          initial={{ chatId, artifactIdentifier: a.identifier, title: a.title, runtime: a.type, content: a.content }}
+          onClose={() => setPublishing(false)}
+          onSaved={site => { window.open(site.url, '_blank', 'noopener,noreferrer'); }}
+        />
+      )}
     </motion.aside>
   );
 }

@@ -67,7 +67,12 @@ func (s *Server) adminSupportPermissions(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) adminGetSupportSettings(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, s.supportCfg(r.Context()))
+	cfg := s.supportCfg(r.Context())
+	cfg.EmailWebhookSecretEnc = ""
+	cfg.ResendAPIKeyEnc = ""
+	cfg.EmailWebhookSecret = ""
+	cfg.ResendAPIKey = ""
+	writeJSON(w, http.StatusOK, cfg)
 }
 
 func (s *Server) adminPutSupportSettings(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +104,29 @@ func (s *Server) adminPutSupportSettings(w http.ResponseWriter, r *http.Request)
 	if in.AIDailyBudget <= 0 {
 		in.AIDailyBudget = cur.AIDailyBudget
 	}
+	// 邮件自动化敏感密钥加密留存，不落明文
+	in.EmailWebhookSecretEnc = cur.EmailWebhookSecretEnc
+	if strings.TrimSpace(in.EmailWebhookSecret) != "" && s.Vault != nil {
+		in.EmailWebhookSecretEnc = s.seal(strings.TrimSpace(in.EmailWebhookSecret))
+	}
+	in.EmailWebhookSecret = ""
+	in.ResendAPIKeyEnc = cur.ResendAPIKeyEnc
+	if strings.TrimSpace(in.ResendAPIKey) != "" && s.Vault != nil {
+		in.ResendAPIKeyEnc = s.seal(strings.TrimSpace(in.ResendAPIKey))
+	}
+	in.ResendAPIKey = ""
+	if strings.TrimSpace(in.SupportFromEmail) == "" {
+		in.SupportFromEmail = cur.SupportFromEmail
+	}
+	if strings.TrimSpace(in.SupportFromName) == "" {
+		in.SupportFromName = cur.SupportFromName
+	}
+	if in.EmailIntentThreshold <= 0 || in.EmailIntentThreshold > 1 {
+		in.EmailIntentThreshold = cur.EmailIntentThreshold
+	}
+	if in.EmailAutoReplyEnabled == nil {
+		in.EmailAutoReplyEnabled = cur.EmailAutoReplyEnabled
+	}
 	b, _ := json.Marshal(in)
 	if _, err := s.DB.Exec(r.Context(), `
 		INSERT INTO settings (key, value, updated_at) VALUES ('support', $1::jsonb, now())
@@ -106,8 +134,13 @@ func (s *Server) adminPutSupportSettings(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusInternalServerError, "internal", "保存客服设置失败")
 		return
 	}
-	s.audit(r, "support.settings_update", "setting", "support", map[string]any{"enabled": in.Enabled, "aiEnabled": in.AIEnabled, "aiModel": in.AIModel})
-	writeJSON(w, http.StatusOK, s.supportCfg(r.Context()))
+	s.audit(r, "support.settings_update", "setting", "support", map[string]any{"enabled": in.Enabled, "aiEnabled": in.AIEnabled, "aiModel": in.AIModel, "emailInbound": in.EmailInboundEnabled})
+	out := s.supportCfg(r.Context())
+	out.EmailWebhookSecretEnc = ""
+	out.ResendAPIKeyEnc = ""
+	out.EmailWebhookSecret = ""
+	out.ResendAPIKey = ""
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) adminListSupportAgents(w http.ResponseWriter, r *http.Request) {

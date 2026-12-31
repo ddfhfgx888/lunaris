@@ -1,0 +1,24 @@
+name = "lunaris-email-support-worker"
+main = "src/index.ts"
+compatibility_date = "2025-02-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Lunaris 后端入站邮件 Webhook 地址
+LUNARIS_WEBHOOK_URL = "https://www.lunariscloud.com/api/webhooks/email-inbound"
+# 推送失败或解析异常时的兜底人工转发邮箱（需先在 Cloudflare Email Routing -> Destination addresses 验证）
+FALLBACK_EMAIL = "ops-fallback@lunariscloud.com"
+# 单附件体积上限（字节），默认 5MB；超出后若绑定了 R2 则转存 R2 返回链接，否则过滤并在工单中标注
+MAX_ATTACHMENT_BYTES = "5242880"
+# 可选：R2 公开访问域名（例如 https://attachments.lunariscloud.com）；留空时若绑定 R2 仅记录对象 key
+R2_PUBLIC_BASE_URL = ""
+# Webhook 请求超时（毫秒）
+WEBHOOK_TIMEOUT_MS = "15000"
+
+# 可选：如需将 >5MB 大附件自动转存至 Cloudflare R2 并附带下载链接，取消以下注释并创建对应 Bucket
+# [[r2_buckets]]
+# binding = "ATTACHMENTS_BUCKET"
+# bucket_name = "lunaris-support-attachments"
+
+# 请使用 wrangler secret 命令注入敏感密钥（切勿写入本文件）：
+#   npx wrangler secret put LUNARIS_WEBHOOK_SECRET

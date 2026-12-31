@@ -83,6 +83,133 @@ func (s *Server) codeMAC(email, purpose, code string) string {
 	return s.Vault.MAC("email-code|" + purpose + "|" + email + "|" + code)
 }
 
+// authIdentify：邮箱优先登录第一步（POST /api/v1/auth/identify），根据账号状态与实时风控策略决定后续需要哪些验证步骤（密码 / 邮箱验证码 / 两步验证 TOTP）。
+func (s *Server) authIdentify(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	ip := clientIP(r)
+	if ok, _ := s.limiter.allow("auth_identify:"+ip, 30); !ok {
+		writeErr(w, http.StatusTooManyRequests, "rate_limited", "请求过于频繁，请稍后再试")
+		return
+	}
+	var in struct {
+		Email string `json:"email"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	email := normEmail(in.Email)
+	if !validEmail(email) {
+		writeErr(w, http.StatusBadRequest, "auth.invalid_email", "请输入有效的邮箱地址")
+		return
+	}
+
+	emailOn := s.emailEnabled(ctx)
+	reqVerify := s.requireEmailVerification(ctx)
+	reg := "open"
+	if v, ok := s.setting(r, "registration"); ok {
+		_ = json.Unmarshal(v, &reg)
+	}
+	var totalUsers int
+	_ = s.DB.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&totalUsers)
+	if totalUsers == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"action":           "register",
+			"email":            email,
+			"methods":          []string{"password"},
+			"primaryMethod":    "password",
+			"requireEmailCode": false,
+			"requireTotp":      false,
+			"riskLevel":        "low",
+			"riskHint":         "",
+			"inviteRequired":   false,
+		})
+		return
+	}
+
+	var uid, status string
+	var verified, totpEnabled bool
+	err := s.DB.QueryRow(ctx, `SELECT id::text, status, email_verified_at IS NOT NULL, totp_enabled FROM users WHERE lower(email)=$1`, email).Scan(&uid, &status, &verified, &totpEnabled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if reg == "closed" {
+			// 关闭注册时不暴露具体注册策略细节，引导尝试登录
+			methods := []string{"password"}
+			if emailOn {
+				methods = append(methods, "code")
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"action":           "login",
+				"email":            email,
+				"methods":          methods,
+				"primaryMethod":    "password",
+				"requireEmailCode": false,
+				"requireTotp":      false,
+				"riskLevel":        "low",
+				"riskHint":         "",
+				"inviteRequired":   false,
+			})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"action":           "register",
+			"email":            email,
+			"methods":          []string{"password"},
+			"primaryMethod":    "password",
+			"requireEmailCode": reqVerify,
+			"requireTotp":      false,
+			"riskLevel":        "low",
+			"riskHint":         "",
+			"inviteRequired":   reg == "invite_only",
+		})
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "internal", "服务器错误")
+		return
+	}
+
+	var pol protection
+	s.loadSetting(ctx, protectionKey, &pol)
+	sc := pol.normalizedScoring()
+	riskScore := s.userAutoRiskScore(ctx, uid, sc, pol.currentBenefit(uid))
+	riskLevel := "low"
+	requireEmailCode := false
+	riskHint := ""
+	if pol.Enabled && !pol.Observe {
+		if sc.AutoThrottleAt > 0 && riskScore >= sc.AutoThrottleAt {
+			riskLevel = "high"
+			if emailOn {
+				requireEmailCode = true
+				riskHint = "检测到登录环境或账号风控分较高，需额外完成邮箱验证码验证"
+			}
+		} else if (!verified && pol.RequireVerified) || riskScore >= 40 {
+			riskLevel = "elevated"
+			if emailOn && !verified && pol.RequireVerified {
+				requireEmailCode = true
+				riskHint = "当前安全策略要求先完成邮箱验证码验证"
+			}
+		}
+	}
+	if totpEnabled && riskHint == "" {
+		riskHint = "该账号已开启两步验证，验证后需输入 6 位动态验证码"
+	}
+
+	methods := []string{"password"}
+	if emailOn {
+		methods = append(methods, "code")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"action":           "login",
+		"email":            email,
+		"methods":          methods,
+		"primaryMethod":    "password",
+		"requireEmailCode": requireEmailCode,
+		"requireTotp":      totpEnabled,
+		"riskLevel":        riskLevel,
+		"riskHint":         riskHint,
+		"inviteRequired":   false,
+	})
+}
+
 // issueEmailCode 检查频率限制，作废该邮箱同用途的旧验证码，写入新码（只存 HMAC）。
 // deliver=false 时写一条“未发出”的占位行：频率限制与对外响应和真正发送时完全一样（防枚举），返回的验证码不会发给任何人。
 func (s *Server) issueEmailCode(ctx context.Context, email, purpose, ip string, deliver bool) (string, error) {

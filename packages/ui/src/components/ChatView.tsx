@@ -1424,7 +1424,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
       <AnimatePresence>
         {page === 'chat' && proj && side === 'threads' && <ThreadsPanel key="threads-panel" projectId={proj.id} activeId={chatId} refreshKey={sideKey} onClose={() => setSide(null)} onSwarmPrompt={p => { setInput(p); if (isNarrow) setSide(null); }} onOpen={id => { open(id).catch(e => setError(e instanceof ApiError ? e.message : tr('打不开子线程'))); if (isNarrow) setSide(null); }} />}
         {page === 'chat' && proj && side === 'library' && <LibraryPanel key="library-panel" projectId={proj.id} refreshKey={sideKey} onClose={() => setSide(null)} onOpenArtifact={async (cid, ident) => { await open(cid).catch(() => {}); setSide(null); setPanel(ident); }} />}
-        {page === 'chat' && panelVersions && <ArtifactPanel key="artifact-panel" versions={panelVersions} onClose={() => setPanel(null)} onShare={chatId && can('artifactShare') ? shareArtifact : undefined} />}
+        {page === 'chat' && panelVersions && <ArtifactPanel key="artifact-panel" versions={panelVersions} chatId={chatId ?? undefined} onClose={() => setPanel(null)} onShare={chatId && can('artifactShare') ? shareArtifact : undefined} />}
       </AnimatePresence>
       <AnimatePresence>
         {pickPersona && <PersonaPicker key="persona-picker" onClose={() => setPickPersona(false)} onPick={p => { setPickPersona(false); setSessionPersona('preset', p); }} />}

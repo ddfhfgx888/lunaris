@@ -22,12 +22,30 @@ type Agent = {
 type SupportSettings = {
   enabled: boolean; guestEnabled: boolean; aiEnabled: boolean; aiRepliesBeforeHuman:number; guestAiEnabled: boolean; aiDailyPerVisitor: number; aiDailyTotal: number; aiDailyBudget: number; aiModel: string; welcomeMessage: string; workingHoursNote: string; knowledgeBase: string; aiAllowedTools: Record<string, boolean>;
   agentMaxCreditAdjust: number; agentMaxPlanDays: number; avatarRequireApproval: boolean; customAvatarGalleryUrl: string;
+  emailInboundEnabled?: boolean; emailWebhookSecret?: string; hasEmailWebhookSecret?: boolean;
+  supportFromEmail?: string; supportFromName?: string; resendApiKey?: string; hasResendApiKey?: boolean;
+  emailIntentThreshold?: number; emailHumanNotifyTo?: string; emailAutoReplyEnabled?: boolean;
 };
 type Overview = { waitingHuman: number; openAI: number; openHuman: number; resolved7d: number; total7d: number; aiSelfHandleRate: number; onlineAgents: number; totalAgents: number; pendingAvatars?: number; aiReplies24h: number; aiGuestReplies24h: number; aiCost24h: number; deskUrl: string };
-type Ticket = { id: string; ticketNo: string | number; userEmail?: string; guestEmail?: string; guestName?: string; subject: string; handlerMode: string; assignedAgentName?: string; status: string; lastMessageAt?: string | null };
+type Ticket = { id: string; ticketNo: string | number; userEmail?: string; guestEmail?: string; guestName?: string; source?: string; queue?: string; automationStatus?: string; subject: string; handlerMode: string; assignedAgentName?: string; status: string; lastMessageAt?: string | null };
 type Log = { id: string | number; createdAt: string; agentName: string; action: string; targetUserEmail?: string; reason?: string };
 
 const TICKET: Record<string, readonly [Tone, string]> = { waiting_human: ['warning', tr('等待客服')], open: ['info', tr('进行中')], resolved: ['success', tr('已解决')], closed: ['neutral', tr('已关闭')] };
+const AUTO_BADGE: Record<string, readonly [Tone, string]> = {
+  ai_handling: ['info', tr('AI 处理中')],
+  pending_human: ['warning', tr('待人工接入')],
+  human_handling: ['success', tr('人工处理中')],
+  resolved: ['success', tr('已解决')],
+  closed: ['neutral', tr('已关闭')],
+};
+const ADMIN_QUEUE: Record<string, string> = {
+  billing: tr('账单与支付'),
+  account: tr('账号与安全'),
+  technical: tr('技术支持'),
+  abuse: tr('风控与申诉'),
+  sales: tr('商务与定制'),
+  general: tr('常规咨询'),
+};
 
 /** 权限的名称与说明：接口只给中文，这里按 key 提供可翻译的文案；没有收录的原样显示 */
 const PERMS: Record<string, readonly [string, string]> = {
@@ -75,12 +93,13 @@ function Tickets({ overview: o }: { overview: Overview | null }) {
   const who = (t: Ticket) => t.userEmail || t.guestEmail || t.guestName || tr('访客');
   const rows = useTextFilter(data?.data.filter(t => !status || t.status === status), q, t => [String(t.ticketNo), who(t), t.subject, t.assignedAgentName]);
   const columns: Column<Ticket>[] = [
-    { key: 'subject', header: tr('主题'), mobile: 'title', cell: t => <span className="block max-w-[340px] truncate" title={t.subject}>{t.subject || tr('没有主题')}</span> },
+    { key: 'subject', header: tr('主题'), mobile: 'title', cell: t => <span className="inline-flex items-center gap-1.5 max-w-[340px]"><span className="truncate" title={t.subject}>{t.subject || tr('没有主题')}</span>{t.source === 'email' && <Tag>{tr('邮件')}</Tag>}</span> },
     { key: 'no', header: tr('单号'), hideBelow: 'lg', cell: t => `#${t.ticketNo}` },
     { key: 'user', header: tr('用户'), cell: who },
+    { key: 'queue', header: tr('队列'), hideBelow: 'lg', cell: t => ADMIN_QUEUE[t.queue || 'general'] ?? t.queue ?? tr('常规咨询') },
     { key: 'by', header: tr('谁在处理'), cell: t => (t.handlerMode === 'ai' ? tr('AI 客服') : t.assignedAgentName || tr('还没人接')) },
     { key: 'at', header: tr('最近消息'), cell: t => <When at={t.lastMessageAt} /> },
-    { key: 'status', header: tr('状态'), mobile: 'badge', cell: t => { const s = TICKET[t.status] ?? ['neutral', t.status]; return <StatusBadge tone={s[0]}>{s[1]}</StatusBadge>; } },
+    { key: 'status', header: tr('状态'), mobile: 'badge', cell: t => { const s = (t.automationStatus && AUTO_BADGE[t.automationStatus]) || TICKET[t.status] || ['neutral', t.status]; return <StatusBadge tone={s[0]}>{s[1]}</StatusBadge>; } },
   ];
   return (
     <>
@@ -277,6 +296,33 @@ function Settings({ overview: o }: { overview: Overview | null }) {
           <FieldGrid>
             <Field label={tr('每次增减积分')}><NumberInput prefix={currencySymbol()} min={1} max={100000} step="any" value={c.agentMaxCreditAdjust || ''} onChange={e => d.set({ agentMaxCreditAdjust: Number(e.target.value) })} /></Field>
             <Field label={tr('每次送套餐')}><NumberInput unit={tr('天')} min={1} max={3650} step={1} value={c.agentMaxPlanDays || ''} onChange={e => d.set({ agentMaxPlanDays: Number(e.target.value) })} /></Field>
+          </FieldGrid>
+        </FormSection>
+        <FormSection title={tr('邮件客服自动化（Cloudflare Email Worker + Resend）')} description={tr('接收发往 support@lunariscloud.com 的入站邮件，自动意图分类、队列分流、AI 知识库回信，并在人工回复时沿原线程经 Resend 发送。')}>
+          <CheckRow label={tr('启用邮件客服自动化')} checked={!!c.emailInboundEnabled} onChange={emailInboundEnabled => d.set({ emailInboundEnabled })} />
+          <CheckRow label={tr('AI 处理与转人工确认时自动发送回信')} checked={c.emailAutoReplyEnabled !== false} onChange={emailAutoReplyEnabled => d.set({ emailAutoReplyEnabled })} />
+          <Field label={tr('入站 Webhook 地址')} help={tr('将此地址填入 Cloudflare Email Worker 的 LUNARIS_WEBHOOK_URL。')}>
+            <Copyable text={`${location.origin}/api/webhooks/email-inbound`} />
+          </Field>
+          <FieldGrid cols={2}>
+            <Field label={tr('客服发件/回复地址')}><TextInput value={c.supportFromEmail ?? 'support@lunariscloud.com'} onChange={e => d.set({ supportFromEmail: e.target.value })} placeholder="support@lunariscloud.com" /></Field>
+            <Field label={tr('发件人名称')}><TextInput value={c.supportFromName ?? 'Lunaris Support'} onChange={e => d.set({ supportFromName: e.target.value })} placeholder="Lunaris Support" /></Field>
+          </FieldGrid>
+          <FieldGrid cols={2}>
+            <Field label={tr('Webhook HMAC-SHA256 密钥')} help={c.hasEmailWebhookSecret ? tr('已配置（留空保持不变）') : tr('需与 Worker 的 LUNARIS_WEBHOOK_SECRET 一致')}>
+              <TextInput type="password" value={c.emailWebhookSecret ?? ''} onChange={e => d.set({ emailWebhookSecret: e.target.value })} placeholder={c.hasEmailWebhookSecret ? '••••••••' : tr('输入 32+ 位随机密钥')} />
+            </Field>
+            <Field label={tr('Resend API Key（可选）')} help={c.hasResendApiKey ? tr('已配置（留空保持不变）') : tr('留空时自动复用「系统 -> 设置 -> 邮件」中的 Resend SMTP')}>
+              <TextInput type="password" value={c.resendApiKey ?? ''} onChange={e => d.set({ resendApiKey: e.target.value })} placeholder={c.hasResendApiKey ? 're_••••••••' : 're_...'} />
+            </Field>
+          </FieldGrid>
+          <FieldGrid cols={2}>
+            <Field label={tr('转人工意图置信度阈值')} help={tr('0.1 - 1.0，默认 0.75。高于该值且命中高风险意图时直接转人工。')}>
+              <NumberInput min={0.1} max={1} step={0.05} value={c.emailIntentThreshold ?? 0.75} onChange={e => d.set({ emailIntentThreshold: Number(e.target.value) })} />
+            </Field>
+            <Field label={tr('转人工提醒邮箱（可选）')} help={tr('工单进入待人工队列或客户回复人工工单时发送提醒。')} optional>
+              <TextInput type="email" value={c.emailHumanNotifyTo ?? ''} onChange={e => d.set({ emailHumanNotifyTo: e.target.value })} placeholder="ops@lunariscloud.com" />
+            </Field>
           </FieldGrid>
         </FormSection>
         <FormSection title={tr('客服头像')}>

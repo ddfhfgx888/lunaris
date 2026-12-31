@@ -19,6 +19,7 @@ import { DesignPanel, PluginsPanel } from './SettingsPanels';
 import { GalleryPage, type Generation } from './Gallery';
 import { PersonalizationMarketMine } from './Personalization';
 import { NewProjectModal } from './NewProject';
+import { SitesGrid } from './HostedSites';
 import { SandboxFrame } from './SandboxFrame';
 import { SkillCreateModal, SkillUploadPage } from './SkillDialogs';
 import { IconButton, MenuItem, Modal, Popover, cx, fieldCls } from './ui';
@@ -148,7 +149,7 @@ export function ArtifactCard({ a, onOpen }: { a: ArtifactEntry; onOpen: (a: Arti
   );
 }
 
-type ATab = 'all' | 'mine' | 'shared';
+type ATab = 'all' | 'mine' | 'shared' | 'sites';
 export type SharedEntry = ArtifactEntry & { id: string; sharedBy?: string };
 const creators: { k: StudioKind; label: string; hint: string; bg: string; iconColor: string; badge?: string; icon: ReactNode }[] = [
   { k: 'doc', label: tr('文档'), hint: tr('计划、备忘录与简报'), bg: '#DBEAFE', iconColor: '#1D4ED8', icon: <FileText size={24} strokeWidth={1.6} /> },
@@ -208,7 +209,8 @@ export function ArtifactsPage({ onOpenSidebar, onOpen, onCreate, initialSection 
       {section === 'images' && <GalleryPage embedded onGoChat={onGoChat} onReuse={onReuse} />}
       {section === 'design' && <DesignPanel />}
       {section === 'artifacts' && <>
-      <FilterSeg<ATab> label={tr('范围')} options={[['all', tr('全部')], ['mine', tr('我的')], ['shared', tr('与您共享')]]} value={tab} onChange={setTab} />
+      <FilterSeg<ATab> label={tr('范围')} options={[['all', tr('全部')], ['mine', tr('我的')], ['shared', tr('与您共享')], ['sites', tr('站点')]]} value={tab} onChange={setTab} />
+      {tab === 'sites' ? <SitesGrid q={q} /> : <>
       <section aria-label={tr('创建新内容')} className="mb-9">
         <h2 className="text-[14px] text-[var(--lx-text-2)] mb-3">{tr('创建新内容')}</h2>
         <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -255,6 +257,7 @@ export function ArtifactsPage({ onOpenSidebar, onOpen, onCreate, initialSection 
           </Modal>
         )}
       </AnimatePresence>
+      </>}
       </>}
       </motion.div>
     </PageShell>

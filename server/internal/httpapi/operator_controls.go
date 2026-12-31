@@ -100,8 +100,8 @@ func (s *Server) buildControlChoices(ctx context.Context, p operatorPolicy, b bi
 			FROM users u
 			LEFT JOIN LATERAL (
 				SELECT s.plan_id, s.ends_at FROM subscriptions s
-				WHERE s.user_id=u.id AND s.status='active' AND (s.ends_at IS NULL OR s.ends_at>now())
-				ORDER BY s.created_at DESC LIMIT 1
+				WHERE s.user_id=u.id AND s.canceled_at IS NULL AND s.ends_at>now()
+				ORDER BY s.ends_at DESC LIMIT 1
 			) sub ON true
 			LEFT JOIN plans pl ON pl.id=sub.plan_id
 			WHERE u.platform_role='' AND u.status='active'

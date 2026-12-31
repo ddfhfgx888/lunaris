@@ -150,6 +150,58 @@ data class SharedArtifact(
 )
 
 @Serializable
+data class HostedSiteShare(
+    val id: String = "",
+    val targetType: String = "email",
+    val targetValue: String = "",
+    val role: String = "viewer",
+)
+
+@Serializable
+data class HostedSite(
+    val id: String,
+    val slug: String = "",
+    val title: String = "",
+    val description: String = "",
+    val runtime: String = "html",
+    val visibility: String = "link",
+    val published: Boolean = true,
+    val nodeName: String = "",
+    val url: String = "",
+    val previewUrl: String = "",
+    val version: Int = 1,
+    val views: Long = 0,
+    val shares: List<HostedSiteShare> = emptyList(),
+    val isOwner: Boolean = false,
+    val ownerEmail: String = "",
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class HostedSiteCreateReq(
+    val chatId: String? = null,
+    val artifactIdentifier: String? = null,
+    val title: String,
+    val slug: String? = null,
+    val runtime: String = "html",
+    val content: String,
+    val visibility: String = "link",
+    val published: Boolean = true,
+    val shares: List<HostedSiteShare> = emptyList(),
+)
+
+@Serializable
+data class HostedSitePatchReq(
+    val title: String? = null,
+    val visibility: String? = null,
+    val published: Boolean? = null,
+    val shares: List<HostedSiteShare>? = null,
+)
+
+@Serializable
+data class HostedSiteResp(val site: HostedSite)
+
+@Serializable
 data class Plugin(val id: String, val name: String = "", val description: String = "", val installed: Boolean = false)
 
 @Serializable

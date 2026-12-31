@@ -428,9 +428,38 @@ fun ArtifactsScreen(vm: LibraryViewModel, onBack: () -> Unit, onCreate: (app.lun
                 }
             }
         }
-        UnderlineTabs(listOf(tr("全部"), tr("我的"), tr("与您共享")), tab) { tab = it }
+        UnderlineTabs(listOf(tr("全部"), tr("我的"), tr("与您共享"), tr("站点")), tab) { tab = it }
+        LaunchedEffect(tab) { if (tab == 3) vm.loadSites() }
+        var manageSite by remember { mutableStateOf<app.lunaris.net.HostedSite?>(null) }
+        val ctx = LocalContext.current
         val list = st.artifacts
         when {
+            tab == 3 -> {
+                val sites = st.sites
+                if (sites == null) Hint(tr("正在加载托管站点…"))
+                else if (sites.isEmpty()) EmptyPane(Icons.Outlined.Language, tr("还没有托管站点"), tr("在对话产物中发布网页或应用后，会显示在这里并支持浏览器直接打开。")) {}
+                else GroupCard {
+                    sites.forEach { s ->
+                        val visLabel = when (s.visibility) {
+                            "public" -> tr("公开")
+                            "users" -> tr("指定对象")
+                            "org" -> tr("组织内")
+                            "private" -> tr("仅自己")
+                            else -> tr("持链接")
+                        }
+                        val sub = listOfNotNull(
+                            s.url.takeIf { it.isNotBlank() },
+                            "${if (s.published) tr("已上线") else tr("已下线")} · $visLabel · v${s.version}",
+                        ).joinToString("\n")
+                        GroupRow(
+                            s.title,
+                            icon = Icons.Outlined.Language,
+                            subtitle = sub,
+                            onClick = { manageSite = s },
+                        )
+                    }
+                }
+            }
             tab == 2 -> {
                 val sh = st.shared
                 if (sh == null) Hint(tr("正在加载…"))
@@ -447,6 +476,63 @@ fun ArtifactsScreen(vm: LibraryViewModel, onBack: () -> Unit, onCreate: (app.lun
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s2)) {
                     row.forEach { e -> ArtifactCard(e, Modifier.weight(1f)) { onOpen(e) } }
                     if (row.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+        }
+        manageSite?.let { s ->
+            var vis by remember(s.id) { mutableStateOf(s.visibility) }
+            var emailsText by remember(s.id) { mutableStateOf(s.shares.joinToString("\n") { it.targetValue }) }
+            FormDialog(
+                title = s.title,
+                onDismiss = { manageSite = null },
+                onConfirm = if (s.isOwner) {
+                    {
+                        vm.updateSiteSharing(s, vis, emailsText.lines())
+                        manageSite = null
+                    }
+                } else null,
+                confirmLabel = tr("保存分享"),
+                neutral = if (s.isOwner) {
+                    {
+                        TextButton({
+                            vm.deleteSite(s.id)
+                            manageSite = null
+                        }) { Text(tr("删除"), color = c.danger) }
+                    }
+                } else null,
+            ) {
+                Text(s.url, style = MaterialTheme.typography.bodySmall, color = c.accent, fontFamily = Mono)
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.s2)) {
+                    PrimaryButton(
+                        tr("浏览器打开"),
+                        {
+                            runCatching {
+                                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(s.url)))
+                            }
+                        },
+                        Modifier.weight(1f),
+                    )
+                    if (s.isOwner) {
+                        SecondaryButton(
+                            if (s.published) tr("下线") else tr("上线"),
+                            {
+                                vm.toggleSitePublished(s)
+                                manageSite = null
+                            },
+                            Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (s.isOwner) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s2)) {
+                        listOf("link" to tr("持链接"), "public" to tr("公开"), "users" to tr("指定对象"), "org" to tr("组织内"), "private" to tr("私密")).forEach { (k, label) ->
+                            val selected = vis == k
+                            TextButton({ vis = k }) { Text(label, color = if (selected) c.accent else c.text2) }
+                        }
+                    }
+                    if (vis == "users") {
+                        Field(emailsText, { emailsText = it }, tr("分享对象邮箱（每行一个）"), singleLine = false)
+                    }
                 }
             }
         }

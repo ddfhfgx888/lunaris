@@ -308,6 +308,9 @@ func (s *Server) supportDeskListTickets(w http.ResponseWriter, r *http.Request) 
 	if q := strings.TrimSpace(qs.Get("q")); q != "" {
 		add("(COALESCE(u.email,'') ILIKE '%' || $? || '%' OR t.guest_email ILIKE '%' || $? || '%' OR t.subject ILIKE '%' || $? || '%' OR t.ticket_no::text = $?)", q)
 	}
+	if queue := strings.TrimSpace(qs.Get("queue")); queue != "" && queue != "all" {
+		add("t.queue=$?", validSupportQueue(queue))
+	}
 	rows, err := s.DB.Query(ctx, `SELECT `+supportTicketSelect+` WHERE `+strings.Join(where, " AND ")+` ORDER BY t.last_message_at DESC LIMIT 100`, args...)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal", "加载工单失败")
@@ -380,7 +383,7 @@ func (s *Server) supportDeskClaimTicket(w http.ResponseWriter, r *http.Request) 
 	}
 	tag, err := s.DB.Exec(ctx, `
 		UPDATE support_tickets
-		SET assigned_agent_id=$2::uuid, handler_mode='human', status='open', unread_for_agent=0, updated_at=now()
+		SET assigned_agent_id=$2::uuid, handler_mode='human', status='open', automation_status='human_handling', unread_for_agent=0, updated_at=now()
 		WHERE id=$1::uuid AND (assigned_agent_id IS NULL OR assigned_agent_id=$2::uuid OR $3)`,
 		id, a.ID, a.has("ticket:view_all"))
 	if err != nil || tag.RowsAffected() == 0 {
@@ -432,6 +435,7 @@ func (s *Server) supportDeskReplyTicket(w http.ResponseWriter, r *http.Request) 
 		_, _ = s.DB.Exec(ctx, `
 			UPDATE support_tickets
 			SET handler_mode='human',
+			    automation_status='human_handling',
 			    status=CASE WHEN status='waiting_human' THEN 'open' ELSE status END,
 			    assigned_agent_id=COALESCE(assigned_agent_id, $2::uuid),
 			    unread_for_agent=0, updated_at=now()
@@ -442,8 +446,23 @@ func (s *Server) supportDeskReplyTicket(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusInternalServerError, "internal", "发送失败")
 		return
 	}
+	// 若为邮件工单且是公开回复，自动沿原邮件线程发回给客户
+	var emailSent bool
+	var emailErr string
+	if !in.InternalNote && (t.Source == "email" || t.EmailFrom != "") {
+		outMID, serr := s.sendSupportThreadEmail(ctx, t, "人工客服 · "+a.DisplayName, content, t.EmailLastMessageID)
+		if serr != nil {
+			emailErr = serr.Error()
+		} else {
+			emailSent = true
+			if outMID != "" {
+				s.recordOutboundSupportMessageID(ctx, id, fmt.Sprint(msg["id"]), outMID, t.EmailLastMessageID)
+				msg["emailMessageId"] = outMID
+			}
+		}
+	}
 	t2, _ := scanSupportTicket(s.DB.QueryRow(ctx, `SELECT `+supportTicketSelect+` WHERE t.id=$1::uuid`, id).Scan)
-	writeJSON(w, http.StatusCreated, map[string]any{"message": msg, "ticket": t2.json(true)})
+	writeJSON(w, http.StatusCreated, map[string]any{"message": msg, "ticket": t2.json(true), "emailSent": emailSent, "emailError": emailErr})
 }
 
 func (s *Server) supportDeskPatchTicket(w http.ResponseWriter, r *http.Request) {
@@ -459,6 +478,7 @@ func (s *Server) supportDeskPatchTicket(w http.ResponseWriter, r *http.Request) 
 		HandlerMode     *string `json:"handlerMode"`
 		AssignedAgentID *string `json:"assignedAgentId"`
 		Priority        *string `json:"priority"`
+		Queue           *string `json:"queue"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -481,7 +501,11 @@ func (s *Server) supportDeskPatchTicket(w http.ResponseWriter, r *http.Request) 
 			writeErr(w, http.StatusBadRequest, "request.invalid", "handlerMode 只能是 ai 或 human")
 			return
 		}
-		_, _ = s.DB.Exec(ctx, `UPDATE support_tickets SET handler_mode=$2, updated_at=now() WHERE id=$1::uuid`, id, *in.HandlerMode)
+		autoNext := "human_handling"
+		if *in.HandlerMode == "ai" {
+			autoNext = "ai_handling"
+		}
+		_, _ = s.DB.Exec(ctx, `UPDATE support_tickets SET handler_mode=$2, automation_status=$3, updated_at=now() WHERE id=$1::uuid`, id, *in.HandlerMode, autoNext)
 		note := "已切换为人工客服模式。"
 		if *in.HandlerMode == "ai" {
 			note = "会话已交回智能客服继续服务。"
@@ -500,12 +524,27 @@ func (s *Server) supportDeskPatchTicket(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if st == "resolved" || st == "closed" {
-			_, _ = s.DB.Exec(ctx, `UPDATE support_tickets SET status=$2, closed_at=now(), updated_at=now() WHERE id=$1::uuid`, id, st)
+			_, _ = s.DB.Exec(ctx, `UPDATE support_tickets SET status=$2, automation_status=$2, closed_at=now(), updated_at=now() WHERE id=$1::uuid`, id, st)
 			_, _ = s.insertSupportMessage(ctx, id, "system", a.ID, "系统", fmt.Sprintf("客服「%s」已将工单标记为已解决。", a.DisplayName), false, nil)
 		} else {
-			_, _ = s.DB.Exec(ctx, `UPDATE support_tickets SET status=$2, closed_at=NULL, updated_at=now() WHERE id=$1::uuid`, id, st)
+			autoNext := "human_handling"
+			if st == "waiting_human" {
+				autoNext = "pending_human"
+			} else if t.HandlerMode == "ai" {
+				autoNext = "ai_handling"
+			}
+			_, _ = s.DB.Exec(ctx, `UPDATE support_tickets SET status=$2, automation_status=$3, closed_at=NULL, updated_at=now() WHERE id=$1::uuid`, id, st, autoNext)
 		}
 		s.logSupportAudit(ctx, a, id, t.UserID, "ticket.status", "状态改为 "+st, map[string]any{"status": st})
+	}
+	if in.Queue != nil {
+		if !a.has("ticket:assign") {
+			writeErr(w, http.StatusForbidden, "support.forbidden", "缺少 ticket:assign 权限")
+			return
+		}
+		q := validSupportQueue(*in.Queue)
+		_, _ = s.DB.Exec(ctx, `UPDATE support_tickets SET queue=$2, updated_at=now() WHERE id=$1::uuid`, id, q)
+		s.logSupportAudit(ctx, a, id, t.UserID, "ticket.queue", "队列改为 "+q, map[string]any{"queue": q})
 	}
 	if in.AssignedAgentID != nil {
 		if !a.has("ticket:assign") {

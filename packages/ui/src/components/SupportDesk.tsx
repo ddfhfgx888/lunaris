@@ -5,7 +5,7 @@ import { locale, tr } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, BookOpenText, Bot, Camera, Check, CheckCircle2, Copy, CreditCard, Gift, Headphones, KeyRound, Lock, LogOut,
-  MessageSquareText, Pencil, Plus, RefreshCw, RotateCcw, Search, Send, Shield, ShieldCheck, SlidersHorizontal, Ticket, Trash2, UserCheck, UserX, Wrench, X,
+  Mail, MessageSquareText, Paperclip, Pencil, Plus, RefreshCw, RotateCcw, Search, Send, Shield, ShieldCheck, SlidersHorizontal, Ticket, Trash2, UserCheck, UserX, Wrench, X,
 } from 'lucide-react';
 import { ApiError, apiUrl } from '../lib/api';
 import { copyText, showToast } from '../lib/copy';
@@ -104,7 +104,14 @@ type TicketRow = {
   lastMessagePreview: string;
   lastMessageAt: string;
   unreadForAgent: number;
+  automationStatus?: 'ai_handling' | 'pending_human' | 'human_handling' | 'resolved' | 'closed' | string;
+  queue?: string;
+  intent?: string;
+  intentConfidence?: number;
+  emailFrom?: string;
+  emailLastMessageId?: string;
 };
+type EmailAttMeta = { filename: string; contentType?: string; size?: number; url?: string; storedInR2?: boolean; filtered?: boolean; reason?: string };
 type MsgRow = {
   id: string;
   senderType: 'user' | 'guest' | 'ai' | 'agent' | 'system';
@@ -113,7 +120,24 @@ type MsgRow = {
   content: string;
   internalNote: boolean;
   toolActions?: { tool: string; label: string; summary: string; ok: boolean }[];
+  emailMessageId?: string;
+  emailAttachments?: EmailAttMeta[];
   createdAt: string;
+};
+const QUEUE_LABELS: Record<string, string> = {
+  billing: tr('账单与支付'),
+  account: tr('账号与安全'),
+  technical: tr('技术支持'),
+  abuse: tr('风控与申诉'),
+  sales: tr('商务与定制'),
+  general: tr('常规咨询'),
+};
+const AUTO_STATUS_META: Record<string, { label: string; cls: string }> = {
+  ai_handling: { label: tr('AI 处理中'), cls: 'bg-[#EEF2FF] text-[#4338CA] dark:bg-[#312E81]/40 dark:text-[#A5B4FC]' },
+  pending_human: { label: tr('待人工接入'), cls: 'bg-[#FEF3C7] text-[#B45309] dark:bg-[#78350F]/40 dark:text-[#FCD34D]' },
+  human_handling: { label: tr('人工处理中'), cls: 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#14532D]/40 dark:text-[#86EFAC]' },
+  resolved: { label: tr('已解决'), cls: 'bg-[var(--lx-hover)] text-[var(--lx-text-2)]' },
+  closed: { label: tr('已关闭'), cls: 'bg-[var(--lx-hover)] text-[var(--lx-text-3)]' },
 };
 type QuickReply = QuickReplyTemplate;
 
@@ -143,6 +167,7 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
 
   // 工作台状态
   const [scope, setScope] = useState<'waiting' | 'mine' | 'ai' | 'all' | 'resolved'>('waiting');
+  const [queueFilter, setQueueFilter] = useState('all');
   const [q, setQ] = useState('');
   const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [counts, setCounts] = useState({ waiting: 0, mine: 0, ai: 0, resolved: 0 });
@@ -272,6 +297,7 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
     if (!agent) return;
     try {
       const sp = new URLSearchParams({ scope });
+      if (queueFilter && queueFilter !== 'all') sp.set('queue', queueFilter);
       if (q.trim()) sp.set('q', q.trim());
       const res = await deskApi<{ data: TicketRow[]; counts: typeof counts }>(`/support-desk/tickets?${sp.toString()}`);
       setTickets(res.data ?? []);
@@ -279,7 +305,7 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
     } catch {
       // ignore poll errors
     }
-  }, [agent, scope, q]);
+  }, [agent, scope, queueFilter, q]);
 
   /** 显示某个工单的服务端结果；已经切到别的工单、或有更新的结果时丢弃 */
   const showThread = useCallback((id: string, n: number, ticket: TicketRow, msgs: MsgRow[] | ((prev: MsgRow[]) => MsgRow[])) => {
@@ -377,11 +403,15 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
     const id = active.id;
     setSending(true);
     try {
-      const res = await deskApi<{ message: MsgRow; ticket: TicketRow }>(`/support-desk/tickets/${id}/messages`, 'POST', {
+      const res = await deskApi<{ message: MsgRow; ticket: TicketRow; emailSent?: boolean; emailError?: string }>(`/support-desk/tickets/${id}/messages`, 'POST', {
         content: body,
         internalNote: internal,
       });
       showThread(id, ++seq.current, res.ticket, prev => (prev.some(m => m.id === res.message.id) ? prev : [...prev, res.message]));
+      if (!internal && active.source === 'email') {
+        if (res.emailSent) showToast(tr('已沿原邮件线程发送回复'));
+        else if (res.emailError) showToast(tr('工单已保存，但邮件发送失败：{0}', res.emailError), 'err');
+      }
       void loadQueue();
       return true;
     } catch (x) {
@@ -610,15 +640,27 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
                 </button>
               ))}
             </div>
-            <div className="relative">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--lx-text-3)]" />
-              <input
-                value={q}
-                onChange={e => setQ(e.target.value)}
-                placeholder={tr('搜邮箱 / 工单号 / 主题')}
-                className={`${fieldCls} pl-8 text-xs`}
-                style={{ ...fieldStyle, height: 32 }}
-              />
+            <div className="flex gap-1.5">
+              <div className="relative flex-1">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--lx-text-3)]" />
+                <input
+                  value={q}
+                  onChange={e => setQ(e.target.value)}
+                  placeholder={tr('搜邮箱 / 工单号 / 主题')}
+                  className={`${fieldCls} pl-8 text-xs`}
+                  style={{ ...fieldStyle, height: 30 }}
+                />
+              </div>
+              <select
+                value={queueFilter}
+                onChange={e => setQueueFilter(e.target.value)}
+                aria-label={tr('筛选队列')}
+                className={`${fieldCls} text-[11.5px] px-1.5`}
+                style={{ ...fieldStyle, height: 30, width: 92 }}
+              >
+                <option value="all">{tr('全队列')}</option>
+                {Object.entries(QUEUE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
             </div>
           </div>
 
@@ -648,14 +690,26 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
                     )}
                   </div>
                   <div className="text-xs text-[var(--lx-text-2)] truncate">{t.lastMessagePreview || t.subject}</div>
-                  <div className="flex items-center justify-between gap-1 text-[10.5px] text-[var(--lx-text-3)] mt-0.5">
-                    <span className="inline-flex items-center gap-1">
-                      {t.status === 'waiting_human' ? (
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] text-[var(--lx-text-3)] mt-0.5 flex-wrap">
+                    <span className="inline-flex items-center gap-1 flex-wrap">
+                      {t.source === 'email' && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-[color-mix(in_srgb,var(--lx-accent)_12%,transparent)] text-[var(--lx-accent)] font-medium">
+                          <Mail size={9} />{tr('邮件')}
+                        </span>
+                      )}
+                      {t.automationStatus && AUTO_STATUS_META[t.automationStatus] ? (
+                        <span className={cx('px-1.5 py-0.2 rounded font-medium', AUTO_STATUS_META[t.automationStatus].cls)}>
+                          {AUTO_STATUS_META[t.automationStatus].label}
+                        </span>
+                      ) : t.status === 'waiting_human' ? (
                         <span className="text-[var(--lx-accent)] font-medium">{tr('等待人工')}</span>
                       ) : t.handlerMode === 'ai' ? (
                         <span>{tr('AI 接待')}</span>
                       ) : (
                         <span>{t.assignedAgentName || tr('人工')}</span>
+                      )}
+                      {t.queue && t.queue !== 'general' && (
+                        <span className="px-1.5 py-0.2 rounded bg-[var(--lx-hover)] text-[var(--lx-text-2)]">{QUEUE_LABELS[t.queue] ?? t.queue}</span>
                       )}
                     </span>
                     <span className="tabular-nums">{fmtShort(t.lastMessageAt)}</span>
@@ -678,15 +732,44 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
               {/* 会话操作条 */}
               <div className="px-4 py-2.5 border-b border-[var(--lx-border)] bg-[var(--lx-surface)] flex flex-wrap items-center gap-2 shrink-0">
                 <div className="min-w-0 mr-2">
-                  <div className="text-[14px] font-medium text-[var(--lx-text)] truncate">
-                    #{active.ticketNo} {active.subject}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[14px] font-medium text-[var(--lx-text)] truncate">
+                      #{active.ticketNo} {active.subject}
+                    </span>
+                    {active.source === 'email' && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-medium bg-[color-mix(in_srgb,var(--lx-accent)_12%,transparent)] text-[var(--lx-accent)]">
+                        <Mail size={10} />{tr('邮件线程')}
+                      </span>
+                    )}
+                    {active.automationStatus && AUTO_STATUS_META[active.automationStatus] && (
+                      <span className={cx('px-1.5 py-0.5 rounded-md text-[10.5px] font-medium', AUTO_STATUS_META[active.automationStatus].cls)}>
+                        {AUTO_STATUS_META[active.automationStatus].label}
+                      </span>
+                    )}
+                    {active.queue && (
+                      <span className="px-1.5 py-0.5 rounded-md text-[10.5px] bg-[var(--lx-hover)] text-[var(--lx-text-2)]">
+                        {QUEUE_LABELS[active.queue] ?? active.queue}
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11.5px] text-[var(--lx-text-3)]">
-                    {active.userEmail || active.guestEmail || tr('匿名访客')}{tr(' · 来源 ')}{active.source} ·{' '}
+                    {active.userEmail || active.guestEmail || active.emailFrom || tr('匿名访客')}{tr(' · 来源 ')}{active.source} ·{' '}
                     {active.handlerMode === 'ai' ? tr('AI 自动回复中') : tr('人工负责：{0}', active.assignedAgentName || tr('待认领'))}
+                    {active.intent ? ` · ${tr('意图')}: ${active.intent} (${Math.round((active.intentConfidence ?? 0) * 100)}%)` : ''}
                   </div>
                 </div>
                 <div className="flex-1" />
+                {has('ticket:assign') && (
+                  <select
+                    className={fieldCls}
+                    style={{ ...fieldStyle, height: 30, width: 108, fontSize: 12 }}
+                    value={active.queue || 'general'}
+                    aria-label={tr('分配队列')}
+                    onChange={e => void patchTicket({ queue: e.target.value })}
+                  >
+                    {Object.entries(QUEUE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                )}
                 {has('ticket:assign') && active.assignedAgentId !== agent.id && (
                   <Button size="sm" variant="primary" onClick={claimTicket}>
                     <UserCheck size={13} />{tr('认领接管')}</Button>
@@ -794,6 +877,21 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
                       >
                         {m.content}
                       </div>
+                      {m.emailAttachments && m.emailAttachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 max-w-[78%]">
+                          {m.emailAttachments.map((att, idx) => (
+                            att.url && !att.filtered ? (
+                              <a key={idx} href={att.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-[var(--lx-surface)] border border-[var(--lx-border)] text-[var(--lx-link)] hover:underline">
+                                <Paperclip size={10} />{att.filename}
+                              </a>
+                            ) : (
+                              <span key={idx} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-[var(--lx-card)] border border-[var(--lx-border)] text-[var(--lx-text-3)]">
+                                <Paperclip size={10} />{att.filename}{att.filtered ? ` (${tr('大附件已过滤')})` : ''}
+                              </span>
+                            )
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -803,6 +901,12 @@ export function SupportDesk({ brandName = 'Lunaris', logoUrl, embedded = false, 
               {/* 回复编辑器 + 话术模板面板 */}
               {has('ticket:reply') ? (
                 <form onSubmit={sendReply} className="p-3 border-t border-[var(--lx-border)] bg-[var(--lx-surface)] flex flex-col gap-2 shrink-0">
+                  {active.source === 'email' && !isInternal && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--lx-text-2)] bg-[var(--lx-card)] px-2.5 py-1 rounded-lg border border-[var(--lx-border)]">
+                      <Mail size={12} className="text-[var(--lx-accent)] shrink-0" />
+                      <span>{tr('公开回复将通过 support@lunariscloud.com 沿原邮件线程发送至 {0}', active.emailFrom || active.guestEmail || active.userEmail)}</span>
+                    </div>
+                  )}
                   {/* 可展开话术模板面板（点击「话术模板」或输入 / 自动展开） */}
                   {(tplPanelOpen || (replyText.startsWith('/') && !replyText.includes(' ') && quickReplies.length > 0)) && (
                     <div className="rounded-xl border border-[var(--lx-border-strong)] bg-[var(--lx-bg)] p-2.5 flex flex-col gap-2 max-h-[250px]">

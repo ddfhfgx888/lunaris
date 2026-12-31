@@ -161,6 +161,14 @@ func TestRiskGateAutoThrottleAutoBlockAndV1Words(t *testing.T) {
 	if !strings.Contains(got, "secretbanword") || strings.Contains(got, "ignore ") {
 		t.Fatalf("unexpected v1UserPromptText: %q", got)
 	}
+	// 4. GET /platform/protection/scores returns 200 with user rows (regression for subscriptions.status SQL error)
+	code, body := e.call("GET", api5+"/platform/protection/scores?limit=20", e.admin, nil)
+	if code != 200 {
+		t.Fatalf("expected 200 from /platform/protection/scores, got %d %s", code, body)
+	}
+	if !strings.Contains(string(body), "risky@x.com") {
+		t.Fatalf("expected risky@x.com in scores response, got %s", body)
+	}
 	_ = userTok
 }
 

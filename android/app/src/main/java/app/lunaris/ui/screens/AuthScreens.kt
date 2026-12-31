@@ -92,6 +92,7 @@ fun ServerScreen(error: String?, busy: Boolean, onConnect: (String) -> Unit, fai
 }
 
 private enum class AuthMode { Login, Code, Register, Forgot }
+private enum class AuthStep { Email, Challenge }
 
 @Composable
 fun AuthScreen(
@@ -116,6 +117,7 @@ fun AuthScreen(
 ) {
     val c = LunarisTheme.colors
     val canRegister = boot.registration != "closed"
+    var step by rememberSaveable { mutableStateOf(if (boot.needsSetup || !inviteCode.isNullOrBlank()) AuthStep.Challenge else AuthStep.Email) }
     var mode by rememberSaveable { mutableStateOf(if (boot.needsSetup) AuthMode.Register else AuthMode.Login) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -126,12 +128,14 @@ fun AuthScreen(
     var cooldown by remember { mutableIntStateOf(0) }
     var sending by remember { mutableStateOf(false) }
     var gate by remember { mutableStateOf<((String) -> Unit)?>(null) }
-    androidx.compose.runtime.LaunchedEffect(inviteCode) { if (!inviteCode.isNullOrBlank()) { invite = inviteCode; if (canRegister) mode = AuthMode.Register } }
+    androidx.compose.runtime.LaunchedEffect(inviteCode) { if (!inviteCode.isNullOrBlank()) { invite = inviteCode; if (canRegister) { mode = AuthMode.Register; step = AuthStep.Challenge } } }
     androidx.compose.runtime.LaunchedEffect(cooldown) { if (cooldown > 0) { kotlinx.coroutines.delay(1000); cooldown-- } }
 
     fun withToken(action: (String?) -> Unit) { if (boot.turnstile.enabled) gate = { t -> action(t) } else action(null) }
-    fun switchTo(m: AuthMode) { onClearError(); mode = m; local = null; code = ""; if (m != AuthMode.Forgot) password = "" }
-    androidx.activity.compose.BackHandler(enabled = !boot.needsSetup && mode != AuthMode.Login) { switchTo(AuthMode.Login) }
+    fun switchTo(m: AuthMode) { onClearError(); mode = m; step = AuthStep.Challenge; local = null; code = ""; if (m != AuthMode.Forgot) password = "" }
+    androidx.activity.compose.BackHandler(enabled = !boot.needsSetup && (step == AuthStep.Challenge || mode != AuthMode.Login)) {
+        if (mode != AuthMode.Login) switchTo(AuthMode.Login) else { step = AuthStep.Email; onClearError(); local = null }
+    }
     fun sendCode(purpose: String, protectedByTurnstile: Boolean) {
         val go = { t: String? ->
             sending = true; local = null
@@ -158,60 +162,81 @@ fun AuthScreen(
             SecondaryButton(if (cooldown > 0) tr("{0} 秒", cooldown) else tr("获取验证码"), { sendCode(purpose, true) }, enabled = email.contains("@") && cooldown == 0 && !sending)
         }
     }
-    AuthFrame(boot.brand.name, subtitle) {
-        Field(email, { email = it }, tr("邮箱"), Modifier.fillMaxWidth(), keyboardType = KeyboardType.Email)
-        when (mode) {
-            AuthMode.Code -> codeRow("login")
-            AuthMode.Forgot -> {
-                codeRow("reset")
-                Field(password, { password = it }, tr("新密码（至少 8 位）"), Modifier.fillMaxWidth(), password = true)
-            }
-            else -> Field(password, { password = it }, if (register) tr("密码（至少 8 位）") else tr("密码"), Modifier.fillMaxWidth(), password = true)
-        }
-        if (needRegCode) codeRow("register")
-        val reduceMotion = app.lunaris.ui.components.LocalReduceMotion.current
-        AnimatedVisibility(
-            visible = register,
-            enter = if (reduceMotion) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)) else androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(app.lunaris.ui.theme.Motion.durNormal, easing = app.lunaris.ui.theme.Motion.easeOut)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(app.lunaris.ui.theme.Motion.durFast)),
-            exit = if (reduceMotion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100)) else androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(app.lunaris.ui.theme.Motion.durFast, easing = app.lunaris.ui.theme.Motion.easeOut)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(app.lunaris.ui.theme.Motion.durFast)),
-        ) {
-            Field(invite, { invite = it }, if (boot.registration == "invite_only") tr("邀请码（必填）") else tr("邀请码（可选）"), Modifier.fillMaxWidth())
-        }
-        if (notice != null) Text(notice, color = c.text2, style = MaterialTheme.typography.bodyMedium)
-        if (local != null) Text(local!!, color = if (localIsError) c.danger else c.text2, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-        if (error != null) Text(error, color = c.danger, style = MaterialTheme.typography.bodyMedium)
-        val enabled = when (mode) {
-            AuthMode.Code -> email.isNotBlank() && code.length == 6
-            AuthMode.Forgot -> email.isNotBlank() && code.length == 6 && password.length >= 8
-            AuthMode.Register -> email.isNotBlank() && password.isNotEmpty() && (!needRegCode || code.length == 6) && (boot.registration != "invite_only" || invite.isNotBlank())
-            else -> email.isNotBlank() && password.isNotEmpty()
-        }
-        PrimaryButton(
-            when (mode) { AuthMode.Register -> tr("注册"); AuthMode.Forgot -> tr("重置密码"); else -> tr("登录") },
-            {
-                when (mode) {
-                    AuthMode.Login -> withToken { t -> onLogin(email, password, t) }
-                    AuthMode.Code -> onCodeLogin(email, code)
-                    AuthMode.Register -> withToken { t -> onRegister(email, password, invite, if (needRegCode) code else null, t) }
-                    AuthMode.Forgot -> onReset(email, code, password) { err ->
-                        if (err == null) { switchTo(AuthMode.Login); local = tr("密码已重置，所有设备已退出登录，请用新密码登录"); localIsError = false } else { local = err; localIsError = true }
-                    }
-                }
-            },
-            Modifier.fillMaxWidth(), enabled = enabled, loading = busy,
-        )
-        if (mode == AuthMode.Login || mode == AuthMode.Code) {
-            if (boot.emailEnabled) TextAction(if (mode == AuthMode.Login) tr("用邮箱验证码登录") else tr("用密码登录")) { switchTo(if (mode == AuthMode.Login) AuthMode.Code else AuthMode.Login) }
+    AuthFrame(boot.brand.name, subtitle ?: if (step == AuthStep.Email) tr("输入邮箱以继续") else null) {
+        if (step == AuthStep.Email) {
+            Field(email, { email = it }, tr("邮箱"), Modifier.fillMaxWidth(), keyboardType = KeyboardType.Email)
+            if (notice != null) Text(notice, color = c.text2, style = MaterialTheme.typography.bodyMedium)
+            if (local != null) Text(local!!, color = if (localIsError) c.danger else c.text2, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            if (error != null) Text(error, color = c.danger, style = MaterialTheme.typography.bodyMedium)
+            PrimaryButton(tr("继续"), {
+                onClearError(); local = null
+                step = AuthStep.Challenge
+            }, Modifier.fillMaxWidth(), enabled = email.trim().contains("@"), loading = busy)
             if (boot.oauth.google.enabled) SecondaryButton(tr("使用 {0} 登录", "Google"), { onGoogle("google") }, Modifier.fillMaxWidth())
             if (boot.oauth.github.enabled) SecondaryButton(tr("使用 {0} 登录", "GitHub"), { onGoogle("github") }, Modifier.fillMaxWidth())
             if (boot.oauth.wechat.enabled) SecondaryButton(tr("使用 {0} 登录", "WeChat"), { onGoogle("wechat") }, Modifier.fillMaxWidth())
             if (boot.oauth.qq.enabled) SecondaryButton(tr("使用 {0} 登录", "QQ"), { onGoogle("qq") }, Modifier.fillMaxWidth())
-        }
-        if (mode == AuthMode.Register || mode == AuthMode.Forgot) TextAction(tr("已有账号？登录")) { switchTo(AuthMode.Login) }
-        else if (canRegister) TextAction(tr("没有账号？注册")) { switchTo(AuthMode.Register) }
-        if (mode == AuthMode.Login) {
-            if (boot.passwordResetEnabled) TextAction(tr("忘记密码？")) { switchTo(AuthMode.Forgot) }
-            else Text(tr("忘记密码？请联系管理员重置"), style = MaterialTheme.typography.bodySmall, color = c.text3, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        } else {
+            Row(
+                Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(c.surface).padding(horizontal = Space.s3, vertical = Space.s2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(email, style = MaterialTheme.typography.bodyMedium, color = c.text, modifier = Modifier.weight(1f))
+                if (!boot.needsSetup) {
+                    Text(tr("更改"), style = MaterialTheme.typography.labelMedium, color = c.accent, modifier = Modifier.clickable { step = AuthStep.Email; onClearError(); local = null }.padding(Space.s1))
+                }
+            }
+            if (boot.needsSetup) Field(email, { email = it }, tr("邮箱"), Modifier.fillMaxWidth(), keyboardType = KeyboardType.Email)
+            when (mode) {
+                AuthMode.Code -> codeRow("login")
+                AuthMode.Forgot -> {
+                    codeRow("reset")
+                    Field(password, { password = it }, tr("新密码（至少 8 位）"), Modifier.fillMaxWidth(), password = true)
+                }
+                else -> Field(password, { password = it }, if (register) tr("密码（至少 8 位）") else tr("密码"), Modifier.fillMaxWidth(), password = true)
+            }
+            if (needRegCode) codeRow("register")
+            val reduceMotion = app.lunaris.ui.components.LocalReduceMotion.current
+            AnimatedVisibility(
+                visible = register,
+                enter = if (reduceMotion) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)) else androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(app.lunaris.ui.theme.Motion.durNormal, easing = app.lunaris.ui.theme.Motion.easeOut)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(app.lunaris.ui.theme.Motion.durFast)),
+                exit = if (reduceMotion) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(100)) else androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(app.lunaris.ui.theme.Motion.durFast, easing = app.lunaris.ui.theme.Motion.easeOut)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(app.lunaris.ui.theme.Motion.durFast)),
+            ) {
+                Field(invite, { invite = it }, if (boot.registration == "invite_only") tr("邀请码（必填）") else tr("邀请码（可选）"), Modifier.fillMaxWidth())
+            }
+            if (notice != null) Text(notice, color = c.text2, style = MaterialTheme.typography.bodyMedium)
+            if (local != null) Text(local!!, color = if (localIsError) c.danger else c.text2, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            if (error != null) Text(error, color = c.danger, style = MaterialTheme.typography.bodyMedium)
+            val enabled = when (mode) {
+                AuthMode.Code -> email.isNotBlank() && code.length == 6
+                AuthMode.Forgot -> email.isNotBlank() && code.length == 6 && password.length >= 8
+                AuthMode.Register -> email.isNotBlank() && password.isNotEmpty() && (!needRegCode || code.length == 6) && (boot.registration != "invite_only" || invite.isNotBlank())
+                else -> email.isNotBlank() && password.isNotEmpty()
+            }
+            PrimaryButton(
+                when (mode) { AuthMode.Register -> tr("注册"); AuthMode.Forgot -> tr("重置密码"); else -> tr("登录") },
+                {
+                    when (mode) {
+                        AuthMode.Login -> withToken { t -> onLogin(email, password, t) }
+                        AuthMode.Code -> onCodeLogin(email, code)
+                        AuthMode.Register -> withToken { t -> onRegister(email, password, invite, if (needRegCode) code else null, t) }
+                        AuthMode.Forgot -> onReset(email, code, password) { err ->
+                            if (err == null) { switchTo(AuthMode.Login); local = tr("密码已重置，所有设备已退出登录，请用新密码登录"); localIsError = false } else { local = err; localIsError = true }
+                        }
+                    }
+                },
+                Modifier.fillMaxWidth(), enabled = enabled, loading = busy,
+            )
+            if (mode == AuthMode.Login || mode == AuthMode.Code) {
+                if (boot.emailEnabled) TextAction(if (mode == AuthMode.Login) tr("用邮箱验证码登录") else tr("用密码登录")) { switchTo(if (mode == AuthMode.Login) AuthMode.Code else AuthMode.Login) }
+            }
+            if (mode == AuthMode.Register || mode == AuthMode.Forgot) TextAction(tr("已有账号？登录")) { switchTo(AuthMode.Login) }
+            else if (canRegister) TextAction(tr("没有账号？注册")) { switchTo(AuthMode.Register) }
+            if (mode == AuthMode.Login) {
+                if (boot.passwordResetEnabled) TextAction(tr("忘记密码？")) { switchTo(AuthMode.Forgot) }
+                else Text(tr("忘记密码？请联系管理员重置"), style = MaterialTheme.typography.bodySmall, color = c.text3, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
         }
         val links = androidx.compose.ui.platform.LocalUriHandler.current
         val root = widgetUrl.substringBefore("/api/v1/")

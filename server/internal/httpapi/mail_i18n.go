@@ -17,16 +17,22 @@ func localizedCodeMail(english bool, brand, to, purpose, code, resetLink string)
 		return codeMail(brand, to, purpose, code, resetLink)
 	}
 	what := codePurposeTextEN[purpose]
+	if what == "" {
+		what = "Security verification"
+	}
 	text := what + " verification code: " + code + "\n\nValid for 10 minutes and usable once. Never share it with anyone.\n"
-	body := `<p>` + htmlEsc(what) + ` verification code:</p>` +
-		`<p style="font-size:28px;font-weight:700;letter-spacing:6px;margin:12px 0">` + htmlEsc(code) + `</p>` +
-		`<p>Valid for 10 minutes and usable once. Never share it with anyone.</p>`
+	body := `<p style="margin:0 0 16px 0">Use the 6-digit one-time code below to complete your <strong>` + htmlEsc(what) + `</strong> request:</p>` +
+		`<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:18px 0 20px 0"><tr><td align="center" style="padding:22px 16px;background-color:#FAF8F4;border:1px solid #E7E1D6;border-radius:14px">` +
+		`<div style="font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:#1C1917;padding-left:10px">` + htmlEsc(code) + `</div>` +
+		`<div style="margin-top:8px;font-size:12px;color:#78716C">Expires in 10 minutes · Single use</div>` +
+		`</td></tr></table>` +
+		`<p style="margin:0;font-size:13.5px;color:#57534E">Never share this code with anyone. If you did not request it, you can safely ignore this email.</p>`
 	if resetLink != "" {
 		text += "\nOpen the reset page: " + resetLink + "\n"
-		body += `<p><a href="` + htmlEsc(resetLink) + `" style="color:#c96442">Open the password reset page</a></p>`
+		body += `<div style="margin-top:22px"><a href="` + htmlEsc(resetLink) + `" style="display:inline-block;padding:11px 22px;border-radius:999px;background-color:#1C1917;color:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none">Reset Password</a></div>`
 	}
 	text += "\nIf this wasn't you, ignore this email.\n— " + brand
-	return mailer.Message{To: to, Subject: brand + " verification code: " + code, Text: text, HTML: englishMailHTML(brand, "Verification code", body)}
+	return mailer.Message{To: to, Subject: brand + " verification code: " + code, Text: text, HTML: mailHTMLWithOpts(brand, what+" verification code", body, "Security Verification", "This is an automated message; please do not reply. If this wasn't you, ignore it.")}
 }
 
 func localizedRegisteredMail(english bool, brand, to string) mailerMessage {

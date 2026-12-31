@@ -121,6 +121,19 @@ type supportSettings struct {
 	AgentMaxPlanDays       int             `json:"agentMaxPlanDays"`       // 客服单次可赠送/延长套餐最大天数（0=默认 31）
 	AvatarRequireApproval  bool            `json:"avatarRequireApproval"`  // 客服自助更换头像是否需要管理员审批
 	CustomAvatarGalleryURL string          `json:"customAvatarGalleryUrl"` // 可选自定义互联网头像库 API 地址（HTTPS）
+	// 邮件客服自动化 + Cloudflare Email Worker 接入配置
+	EmailInboundEnabled    bool            `json:"emailInboundEnabled"`              // 是否启用邮件客服入站自动化
+	EmailWebhookSecretEnc  string          `json:"emailWebhookSecretEnc,omitempty"`  // 加密存储的 HMAC-SHA256 密钥（对外返回时清空）
+	EmailWebhookSecret     string          `json:"emailWebhookSecret,omitempty"`     // 管理员写入新密钥时传入（只写不读）
+	HasEmailWebhookSecret  bool            `json:"hasEmailWebhookSecret"`            // 前端展示密钥是否已配置
+	SupportFromEmail       string          `json:"supportFromEmail"`                 // 客服发信/回信地址，默认 support@lunariscloud.com
+	SupportFromName        string          `json:"supportFromName"`                  // 客服发信名称，默认 Lunaris Support
+	ResendAPIKeyEnc        string          `json:"resendApiKeyEnc,omitempty"`        // 可选 Resend REST API Key（加密存储；留空复用平台 SMTP）
+	ResendAPIKey           string          `json:"resendApiKey,omitempty"`           // 管理员写入新 Resend Key（只写不读）
+	HasResendAPIKey        bool            `json:"hasResendApiKey"`                  // 前端展示 Resend Key 是否已配置
+	EmailIntentThreshold   float64         `json:"emailIntentThreshold"`             // 意图转人工置信度阈值（默认 0.75）
+	EmailHumanNotifyTo     string          `json:"emailHumanNotifyTo"`               // 转人工时可选人工提醒邮箱
+	EmailAutoReplyEnabled  *bool           `json:"emailAutoReplyEnabled"`            // 是否自动发邮件回复（默认 true）
 }
 
 var defaultSupportAITools = map[string]bool{
@@ -154,6 +167,9 @@ func defaultSupportSettings() supportSettings {
 		AIAllowedTools:       tools,
 		AgentMaxCreditAdjust: 100,
 		AgentMaxPlanDays:     31,
+		SupportFromEmail:     "support@lunariscloud.com",
+		SupportFromName:      "Lunaris Support",
+		EmailIntentThreshold: 0.75,
 	}
 }
 
@@ -203,7 +219,30 @@ func (s *Server) supportCfg(ctx context.Context) supportSettings {
 			}
 			cfg.AvatarRequireApproval = saved.AvatarRequireApproval
 			cfg.CustomAvatarGalleryURL = strings.TrimSpace(saved.CustomAvatarGalleryURL)
+			cfg.EmailInboundEnabled = saved.EmailInboundEnabled
+			cfg.EmailWebhookSecretEnc = saved.EmailWebhookSecretEnc
+			if strings.TrimSpace(saved.SupportFromEmail) != "" {
+				cfg.SupportFromEmail = strings.TrimSpace(saved.SupportFromEmail)
+			}
+			if strings.TrimSpace(saved.SupportFromName) != "" {
+				cfg.SupportFromName = strings.TrimSpace(saved.SupportFromName)
+			}
+			cfg.ResendAPIKeyEnc = saved.ResendAPIKeyEnc
+			if saved.EmailIntentThreshold > 0 && saved.EmailIntentThreshold <= 1 {
+				cfg.EmailIntentThreshold = saved.EmailIntentThreshold
+			}
+			cfg.EmailHumanNotifyTo = strings.TrimSpace(saved.EmailHumanNotifyTo)
+			cfg.EmailAutoReplyEnabled = saved.EmailAutoReplyEnabled
 		}
+	}
+	if cfg.EmailAutoReplyEnabled == nil {
+		on := true
+		cfg.EmailAutoReplyEnabled = &on
+	}
+	cfg.HasEmailWebhookSecret = cfg.EmailWebhookSecretEnc != "" || strings.TrimSpace(envOr("LUNARIS_EMAIL_WEBHOOK_SECRET", "")) != ""
+	cfg.HasResendAPIKey = cfg.ResendAPIKeyEnc != "" || strings.TrimSpace(envOr("LUNARIS_RESEND_API_KEY", "")) != ""
+	if cfg.SupportFromEmail == "" {
+		cfg.SupportFromEmail = envOr("LUNARIS_SUPPORT_FROM_EMAIL", "support@lunariscloud.com")
 	}
 	if cfg.GuestAIEnabled == nil {
 		on := true

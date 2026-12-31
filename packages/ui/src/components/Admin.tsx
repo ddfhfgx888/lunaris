@@ -17,6 +17,7 @@ import { PaymentsAdmin } from './AdminPayments';
 import { MediaAdmin } from './AdminMedia';
 import { GenerationsAdmin } from './AdminGenerations';
 import { AdminStorage } from './AdminStorage';
+import { AdminSites } from './AdminSites';
 import { AdminCluster } from './AdminCluster';
 import { Models } from './AdminModels';
 import { RoutingAdmin } from './AdminRouting';
@@ -79,6 +80,7 @@ const NAV_GROUPS: readonly ConsoleNavGroup[] = [
     { id: 'search', label: tr('联网搜索'), description: tr('对话里“搜索”功能使用的服务。'), keywords: 'tavily brave searxng web' },
     { id: 'media', label: tr('视频理解'), description: tr('用户上传视频或发视频链接后，由服务器截取画面和声音交给模型。'), keywords: 'video media ffmpeg yt-dlp' },
     { id: 'sandbox', label: tr('代码沙箱'), description: tr('运行代码的节点与容器规格。'), keywords: 'node container' },
+    { id: 'sites', label: tr('站点托管'), description: tr('AI 网页托管策略、分布式边缘节点与全站发布审核。'), keywords: 'site host preview deploy domain edge distributed' },
     { id: 'skills', label: tr('平台技能'), description: tr('对所有用户可见的内置技能，由用户自行启用。'), keywords: 'skill zip' },
     { id: 'plugins', label: tr('插件与市场'), description: tr('用户可以安装的插件、技能、连接器、人格和助手。'), keywords: 'mcp plugin market' },
   ] },
@@ -197,7 +199,7 @@ export function Admin({ onBack, backLabel, onAddChannel, onOpenSupportDesk, bran
     integrations: () => <AdminIntegrations onGotoEpay={() => goto('payments/channels')} />, codes: () => <CodesAdmin />,
     models: () => <Models onAddChannel={onAddChannel} />, routing: () => <RoutingAdmin />, adjustments: () => <AdjustmentsAdmin />, generations: () => <GenerationsAdmin />,
     revenue: () => <RevenueAdmin />, profitability: () => <AdminProfitability onGotoPlans={() => goto('plans')} />, usage: () => <UsageStatsAdmin />, billing: () => <BillingAdmin />,
-    search: () => <SearchProviders />, media: () => <MediaAdmin />, sandbox: () => <SandboxAdmin />, skills: () => <PlatformSkills />, plugins: () => <PluginsAdmin />,
+    search: () => <SearchProviders />, media: () => <MediaAdmin />, sandbox: () => <SandboxAdmin />, sites: () => <AdminSites />, skills: () => <PlatformSkills />, plugins: () => <PluginsAdmin />,
     brand: () => <AdminBrand onBrandUpdated={onBrandUpdated} />, storage: () => <AdminStorage />, cluster: () => <AdminCluster />, settings: () => <SettingsAdmin />, releases: () => <ReleasesAdmin />, status: () => <SystemAdmin />, audit: () => <AuditAdmin />,
   };
 

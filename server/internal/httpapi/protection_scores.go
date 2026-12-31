@@ -274,8 +274,8 @@ func (s *Server) userImplicitQuotaScale(ctx context.Context, uid string) int {
 	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs WHERE actor_id=$1 AND action='risk.trigger' AND created_at > now() - interval '24 hours'`, uid).Scan(&triggers)
 	var paid bool
 	var expSoon bool
-	_ = s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND status='active' AND (ends_at IS NULL OR ends_at > now())),
-		EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND status='active' AND ends_at IS NOT NULL AND ends_at > now() AND ends_at < now() + interval '7 days')`, uid).Scan(&paid, &expSoon)
+	_ = s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND canceled_at IS NULL AND ends_at > now()),
+		EXISTS(SELECT 1 FROM subscriptions WHERE user_id=$1 AND canceled_at IS NULL AND ends_at > now() AND ends_at < now() + interval '7 days')`, uid).Scan(&paid, &expSoon)
 	res := computeUserScores(userScoreInput{
 		EmailVerified: verified,
 		TotpEnabled:   totpEnabled,
@@ -342,8 +342,8 @@ func (s *Server) protectionUserScores(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN LATERAL (
 			SELECT s.plan_id, s.ends_at
 			FROM subscriptions s
-			WHERE s.user_id = u.id AND s.status = 'active' AND (s.ends_at IS NULL OR s.ends_at > now())
-			ORDER BY s.created_at DESC
+			WHERE s.user_id = u.id AND s.canceled_at IS NULL AND s.ends_at > now()
+			ORDER BY s.ends_at DESC
 			LIMIT 1
 		) sub ON true
 		LEFT JOIN plans pl ON pl.id = sub.plan_id
