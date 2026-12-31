@@ -488,7 +488,7 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 				registry[k] = t
 			}
 		}
-	} else if !p.Background && slices.Contains(in.Tools, "sandbox") && gate.feature("sandbox") && s.sandboxAvailable(ctx, uid, orgID) {
+	} else if !p.Background && gate.feature("sandbox") && s.sandboxAvailable(ctx, uid, orgID) {
 		sandboxOn = true
 		for k, t := range markHeavy(s.sandboxTools()) {
 			registry[k] = t
@@ -497,7 +497,7 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 		if s.sandboxCfg(ctx).Network {
 			netNote = "沙箱可以访问公网（pip install、npm install、apt 下载、curl 都可用；无法访问内网），并且已预装 python-docx、openpyxl、python-pptx、pandas、matplotlib、reportlab、pypdf、Pillow、pandoc、LibreOffice（headless）和中文字体：生成 Word / Excel / PPT / PDF 时直接使用这些库，缺什么库就先 pip install，不要手工拼 XML 或说“沙箱没有网络”。"
 		}
-		extra = append(extra, "你可以用 sandbox_exec、code_run 等工具在隔离的云端沙箱里运行代码和命令。工作目录 /workspace 会持久保存。"+netNote+"需要运行代码验证结果时请使用沙箱，不要凭空猜测输出。"+sandboxDeliverGuide)
+		extra = append(extra, "云端沙箱已自动就绪：需要运行代码、验证计算、处理附件或生成文档时，请直接调用 sandbox_exec、code_run 等工具在隔离的云端沙箱中执行（工作目录 /workspace 持久保存），不要凭空猜测输出。"+netNote+sandboxDeliverGuide)
 	} else if !p.Background {
 		// 沙箱没提供给模型：如实说明原因，别只回答“不能”
 		switch {
@@ -505,8 +505,6 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 			extra = append(extra, "云端沙箱在当前套餐中未开通，你本轮无法运行代码或命令。用户问起时请如实说明“当前套餐不含云端沙箱”，可建议升级套餐；不要编造运行结果。")
 		case !s.sandboxAvailable(ctx, uid, orgID):
 			extra = append(extra, "平台的云端沙箱当前不可用（管理员尚未配置沙箱节点，或节点暂时离线），你本轮无法运行代码或命令。用户问起时请如实告知并建议联系管理员（后台 → 沙箱 配置节点）；不要编造运行结果。")
-		default:
-			extra = append(extra, "云端沙箱可用，但用户在本对话里还没有打开它，所以你本轮无法运行代码或命令。用户问起能否使用云端沙箱 / 云端环境时，请回答“可以，请点输入框左侧的 + 菜单，打开「云端沙箱」开关后重新发送”；也可以在设置里开启“新对话默认开启云端沙箱”。需要运行代码时同样提醒用户打开开关。")
 		}
 	}
 	// 项目工具：总助手 / 子线程可派生与汇总子线程；项目里的普通对话与子线程可把成果存进文件库
@@ -525,6 +523,8 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 		}
 		extra = append(extra, skillsPrompt(skills))
 	}
+	extra = append(extra, s.registerSkillManagementTools(registry, c, gate, p.Background || access.Shared || temporary)...)
+	extra = append(extra, s.registerTaskTools(registry, gate, p.Background || access.Shared || temporary)...)
 	if cs != nil {
 		if codeDev != nil {
 			for k, t := range markHeavy(s.desktopTools(codeDev, cs.Permission)) {
@@ -558,6 +558,12 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 			if _, hasPi := tools["local__pi_code"]; hasPi {
 				extra = append(extra, "本机已就绪 Pi 编码子线程工具（local__pi_code）：遇到独立的多文件编码、重构、排错或测试任务时，你可以在本轮直接并发调用多个 local__pi_code（最多 4 个并行）委派给独立的 Pi 编码代理子线程，等全部返回后统一向用户汇总。")
 			}
+		}
+	} else if !access.Shared && !p.Background {
+		extra = append(extra, s.registerAutoRemoteTools(ctx, registry, env, gate, remoteOrigin{platform: p.ClientPlatform, clientName: p.ClientName, ip: p.ClientIP, userText: imgUserText}, false)...)
+		if _, hasAutoRemote := registry["remote_call"]; hasAutoRemote {
+			heavyTools["remote_call"] = true
+			remoteSave = s.userRemoteSave(ctx, uid)
 		}
 	}
 	if installs := s.loadMCP(ctx, uid, orgID, in.MCPIDs); gate.feature("mcp") && len(installs) > 0 && (cs == nil || cs.Permission != "plan") {

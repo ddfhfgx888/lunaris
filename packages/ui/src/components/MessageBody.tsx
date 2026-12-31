@@ -20,6 +20,9 @@ import { cx } from './ui';
 const toolLabel: Record<string, string> = {
   web_search: tr('联网搜索'), knowledge_search: tr('检索知识库'), web_fetch: tr('读取网页'), memory_save: tr('保存记忆'), code_run: tr('运行代码'), sandbox_exec: tr('沙箱命令'),
   sandbox_write_file: tr('写入沙箱文件'), sandbox_read_file: tr('读取沙箱文件'), load_skill: tr('加载技能'), generate_image: tr('生成图片'), read_skill_file: tr('读取技能文件'),
+  skill_list: tr('查看技能列表'), skill_install: tr('安装技能'), skill_toggle: tr('切换技能状态'),
+  task_list: tr('查看定时任务'), task_create: tr('创建定时任务'), task_manage: tr('管理定时任务'),
+  remote_list_devices: tr('查看远程主机'), remote_call: tr('调用远程主机'),
   media_link: tr('解析链接'), video_inspect: tr('查看视频片段'), sandbox_export_file: tr('交付文件'),
   spawn_thread: tr('派出子线程'), list_threads: tr('查看子线程列表'), thread_result: tr('读取子线程结果'), request_decision: tr('请求用户决定'), save_to_library: tr('保存到文件库'),
 };
@@ -258,7 +261,7 @@ export function MessageBody({ m, onOpenArtifact, onOpenThread, activeArtifact, o
         </ol>
       )}
       {hasMedia && <div className="flex flex-col gap-3">{c.media!.map(x => <GenerationInline key={x.generationId} id={x.generationId} onReuse={onReuseImage} />)}</div>}
-      {segs.length === 0 && m.status === 'streaming' && !(c.steps && c.steps.length) && !c.reasoning && !hasMedia && (
+      {segs.length === 0 && m.status === 'streaming' && !(c.steps && c.steps.length) && !c.reasoning && !(c.reasoningInfo && c.reasoningInfo.used) && !hasMedia && (
         <ThinkingIndicator label={tr('思考中…')} size={18} />
       )}
       {m.role === 'assistant' && m.status === 'done' && !c.text?.trim() && !c.error && !visibleSteps.length && !hasMedia && !c.files?.length && (

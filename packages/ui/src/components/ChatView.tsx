@@ -67,7 +67,7 @@ const narrow = () => typeof window !== 'undefined' && window.matchMedia('(max-wi
 function MiniPicker({ icon, label, value, none, items, onPick }: { icon: React.ReactNode; label: string; value: string; none: string; items: { id: string; name: string }[]; onPick: (id: string) => void }) {
   const cur = items.find(i => i.id === value);
   return (
-    <Popover up width="w-64" trigger={({ open, toggle }) => (
+    <Popover width="w-64" trigger={({ open, toggle }) => (
       <button type="button" aria-label={label} aria-expanded={open} onClick={toggle} className={cx('inline-flex items-center gap-1.5 h-8 px-2 rounded-lg text-[14px] hover:bg-[var(--lx-hover)] transition-[background-color,transform] duration-150 ease-[var(--lx-ease-out)] active:scale-[0.97]', open && 'bg-[var(--lx-hover)]')}>
         <span className="text-[var(--lx-text-2)]">{icon}</span>{cur ? cur.name : label}<ChevronDown size={14} className={cx('text-[var(--lx-text-2)] transition-transform duration-150 ease-[var(--lx-ease-out)]', open && 'rotate-180')} />
       </button>

@@ -369,6 +369,14 @@ private fun stepLabel(s: Step): String = when {
     }
     s.name.startsWith("mcp__") -> s.name.removePrefix("mcp__").replace("__", " · ")
     s.name == "load_skill" -> tr("加载技能")
+    s.name == "skill_list" -> tr("查看技能列表")
+    s.name == "skill_install" -> tr("安装技能")
+    s.name == "skill_toggle" -> tr("切换技能状态")
+    s.name == "task_list" -> tr("查看定时任务")
+    s.name == "task_create" -> tr("创建定时任务")
+    s.name == "task_manage" -> tr("管理定时任务")
+    s.name == "remote_list_devices" -> tr("查看远程主机")
+    s.name == "remote_call" -> tr("调用远程主机")
     s.name == "memory_save" -> tr("保存记忆")
     else -> s.label ?: s.name
 }

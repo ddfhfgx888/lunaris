@@ -1523,5 +1523,18 @@
   "法语": "Français",
   "德语": "Allemand",
   "西班牙语": "Espagnol",
-  "繁体中文": "Chinois traditionnel"
+  "繁体中文": "Chinois traditionnel",
+  "查看技能列表": "Voir les compétences",
+  "安装技能": "Installer une compétence",
+  "切换技能状态": "Activer/désactiver la compétence",
+  "查看定时任务": "Lister les tâches planifiées",
+  "创建定时任务": "Créer une tâche planifiée",
+  "管理定时任务": "Gérer la tâche planifiée",
+  "查看远程主机": "Lister les hôtes distants",
+  "调用远程主机": "Appeler un hôte distant",
+  "自动（模型可按需调用）": "Automatique (appel à la demande)",
+  "不固定单台主机，在线设备可自动调用": "Ne pas fixer un hôte ; les appareils en ligne sont accessibles automatiquement",
+  "没有已连接的桌面主机。在电脑上登录桌面客户端并开启「远程控制」即可。": "Aucun ordinateur connecté. Connectez-vous sur le client de bureau et activez le contrôle à distance.",
+  "这里只决定新对话开始时的状态。具体某个对话里要开关联网搜索、研究、记忆、人格或生图，用输入框左下角的“+”菜单，只影响当前对话；云端沙箱会在需要时自动开启。": "Paramètres par défaut des nouvelles discussions. Modifiez la recherche Web, la recherche approfondie, la mémoire, le persona ou la génération d’images via le menu « + » ; le bac à sable cloud s’active automatiquement si nécessaire.",
+  "自动（可手动指定，在线主机模型也可自动调用）": "Automatique (choix manuel ou appel automatique des hôtes en ligne)"
 }

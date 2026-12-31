@@ -220,6 +220,14 @@ fun AttachmentPreviewRow(
     }
 }
 
+private fun kindSubtitle(v: FileTypeVisual): String = when (v.kind) {
+    AttachmentKind.WORD -> "Word · ${v.badge}"
+    AttachmentKind.EXCEL -> "Excel · ${v.badge}"
+    AttachmentKind.PPT -> "PowerPoint · ${v.badge}"
+    AttachmentKind.PDF -> "PDF"
+    else -> v.badge.ifBlank { "FILE" }
+}
+
 @Composable
 fun AttachmentPreviewCard(
     f: FileRef,
@@ -229,12 +237,15 @@ fun AttachmentPreviewCard(
     val api: LunarisApi = koinInject()
     val v = remember(f.name, f.mime) { classifyAttachment(f.name, f.mime) }
     val isImg = v.kind == AttachmentKind.IMAGE
-    val cardW = if (isImg) 96.dp else 120.dp
-    val cardH = 96.dp
+    val cardH = 72.dp
+    val cardW = if (isImg) 72.dp else 196.dp
     val shape = RoundedCornerShape(14.dp)
 
     var thumb by remember(f.id) { mutableStateOf(if (isImg) AttachmentPreviewCache.getThumb(f.id) else null) }
     val snippet = remember(f.id) { AttachmentPreviewCache.getText(f.id) }
+    val subtitle = remember(snippet, v) {
+        snippet?.replace(Regex("\\s+"), " ")?.trim()?.take(36)?.takeIf { it.isNotEmpty() } ?: kindSubtitle(v)
+    }
 
     LaunchedEffect(f.id, isImg) {
         if (isImg && thumb == null && f.id.isNotBlank() && !f.id.startsWith("tmp")) {
@@ -266,67 +277,44 @@ fun AttachmentPreviewCard(
                 )
             } else {
                 Box(Modifier.fillMaxSize().background(v.tint), contentAlignment = Alignment.Center) {
-                    FileTypeBadgeGlyph(v, 28.dp)
+                    FileTypeBadgeGlyph(v, 26.dp)
                 }
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
-                // 顶部预览区
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 10.dp, end = if (onRemove != null) 28.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // 单一精致圆角底纹徽标（避免双图标重复与厚重色块）
                 Box(
                     Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .background(v.tint)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    contentAlignment = if (snippet != null) Alignment.TopStart else Alignment.Center,
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(v.tint),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (snippet != null) {
-                        Text(
-                            text = snippet,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = Mono,
-                                fontSize = 8.5.sp,
-                                lineHeight = 11.sp,
-                            ),
-                            color = c.text2,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            FileTypeBadgeGlyph(v, 28.dp)
-                            Text(
-                                text = v.badge,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = v.color,
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                    FileTypeBadgeGlyph(v, 24.dp)
                 }
-                // 底部文件名栏：顶部分隔线 + 彩色专属图标 + 截断文件名
-                Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.line.copy(alpha = 0.7f)))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(28.dp)
-                        .background(c.surface)
-                        .padding(horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                Column(
+                    Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    FileTypeBadgeGlyph(v, 17.dp)
                     Text(
                         text = f.name,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                         color = c.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        color = c.text3,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -339,12 +327,12 @@ fun AttachmentPreviewCard(
                     .padding(4.dp)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.68f))
+                    .background(if (isImg) Color.Black.copy(alpha = 0.65f) else c.subtle)
                     .pressable(onClick = onRemove)
                     .semantics { contentDescription = tr("移除 {0}", f.name) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Close, null, Modifier.size(12.dp), tint = Color.White)
+                Icon(Icons.Outlined.Close, null, Modifier.size(12.dp), tint = if (isImg) Color.White else c.text2)
             }
         }
     }

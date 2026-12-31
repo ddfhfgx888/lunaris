@@ -6333,7 +6333,7 @@
   "修改沙箱节点": "Edit sandbox node",
   "修改搜索服务": "Edit search service",
   "修改平台设置": "Edit platform settings",
-  "创建定时任务": "Create scheduled task",
+  "创建定时任务": "Geplante Aufgabe erstellen",
   "删除定时任务": "Delete scheduled task",
   "运行定时任务": "Run scheduled task",
   "修改定时任务": "Edit scheduled task",
@@ -6754,5 +6754,17 @@
   "德语": "Deutsch",
   "西班牙语": "Spanisch",
   "繁体中文": "Traditionelles Chinesisch",
-  "朗读 听写 音色 人格": "Sprachausgabe, Diktat, Stimme, Persona"
+  "朗读 听写 音色 人格": "Sprachausgabe, Diktat, Stimme, Persona",
+  "查看技能列表": "Skills anzeigen",
+  "安装技能": "Skill installieren",
+  "切换技能状态": "Skill umschalten",
+  "查看定时任务": "Geplante Aufgaben anzeigen",
+  "管理定时任务": "Geplante Aufgabe verwalten",
+  "查看远程主机": "Remote-Hosts anzeigen",
+  "调用远程主机": "Remote-Host aufrufen",
+  "自动（模型可按需调用）": "Automatisch (Abruf bei Bedarf)",
+  "不固定单台主机，在线设备可自动调用": "Keinen Host festlegen; Online-Geräte automatisch nutzbar",
+  "没有已连接的桌面主机。在电脑上登录桌面客户端并开启「远程控制」即可。": "Kein Desktop-Host verbunden. Melde dich in der Desktop-App an und aktiviere die Fernsteuerung.",
+  "这里只决定新对话开始时的状态。具体某个对话里要开关联网搜索、研究、记忆、人格或生图，用输入框左下角的“+”菜单，只影响当前对话；云端沙箱会在需要时自动开启。": "Standardwerte für neue Chats. Websuche, Recherche, Speicher, Persona oder Bilderzeugung lassen sich pro Chat über das „+“-Menü umschalten; die Cloud-Sandbox startet bei Bedarf automatisch.",
+  "自动（可手动指定，在线主机模型也可自动调用）": "Automatisch (manuell wählen oder Online-Hosts automatisch nutzen)"
 }

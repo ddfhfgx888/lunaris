@@ -216,7 +216,6 @@ fun AddSheet(
                                 )
                             }
                             if (researchAvailable) SheetRow(Icons.Outlined.TravelExplore, tr("研究"), if (off("research")) noPlan else tr("多轮搜索并阅读来源，输出带引用的报告"), onClick = if (off("research")) null else onResearch) { if (!off("research")) Toggle(state.research, onResearch) }
-                            if (sandboxAvailable && state.mode != "code") SheetRow(Icons.Outlined.Terminal, tr("云端沙箱"), if (off("sandbox")) noPlan else tr("本对话"), onClick = if (off("sandbox")) null else onSandbox) { if (!off("sandbox")) Toggle(state.sandbox, onSandbox) }
                             val on = state.mcpIds.count { id -> state.connectors.any { it.id == id } }
                             SheetRow(Icons.Outlined.Extension, tr("连接器"), if (off("mcp")) noPlan else if (on > 0) tr("已启用 {0} 个", on) else null, onClick = if (off("mcp")) null else ({ page = AddPage.Connectors })) { if (!off("mcp")) Chevron() }
                             SheetRow(Icons.Outlined.Description, tr("技能"), if (off("skills")) noPlan else null, onClick = if (off("skills")) null else ({ page = AddPage.Skills })) { if (!off("skills")) Chevron() }
@@ -236,7 +235,7 @@ fun AddSheet(
                         if (plan.features["remoteControl"] == true && state.mode != "code") Group {
                             SheetRow(
                                 Icons.Outlined.Computer, tr("我的电脑"),
-                                state.devices.firstOrNull { it.id == state.deviceId }?.name ?: if (state.deviceId != null) tr("已选择") else tr("让模型读取你电脑上的文件（只读）"),
+                                state.devices.firstOrNull { it.id == state.deviceId }?.name ?: if (state.deviceId != null) tr("已选择") else tr("自动（可手动指定，在线主机模型也可自动调用）"),
                                 onClick = { onLoadDevices(); page = AddPage.Device },
                             ) { Chevron() }
                         }

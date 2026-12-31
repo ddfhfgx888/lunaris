@@ -94,9 +94,6 @@ export function Sidebar(p: {
   const code = p.mode === 'code';
   const team = activeOrg?.type === 'team' ? activeOrg : undefined;
   const manageBilling = !!team?.permissions.includes('billing:manage');
-  const extra: Page[] = ['artifacts', 'market', 'tasks'];
-  const [moreOpen, setMoreOpen] = useState(false);
-  const showMore = moreOpen || extra.includes(p.page); // 正在这些页面时保持展开
   const pinned = p.chats.filter(c => c.pinned);
   const recents = p.chats.filter(c => !c.pinned);
   const profile = useProfile();
@@ -159,19 +156,25 @@ export function Sidebar(p: {
           <NavRow icon={<House size={18} strokeWidth={1.6} />} label={tr('首页')} onClick={() => p.onPage('team-home')} active={p.page === 'team-home'} />
           <NavRow icon={<MessageSquareText size={18} strokeWidth={1.6} />} label={tr('共享对话')} onClick={() => p.onPage('team-chats')} active={p.page === 'team-chats'} />
           <NavRow icon={<Layers size={18} strokeWidth={1.6} />} label={tr('项目')} onClick={() => p.onPage('projects')} active={p.page === 'projects'} />
+          <NavRow icon={<Shapes size={18} strokeWidth={1.6} />} label={tr('产物')} onClick={() => p.onPage('artifacts')} active={p.page === 'artifacts'} />
           <NavRow icon={<UserRound size={18} strokeWidth={1.6} />} label={tr('团队助手')} onClick={() => p.onPage('team-assistants')} active={p.page === 'team-assistants' || p.page === 'assistants'} />
           <NavRow icon={<BookOpen size={18} strokeWidth={1.6} />} label={tr('知识库')} onClick={() => p.onPage('team-kb')} active={p.page === 'team-kb'} />
           <NavRow icon={<Users size={18} strokeWidth={1.6} />} label={tr('团队成员')} onClick={() => p.onPage('team-members')} active={p.page === 'team-members'} />
-          <button type="button" aria-expanded={showMore} onClick={() => setMoreOpen(!showMore)} className="w-full flex items-center gap-3 h-[34px] px-2.5 rounded-lg text-[14px] text-left text-[var(--lx-text-2)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)]">
-            <span className="w-[18px] grid place-items-center"><ChevronRight size={15} className={cx('transition-transform duration-150 ease-[var(--lx-ease-out)]', showMore && 'rotate-90')} /></span>{tr('更多')}
-          </button>
+          <NavRow icon={<Store size={18} strokeWidth={1.6} />} label={tr('个性化市场')} onClick={() => p.onPage('market')} active={p.page === 'market'} />
+          {can('scheduledTasks') && <NavRow icon={<Clock size={18} strokeWidth={1.6} />} label={tr('定时任务')} onClick={() => p.onPage('tasks')} active={p.page === 'tasks'} />}
         </>}
-        {!code && !team && <NavRow icon={<Layers size={18} strokeWidth={1.6} />} label={tr('项目')} onClick={() => p.onPage('projects')} active={p.page === 'projects'} />}
-        {!code && (!team || showMore) && <NavRow icon={<Shapes size={18} strokeWidth={1.6} />} label={tr('产物')} onClick={() => p.onPage('artifacts')} active={p.page === 'artifacts'} />}
-        {!code && !team && <NavRow icon={<UserRound size={18} strokeWidth={1.6} />} label={tr('助手')} onClick={() => p.onPage('assistants')} active={p.page === 'assistants'} />}
-        {!code && !team && <NavRow icon={<Users size={18} strokeWidth={1.6} />} label={tr('团队')} onClick={() => p.onPage('team')} active={p.page === 'team'} />}
-        {(code || !team || showMore) && <NavRow icon={<Store size={18} strokeWidth={1.6} />} label={tr('个性化市场')} onClick={() => p.onPage('market')} active={p.page === 'market'} />}
-        {can('scheduledTasks') && (code || !team || showMore) && <NavRow icon={<Clock size={18} strokeWidth={1.6} />} label={tr('定时任务')} onClick={() => p.onPage('tasks')} active={p.page === 'tasks'} />}
+        {!code && !team && <>
+          <NavRow icon={<Layers size={18} strokeWidth={1.6} />} label={tr('项目')} onClick={() => p.onPage('projects')} active={p.page === 'projects'} />
+          <NavRow icon={<Shapes size={18} strokeWidth={1.6} />} label={tr('产物')} onClick={() => p.onPage('artifacts')} active={p.page === 'artifacts'} />
+          <NavRow icon={<UserRound size={18} strokeWidth={1.6} />} label={tr('助手')} onClick={() => p.onPage('assistants')} active={p.page === 'assistants'} />
+          <NavRow icon={<Users size={18} strokeWidth={1.6} />} label={tr('团队')} onClick={() => p.onPage('team')} active={p.page === 'team'} />
+          <NavRow icon={<Store size={18} strokeWidth={1.6} />} label={tr('个性化市场')} onClick={() => p.onPage('market')} active={p.page === 'market'} />
+          {can('scheduledTasks') && <NavRow icon={<Clock size={18} strokeWidth={1.6} />} label={tr('定时任务')} onClick={() => p.onPage('tasks')} active={p.page === 'tasks'} />}
+        </>}
+        {code && <>
+          <NavRow icon={<Store size={18} strokeWidth={1.6} />} label={tr('个性化市场')} onClick={() => p.onPage('market')} active={p.page === 'market'} />
+          {can('scheduledTasks') && <NavRow icon={<Clock size={18} strokeWidth={1.6} />} label={tr('定时任务')} onClick={() => p.onPage('tasks')} active={p.page === 'tasks'} />}
+        </>}
       </div>
 
       <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 pt-5 pb-2" aria-label={code ? tr('会话列表') : tr('对话列表')}>

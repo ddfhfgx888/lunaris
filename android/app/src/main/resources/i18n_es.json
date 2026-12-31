@@ -1523,5 +1523,18 @@
   "法语": "Francés",
   "德语": "Alemán",
   "西班牙语": "Español",
-  "繁体中文": "Chino tradicional"
+  "繁体中文": "Chino tradicional",
+  "查看技能列表": "Ver habilidades",
+  "安装技能": "Instalar habilidad",
+  "切换技能状态": "Alternar habilidad",
+  "查看定时任务": "Ver tareas programadas",
+  "创建定时任务": "Crear tarea programada",
+  "管理定时任务": "Gestionar tarea programada",
+  "查看远程主机": "Ver hosts remotos",
+  "调用远程主机": "Llamar al host remoto",
+  "自动（模型可按需调用）": "Automático (el modelo puede invocarlo)",
+  "不固定单台主机，在线设备可自动调用": "Sin fijar un host; los dispositivos en línea se invocan automáticamente",
+  "没有已连接的桌面主机。在电脑上登录桌面客户端并开启「远程控制」即可。": "No hay ningún equipo conectado. Inicia sesión en la app de escritorio y activa el control remoto.",
+  "这里只决定新对话开始时的状态。具体某个对话里要开关联网搜索、研究、记忆、人格或生图，用输入框左下角的“+”菜单，只影响当前对话；云端沙箱会在需要时自动开启。": "Valores predeterminados para nuevos chats. Activa o desactiva búsqueda web, investigación, memoria, persona o generación de imágenes en el menú «+»; el sandbox en la nube se inicia automáticamente cuando se necesita.",
+  "自动（可手动指定，在线主机模型也可自动调用）": "Automático (elige manualmente o deja que el modelo llame a hosts en línea)"
 }

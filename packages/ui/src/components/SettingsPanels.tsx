@@ -90,7 +90,6 @@ export function General({ theme, onTheme, allowAuto, approval, onApproval, searc
   const [smooth, setSmooth] = useState(() => streamSmoothEnabled());
   const [autoImg, setAutoImg] = useState(true);
   const [effort, setEffort] = useState(() => prefs.get('effort', 'auto'));
-  const [sandboxDef, setSandboxDef] = useState(() => prefs.get('sandbox') === '1');
   useEffect(() => { api<{ preferences?: { autoImageGen?: boolean } }>('/me').then(m => setAutoImg(m.preferences?.autoImageGen !== false)).catch(() => {}); }, []);
   const fonts = <><option value="default">{tr('默认')}</option><option value="system">{tr('系统字体')}</option></>;
   return (
@@ -107,7 +106,7 @@ export function General({ theme, onTheme, allowAuto, approval, onApproval, searc
         <Switch label={tr('流式输出平滑')} checked={smooth} onChange={v => { setSmooth(v); setStreamSmooth(v); }} />
       </SettingRow>
       <H>{tr('新对话默认值')}</H>
-      <p className="text-[13px] text-[var(--lx-text-2)] mb-1">{tr('这里只决定新对话开始时的状态。具体某个对话里要开关联网搜索、云端沙箱、研究、记忆、人格或生图，用输入框左下角的“+”菜单，只影响当前对话。')}</p>
+      <p className="text-[13px] text-[var(--lx-text-2)] mb-1">{tr('这里只决定新对话开始时的状态。具体某个对话里要开关联网搜索、研究、记忆、人格或生图，用输入框左下角的“+”菜单，只影响当前对话；云端沙箱会在需要时自动开启。')}</p>
       {onSearchMode && (
         <SettingRow label={tr('联网搜索')} hint={tr('自动：模型判断需要最新信息时自己搜索；始终开启：回答前先搜索；关闭：不搜索。需要管理员开放联网搜索。')}>
           <Seg<SearchMode> label={tr('联网搜索')} value={searchMode} onChange={onSearchMode} options={SEARCH_MODES.map(m => [m, SEARCH_MODE_LABEL[m]] as [SearchMode, string])} />
@@ -117,9 +116,6 @@ export function General({ theme, onTheme, allowAuto, approval, onApproval, searc
         <select className={pick} aria-label={tr('默认思考强度')} value={effort} onChange={e => { setEffort(e.target.value); prefs.set('effort', e.target.value); }}>
           <option value="auto">{tr('自动')}</option><option value="low">{tr('低')}</option><option value="medium">{tr('中')}</option><option value="high">{tr('高')}</option>
         </select>
-      </SettingRow>
-      <SettingRow label={tr('云端沙箱')} hint={tr('新对话默认允许模型在云端沙箱里运行代码（需要管理员开放云端沙箱）。')}>
-        <Switch label={tr('新对话默认开启云端沙箱')} checked={sandboxDef} onChange={v => { setSandboxDef(v); prefs.set('sandbox', v ? '1' : '0'); }} />
       </SettingRow>
       <SettingRow label={tr('对话中自动生图')} hint={tr('开启后，在对话里说想画图、生成海报等，模型会自动调用你选好的生图模型，不需要先手动打开“生成图片”。需要管理员开放图片生成。')}>
         <Switch label={tr('对话中自动生图')} checked={autoImg} onChange={v => { setAutoImg(v); savePrefs({ autoImageGen: v }).catch(() => setAutoImg(!v)); }} />

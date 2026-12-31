@@ -206,7 +206,30 @@ function useAuthenticatedThumb(f: FileRef, enabled: boolean): string {
   return url;
 }
 
-/** 附件卡片：图片渲染为圆角方形实图预览；非图片渲染为「顶部类型预览区 + 底部专属彩色图标与文件名」。 */
+function formatBytes(n?: number): string {
+  if (!n || n <= 0) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function kindSubtitle(v: FileTypeVisual): string {
+  switch (v.kind) {
+    case 'word': return `Word · ${v.badge}`;
+    case 'excel': return `Excel · ${v.badge}`;
+    case 'ppt': return `PowerPoint · ${v.badge}`;
+    case 'pdf': return 'PDF';
+    case 'text': return v.badge || 'TXT';
+    case 'code': return v.badge || 'CODE';
+    case 'archive': return v.badge || 'ZIP';
+    case 'audio': return v.badge || 'AUDIO';
+    case 'video': return v.badge || 'VIDEO';
+    case 'app': return v.badge || 'APP';
+    default: return v.badge || 'FILE';
+  }
+}
+
+/** 附件卡片：图片为圆角方形实图预览；文档为同高度极简横向纸面卡片（单一精致类型图标 + 完整文件名 + 类型/大小/摘要，避免重复双图标与厚重色块）。 */
 export function AttachmentCard({
   f,
   onRemove,
@@ -219,65 +242,66 @@ export function AttachmentCard({
   const v = classifyAttachment(f.name, f.mime);
   const isImg = v.kind === 'image';
   const thumbUrl = useAuthenticatedThumb(f, isImg);
-  const hCls = compact ? 'h-[94px]' : 'h-[108px]';
-  const wCls = isImg ? (compact ? 'w-[94px]' : 'w-[108px]') : (compact ? 'w-[122px]' : 'w-[136px]');
+  const sizeStr = formatBytes(f.size);
+  const subLine = f.previewText
+    ? f.previewText.replace(/\s+/g, ' ').slice(0, 48)
+    : sizeStr ? `${kindSubtitle(v)} · ${sizeStr}` : kindSubtitle(v);
+
+  if (isImg) {
+    const dimCls = compact ? 'w-[60px] h-[60px]' : 'w-[68px] h-[68px]';
+    return (
+      <div
+        title={f.name}
+        className={`group relative shrink-0 ${dimCls} rounded-xl border border-[var(--lx-border)] bg-[var(--lx-surface)] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-[border-color] duration-150 hover:border-[var(--lx-border-strong,var(--lx-border))]`}
+      >
+        {thumbUrl ? (
+          <img src={thumbUrl} alt={f.name} className="w-full h-full object-cover block" />
+        ) : (
+          <div className="w-full h-full grid place-items-center" style={{ backgroundColor: v.tint }}>
+            <FileTypeBadgeIcon name={f.name} mime={f.mime} size={24} />
+          </div>
+        )}
+        {onRemove && (
+          <button
+            type="button"
+            aria-label={tr('移除 {0}', f.name)}
+            onClick={e => { e.stopPropagation(); onRemove(); }}
+            className="absolute top-1 right-1 grid place-items-center h-[18px] w-[18px] rounded-full bg-black/65 text-white hover:bg-black/85 transition-opacity duration-150 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+          >
+            <X size={11} strokeWidth={2.5} />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  const hCls = compact ? 'h-[60px] min-w-[172px] max-w-[224px]' : 'h-[68px] min-w-[192px] max-w-[248px]';
+  const badgeBoxCls = compact ? 'w-9 h-9 rounded-[10px]' : 'w-10 h-10 rounded-[11px]';
+  const iconSz = compact ? 22 : 24;
 
   return (
     <div
       title={f.name}
-      className={`group relative shrink-0 ${wCls} ${hCls} rounded-2xl border border-[var(--lx-border)] bg-[var(--lx-surface)] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-[border-color,transform] duration-150 hover:border-[var(--lx-border-strong,var(--lx-border))]`}
+      className={`group relative shrink-0 ${hCls} flex items-center gap-2.5 pl-2.5 ${onRemove ? 'pr-7' : 'pr-3'} rounded-xl border border-[var(--lx-border)] bg-[var(--lx-surface)] shadow-[0_1px_2px_rgba(0,0,0,0.035)] transition-[border-color,background-color] duration-150 hover:border-[var(--lx-border-strong,var(--lx-border))]`}
     >
-      {isImg ? (
-        thumbUrl ? (
-          <img src={thumbUrl} alt={f.name} className="w-full h-full object-cover block" />
-        ) : (
-          <div className="w-full h-full grid place-items-center bg-[var(--lx-subtle,var(--lx-hover))]" style={{ backgroundColor: v.tint }}>
-            <FileTypeBadgeIcon name={f.name} mime={f.mime} size={28} />
-          </div>
-        )
-      ) : (
-        <div className="flex flex-col w-full h-full">
-          {/* 顶部预览区：文本类带微缩摘要或专属大号文件图标 + 扩展名胶囊 */}
-          <div
-            className="flex-1 min-h-0 flex flex-col items-center justify-center px-2.5 py-2 relative overflow-hidden"
-            style={{ backgroundColor: v.tint }}
-          >
-            {f.previewText ? (
-              <div className="w-full h-full overflow-hidden text-[9px] leading-[1.35] text-[var(--lx-text-2)] font-mono opacity-85 select-none whitespace-pre-wrap break-all">
-                {f.previewText}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center gap-1">
-                <FileTypeBadgeIcon name={f.name} mime={f.mime} size={30} />
-                {v.badge && (
-                  <span
-                    className="text-[10px] font-semibold tracking-wide px-1.5 py-[1px] rounded-md"
-                    style={{ color: v.color, backgroundColor: 'color-mix(in srgb, var(--lx-surface) 82%, transparent)' }}
-                  >
-                    {v.badge}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-          {/* 底部文件名栏：彩色专属类型图标 + 截断文件名 */}
-          <div className="h-8 shrink-0 px-2 flex items-center gap-1.5 bg-[var(--lx-surface)] border-t border-[var(--lx-border)]">
-            <FileTypeBadgeIcon name={f.name} mime={f.mime} size={15} />
-            <span className="min-w-0 flex-1 text-[12px] font-medium text-[var(--lx-text)] truncate">
-              {f.name}
-            </span>
-          </div>
-        </div>
-      )}
-
+      <div
+        className={`shrink-0 ${badgeBoxCls} grid place-items-center`}
+        style={{ backgroundColor: v.tint }}
+      >
+        <FileTypeBadgeIcon name={f.name} mime={f.mime} size={iconSz} />
+      </div>
+      <div className="min-w-0 flex-1 flex flex-col justify-center gap-0.5">
+        <div className="text-[13px] font-medium leading-tight text-[var(--lx-text)] truncate">{f.name}</div>
+        <div className="text-[11.5px] leading-tight text-[var(--lx-text-3)] truncate">{subLine}</div>
+      </div>
       {onRemove && (
         <button
           type="button"
           aria-label={tr('移除 {0}', f.name)}
           onClick={e => { e.stopPropagation(); onRemove(); }}
-          className="absolute top-1.5 right-1.5 grid place-items-center h-5 w-5 rounded-full bg-black/65 text-white hover:bg-black/85 transition-opacity duration-150 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+          className="absolute top-1.5 right-1.5 grid place-items-center h-[18px] w-[18px] rounded-full text-[var(--lx-text-3)] hover:bg-[var(--lx-hover)] hover:text-[var(--lx-text)] transition-[opacity,background-color,color] duration-150 opacity-85 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
         >
-          <X size={12} strokeWidth={2.5} />
+          <X size={12} strokeWidth={2.2} />
         </button>
       )}
     </div>

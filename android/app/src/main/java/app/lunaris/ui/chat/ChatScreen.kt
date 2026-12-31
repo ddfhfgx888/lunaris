@@ -1348,10 +1348,6 @@ private fun Sidebar(
     var deleting by remember { mutableStateOf<ChatItem?>(null) }
     val shown = if (query.isBlank()) chats else chats.filter { it.title.contains(query.trim(), ignoreCase = true) }
     val navigation = if (activeOrg?.type == "team") teamNavItems + navItems else navItems
-    val (primary, secondary) = navigation.partition {
-        it.dest == Dest.CodeHub || it.dest == Dest.TeamHome || it.dest == Dest.Projects || it.dest == Dest.Artifacts || it.dest == Dest.Assistants
-    }
-    var more by remember(activeOrg?.type, searching) { mutableStateOf(false) }
     val pinned = shown.filter { it.pinned }
     val recent = shown.filterNot { it.pinned }
 
@@ -1440,13 +1436,13 @@ private fun Sidebar(
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             if (!searching) {
-                items(primary, key = { it.label }) { n ->
+                items(navigation, key = { it.label }) { n ->
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .pressable { onNavigate(n.dest) }
                             .clip(RoundedCornerShape(12.dp))
-                            .heightIn(min = 46.dp)
+                            .heightIn(min = 44.dp)
                             .padding(horizontal = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(11.dp),
@@ -1464,26 +1460,6 @@ private fun Sidebar(
                             ) {
                                 Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF2E8B57)))
                                 Text("$onlineDevices", style = MaterialTheme.typography.labelSmall, color = Color(0xFF2E8B57))
-                            }
-                        }
-                    }
-                }
-                item(key = "nav-more") {
-                    Box {
-                        Row(
-                            Modifier.fillMaxWidth().pressable { more = true }.clip(RoundedCornerShape(12.dp)).heightIn(min = 46.dp).padding(horizontal = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
-                        ) {
-                            Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.MoreHoriz, null, Modifier.size(20.dp), tint = c.text2) }
-                            Text(tr("更多"), style = MaterialTheme.typography.bodyLarge, color = c.text)
-                        }
-                        DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = c.surface, shape = RoundedCornerShape(16.dp)) {
-                            secondary.forEach { entry ->
-                                DropdownMenuItem(
-                                    text = { Text(entry.label, color = c.text, style = MaterialTheme.typography.bodyMedium) },
-                                    leadingIcon = { Icon(entry.icon, null, Modifier.size(19.dp), tint = c.text2) },
-                                    onClick = { more = false; onNavigate(entry.dest) },
-                                )
                             }
                         }
                     }

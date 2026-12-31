@@ -268,10 +268,10 @@ export function PlusMenu(p: Props) {
               </Sub>
             );
           })()}
-          <Sub id="devices" {...subProps} icon={<Laptop size={17} />} title={tr('远程主机')} count={d.devices.find(x => x.id === d.deviceId)?.name || undefined}>
-            {d.devices.length === 0 && <Empty>{tr('没有已连接的桌面主机。在电脑上登录 Windows 客户端并开启「远程控制」即可。')}</Empty>}
+          <Sub id="devices" {...subProps} icon={<Laptop size={17} />} title={tr('远程主机')} count={d.devices.find(x => x.id === d.deviceId)?.name || (d.devices.some(x => x.online !== false && x.selectable !== false) ? tr('自动') : undefined)}>
+            {d.devices.length === 0 && <Empty>{tr('没有已连接的桌面主机。在电脑上登录桌面客户端并开启「远程控制」即可。')}</Empty>}
             {d.devices.length > 0 && (
-              <MenuItem className={row} title={tr('不使用远程主机')} right={!d.deviceId ? <Check size={15} /> : undefined} onClick={() => { if (d.deviceId) d.onDevice?.(d.deviceId); close(); }} />
+              <MenuItem className={row} title={tr('自动（模型可按需调用）')} hint={tr('不固定单台主机，在线设备可自动调用')} right={!d.deviceId ? <Check size={15} /> : undefined} onClick={() => { if (d.deviceId) d.onDevice?.(d.deviceId); close(); }} />
             )}
             {d.devices.map(x => <MenuItem key={x.id} className={row} title={x.name} disabled={x.selectable === false && d.deviceId !== x.id}
               hint={x.online === false ? tr('离线') : x.selectable === false ? tr('在线 · 未开启远程控制') : tr('在线 · 可远程访问')}
@@ -287,9 +287,6 @@ export function PlusMenu(p: Props) {
           <Sep />
           {p.searchEnabled && (can('webSearch') ? <MenuItem className={row} icon={<Globe size={17} />} title={tr('联网搜索')} hint={tr('本对话')} onMouseEnter={() => setSub('')} onClick={() => p.onSearchMode(nextSearchMode(p.searchMode))} right={<span className="text-xs text-[var(--lx-text-3)]" aria-label={tr('联网搜索：{0}', SEARCH_MODE_LABEL[p.searchMode])}>{SEARCH_MODE_LABEL[p.searchMode]}</span>} />
             : <Off icon={<Globe size={17} />} title={tr('联网搜索')} f="webSearch" />)}
-          {p.sandboxEnabled && (can('sandbox') ? <MenuItem className={row} icon={<Terminal size={17} />} title={tr('云端沙箱')} hint={tr('本对话')} checked={p.sandbox} onMouseEnter={() => setSub('')} onClick={() => p.onSandbox(!p.sandbox)} />
-            : <Off icon={<Terminal size={17} />} title={tr('云端沙箱')} f="sandbox" />)}
-          {!p.sandboxEnabled && <MenuItem className={cx(row, 'text-[var(--lx-text-2)]')} icon={<Terminal size={17} />} title={tr('云端沙箱')} hint={tr('管理员尚未配置沙箱节点')} aria-disabled="true" onMouseEnter={() => setSub('')} />}
 
           <Sep />
           {can('research') || !p.researchEnabled ? <MenuItem className={row} icon={<Telescope size={17} />} title={tr('研究')} hint={p.researchEnabled ? tr('本对话') : undefined} onMouseEnter={() => setSub('')} onClick={() => p.researchEnabled && p.onResearch(!p.research)}
