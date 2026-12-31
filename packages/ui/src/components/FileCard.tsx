@@ -2,10 +2,11 @@
 // /files/{id} 需要登录令牌，不能直接放进 href / src，这里经 apiRaw 取成 blob。
 import { tr } from '../i18n';
 import { useEffect, useState } from 'react';
-import { Download, Eye, File as FileIcon, FileArchive, FileText, Image as ImageIcon, Loader2 } from 'lucide-react';
+import { Download, Eye, Loader2 } from 'lucide-react';
 import { apiRaw } from '../lib/api';
 import type { FileRef } from '../lib/tree';
 import { Modal } from './ui';
+import { FileTypeBadgeIcon } from './AttachmentPreview';
 
 const fmtSize = (n?: number) => n == null ? '' : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`;
 const isImage = (m: string) => m.startsWith('image/') && m !== 'image/svg+xml';
@@ -21,10 +22,7 @@ async function fetchBlob(f: FileRef): Promise<Blob> {
 }
 
 function iconFor(f: FileRef) {
-  if (isImage(f.mime)) return <ImageIcon size={20} />;
-  if (f.kind === 'folder' || /zip|gzip|tar|7z|bzip|xz/.test(f.mime)) return <FileArchive size={20} />;
-  if (isText(f) || isPdf(f.mime)) return <FileText size={20} />;
-  return <FileIcon size={20} />;
+  return <FileTypeBadgeIcon name={f.name} mime={f.mime} size={22} />;
 }
 
 function Preview({ f, onClose }: { f: FileRef; onClose: () => void }) {

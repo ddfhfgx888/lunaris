@@ -63,4 +63,20 @@ func TestComputeUserScoresAndImplicitQuotaScale(t *testing.T) {
 	if got := scaleQuotaMicro(0, 150); got != 0 {
 		t.Fatalf("scaleQuotaMicro(0, 150) = %d, want 0 (unlimited preserved)", got)
 	}
+
+	// 5. Zero-width character bypass protection in sensitive words filter
+	pol := protection{
+		Enabled: true,
+		Words:   "bannedword\n违禁词",
+		Blocked: "203.0.113.0/24",
+	}
+	if r := pol.reason("chat", "198.51.100.1", "hello ban\u200bned\ufeffword!", 12); r != "content" {
+		t.Fatalf("expected zero-width obfuscated word to trigger content, got %q", r)
+	}
+	if r := pol.reason("chat", "198.51.100.1", "包含违\u200d禁词测试", 12); r != "content" {
+		t.Fatalf("expected zero-width obfuscated Chinese word to trigger content, got %q", r)
+	}
+	if r := pol.reason("chat", "203.0.113.42", "normal text", 12); r != "network" {
+		t.Fatalf("expected blocked CIDR to trigger network, got %q", r)
+	}
 }

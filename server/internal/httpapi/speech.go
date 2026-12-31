@@ -65,6 +65,9 @@ func (s *Server) speech(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.Text = strings.TrimSpace(in.Text)
+	if !s.riskGate(w, r, "chat", c.UserID, in.Text) {
+		return
+	}
 	if in.Text == "" || utf8.RuneCountInString(in.Text) > maxSpeechChars {
 		writeErr(w, http.StatusBadRequest, "request.invalid", "text 不能为空，且不超过 4000 字")
 		return

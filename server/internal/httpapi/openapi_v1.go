@@ -455,6 +455,9 @@ func v1CleanError(c map[string]any) {
 
 func (s *Server) v1Chat(w http.ResponseWriter, r *http.Request) {
 	k := keyOf(r)
+	if !s.riskGate(w, r, "chat", k.UserID, "") {
+		return
+	}
 	ctx := r.Context()
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	var body map[string]any

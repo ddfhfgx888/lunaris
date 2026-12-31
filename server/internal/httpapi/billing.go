@@ -207,6 +207,9 @@ func (s *Server) grantPlan(ctx context.Context, tx pgx.Tx, uid, planID string, d
 
 func (s *Server) redeem(w http.ResponseWriter, r *http.Request) {
 	uid := claimsOf(r).UserID
+	if !s.riskGate(w, r, "payment", uid, "") {
+		return
+	}
 	var in struct {
 		Code  string `json:"code"`
 		OrgID string `json:"orgId"` // 非空：用到这个团队上（团队套餐码、额度码）

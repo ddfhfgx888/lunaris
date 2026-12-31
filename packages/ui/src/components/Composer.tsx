@@ -11,6 +11,7 @@ import { CHAT_PERMISSIONS, PERMISSIONS, PermissionMenuList, isArchiveName, permI
 import type { MediaModel } from './ImageGen';
 import { EffortPopoverCard, ModelListBackHeader, ModelPickerBody, PromoBadge, recordRecent, type ModelPromo } from './ModelPicker';
 import { PlusMenu, type CodePlus, type PlusData } from './PlusMenu';
+import { AttachmentCard } from './AttachmentPreview';
 import { MenuItem, Popover, cx } from './ui';
 
 export type Level = { id: string; label: string };
@@ -398,22 +399,19 @@ export function Composer(p: ComposerProps) {
     <div className={cx('lx-composer w-full px-3 pt-3 pb-2.5', p.temporary && 'lx-composer-temp')} style={{ borderRadius: 'var(--lx-radius-input)' }}>
       {code?.chip && <div className="flex flex-wrap gap-2 px-1 pb-2 pt-1">{code.chip}</div>}
       {p.files.length > 0 && (
-        <div className="flex flex-wrap gap-2 px-1 pb-2 pt-1">
+        <div className="flex flex-wrap gap-2.5 px-1 pb-2.5 pt-1" aria-label={tr('已添加的附件')}>
           <AnimatePresence mode="popLayout" initial={false}>
             {p.files.map(f => (
-              <motion.span
+              <motion.div
                 key={f.id}
                 layout={!reduced}
                 initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
                 animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1 }}
                 exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
                 transition={{ duration: reduced ? 0.08 : 0.15, ease: EASE_OUT }}
-                className="inline-flex items-center gap-2 h-8 pl-2.5 pr-1 text-sm rounded-lg border border-[var(--lx-border)] bg-[var(--lx-bg)]"
               >
-                {f.mime.startsWith('image/') ? <ImageIcon size={14} /> : <FileText size={14} />}
-                <span className="max-w-40 truncate">{f.name}</span>
-                <button type="button" aria-label={tr('移除 {0}', f.name)} onClick={() => p.onRemoveFile(f.id)} className="grid place-items-center h-6 w-6 rounded-md text-[var(--lx-text-3)] hover:bg-[var(--lx-hover)] transition-[background-color,transform] duration-100 active:scale-[0.92]"><X size={14} /></button>
-              </motion.span>
+                <AttachmentCard f={f} onRemove={() => p.onRemoveFile(f.id)} />
+              </motion.div>
             ))}
           </AnimatePresence>
         </div>

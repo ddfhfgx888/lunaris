@@ -9090,5 +9090,6 @@
   "自动生效": "Auto-applied",
   "{0} 项待审批": "{0} pending",
   "客服巡检：未结工单 {0} · 待人工 {1} · 超 6h 未回 {2}": "Support audit: {0} open · {1} awaiting human · {2} overdue >6h",
-  "撤回 / 提前结束": "Undo / end early"
+  "撤回 / 提前结束": "Undo / end early",
+  "已添加的附件": "Attached files"
 }

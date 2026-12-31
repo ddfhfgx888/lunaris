@@ -26,6 +26,7 @@ import { MessageBody } from './MessageBody';
 import { AnnouncementHost } from './AnnouncementCenter';
 import { RoutedCaption } from './RoutedCaption';
 import { VideoAttachment, isVideoFile } from './VideoCards';
+import { AttachmentCard } from './AttachmentPreview';
 import { ArtifactCard, ArtifactsPage, AssistantsPage, MarketPage, ProjectsPage, type ArtifactEntry, type ArtifactSection, type MarketTab, type MarketView } from './Pages';
 import { ImportModal } from './ImportCenter';
 import { ChatShareModal } from './ChatShareModal';
@@ -585,7 +586,14 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
         if (f.size > 20 * 1024 * 1024) { setError(tr('「{0}」超过 20MB，没有上传', f.name)); continue; }
         const fd = new FormData(); fd.append('file', f);
         const d = await apiUpload<{ id: string; name: string; mime: string; note?: string }>('/files', fd);
-        setFiles(prev => [...prev, { id: d.id, name: d.name, mime: d.mime }]);
+        let previewUrl: string | undefined;
+        let previewText: string | undefined;
+        if (f.type.startsWith('image/') && f.type !== 'image/svg+xml') {
+          previewUrl = URL.createObjectURL(f);
+        } else if ((f.type.startsWith('text/') || /\.(txt|md|markdown|json|csv|yaml|yml|log|py|js|ts|tsx|go|java|kt)$/i.test(f.name)) && f.size <= 512 * 1024) {
+          try { previewText = (await f.text()).slice(0, 180).trim(); } catch { /* 忽略不可解码文本 */ }
+        }
+        setFiles(prev => [...prev, { id: d.id, name: d.name, mime: d.mime, size: f.size, previewUrl, previewText }]);
         if (d.note) setError(tr('模型读不到「{0}」的内容：{1}', d.name, d.note));
       }
     } catch (x) { setError(x instanceof ApiError ? x.message : tr('上传失败')); } finally { setUploading(false); }
@@ -1000,7 +1008,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
                   {share.shared && m.author && <span className="text-[12px] text-[var(--lx-text-3)] px-1">{m.author}</span>}
                   {m.content.files && m.content.files.length > 0 && (
                     <div className="flex flex-wrap gap-2 justify-end">
-                      {m.content.files.map(f => isVideoFile(f) && !m.id.startsWith('tmp') ? <VideoAttachment key={f.id} file={f} /> : <span key={f.id} className="inline-flex items-center h-8 px-3 text-sm rounded-lg border border-[var(--lx-border)] bg-[var(--lx-surface)]">{f.name}</span>)}
+                      {m.content.files.map(f => isVideoFile(f) && !m.id.startsWith('tmp') ? <VideoAttachment key={f.id} file={f} /> : <AttachmentCard key={f.id} f={f} compact />)}
                     </div>
                   )}
                   {editing?.id === m.id ? (

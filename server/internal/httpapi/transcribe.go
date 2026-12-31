@@ -64,6 +64,9 @@ func (s *Server) transcribe(w http.ResponseWriter, r *http.Request) {
 	if s.featureDenied(w, ctx, c.UserID, c.OrgID, "transcribe") {
 		return
 	}
+	if !s.riskGate(w, r, "chat", c.UserID, "") {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAudioSize+1<<20)
 	f, hdr, err := r.FormFile("file")
 	if err != nil {

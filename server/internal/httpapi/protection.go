@@ -152,6 +152,14 @@ func (s *Server) protectionSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, p)
 }
 
+var riskInvisibleReplacer = strings.NewReplacer(
+	"\u200b", "", "\u200c", "", "\u200d", "", "\ufeff", "", "\u00ad", "",
+)
+
+func normalizeRiskText(s string) string {
+	return strings.ToLower(riskInvisibleReplacer.Replace(s))
+}
+
 func (p protection) reason(kind, ip, body string, hour int) string {
 	a, _ := netip.ParseAddr(ip)
 	for _, item := range strings.Fields(p.Blocked) {
@@ -168,9 +176,9 @@ func (p protection) reason(kind, ip, body string, hour int) string {
 		}
 	}
 	if kind == "chat" && p.Words != "" {
-		lower := strings.ToLower(body)
+		lower := normalizeRiskText(body)
 		for _, word := range strings.Split(p.Words, "\n") {
-			if word = strings.TrimSpace(word); word != "" && strings.Contains(lower, strings.ToLower(word)) {
+			if word = strings.TrimSpace(word); word != "" && strings.Contains(lower, normalizeRiskText(word)) {
 				return "content"
 			}
 		}
@@ -186,7 +194,24 @@ func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, bod
 		}
 	}
 	var p protection
-	if !s.loadSetting(r.Context(), protectionKey, &p) || !p.Enabled {
+	if !s.loadSetting(r.Context(), protectionKey, &p) {
+		return true
+	}
+	b := p.currentBenefit(uid)
+	// 管理员显式针对单用户设置的封禁/限速，即使全局开关关闭也应立即生效（与隐形额度倍率保持一致）
+	if uid != "" && ((kind == "chat" && b.ChatBlocked) || (kind == "payment" && b.PaymentBlocked)) {
+		if !p.Enabled {
+			writeErr(w, 403, "risk.denied", "此请求受平台访问策略限制，请联系支持")
+			return false
+		}
+	}
+	if !p.Enabled {
+		if uid != "" && kind == "chat" && b.ChatRPM > 0 {
+			if ok, _ := s.limiter.allow("personal-chat:"+uid, b.ChatRPM); !ok {
+				writeErr(w, 429, "risk.denied", "此请求受平台访问策略限制，请联系支持")
+				return false
+			}
+		}
 		return true
 	}
 	ip := clientIP(r)
@@ -200,21 +225,27 @@ func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, bod
 				break
 			}
 		}
-		if slices.Contains(strings.Fields(strings.ToLower(p.Platforms)), strings.ToLower(clientFrom(r.Context()))) {
+		if reason == "" && slices.Contains(strings.Fields(strings.ToLower(p.Platforms)), strings.ToLower(clientFrom(r.Context()))) {
 			reason = "platform"
 		}
 	}
-	b := p.currentBenefit(uid)
-	if kind == "chat" && b.ChatBlocked || kind == "payment" && b.PaymentBlocked {
+	if reason == "" && ((kind == "chat" && b.ChatBlocked) || (kind == "payment" && b.PaymentBlocked)) {
 		reason = "account"
 	}
-	if reason == "" && b.RiskOverride != nil {
+	// 同时支持人工风控覆盖分与自动计算风控分触发 AutoBlockAt 拦截
+	if reason == "" && uid != "" && (kind == "chat" || kind == "payment") {
 		sc := p.normalizedScoring()
-		if sc.AutoBlockAt > 0 && *b.RiskOverride >= sc.AutoBlockAt {
-			reason = "score"
+		if sc.AutoBlockAt > 0 {
+			if b.RiskOverride != nil {
+				if *b.RiskOverride >= sc.AutoBlockAt {
+					reason = "score"
+				}
+			} else if s.userAutoRiskScore(r.Context(), uid, sc, b) >= sc.AutoBlockAt {
+				reason = "score"
+			}
 		}
 	}
-	if uid != "" && (kind == "payment" && (p.PaymentAge > 0 || p.RequireVerified) || kind == "chat" && p.RequireVerifiedChat) {
+	if reason == "" && uid != "" && (kind == "payment" && (p.PaymentAge > 0 || p.RequireVerified) || kind == "chat" && p.RequireVerifiedChat) {
 		var verified bool
 		var created time.Time
 		if s.DB.QueryRow(r.Context(), "SELECT email_verified_at IS NOT NULL,created_at FROM users WHERE id=$1", uid).Scan(&verified, &created) != nil {
@@ -226,7 +257,7 @@ func (s *Server) riskGate(w http.ResponseWriter, r *http.Request, kind, uid, bod
 		}
 	}
 	n := map[string]int{"payment": p.Payment, "chat": p.Chat, "register": p.Register, "login": p.Login}[kind]
-	if kind == "chat" && b.ChatRPM > 0 {
+	if reason == "" && kind == "chat" && b.ChatRPM > 0 {
 		if ok, _ := s.limiter.allow("personal-chat:"+uid, b.ChatRPM); !ok {
 			reason = "rate"
 		}

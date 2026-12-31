@@ -1048,6 +1048,9 @@ func (s *Server) createGenerationHandler(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	c := claimsOf(r)
+	if !s.riskGate(w, r, "chat", c.UserID, in.Prompt) {
+		return
+	}
 	id, e := s.createGeneration(r.Context(), c.UserID, c.OrgID, in, false)
 	if e != nil {
 		e.write(w)

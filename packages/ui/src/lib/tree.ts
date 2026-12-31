@@ -4,7 +4,7 @@ export type Step = { id: string; name: string; args?: unknown; summary: string; 
 export type LinkCard = { videoId?: string; status?: string; platform?: string; platformName?: string; url?: string; title?: string; author?: string; cover?: string; durationSec?: number; published?: string };
 export type Citation = { n: number; title: string; url: string; snippet?: string };
 /** 附件 / 交付文件。助手消息里的 files 来自 sandbox_export_file（file.created），带 size 与 kind（file | folder） */
-export type FileRef = { id: string; name: string; mime: string; size?: number; kind?: string };
+export type FileRef = { id: string; name: string; mime: string; size?: number; kind?: string; previewUrl?: string; previewText?: string };
 
 /** SSE model.routed：混合模式下本条回答实际由哪个模型完成；同时保存在助手消息 content.routed，刷新后仍在 */
 export type Routed = { model: string; displayName: string; slot: string; reason: string };

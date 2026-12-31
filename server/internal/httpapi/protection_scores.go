@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"sort"
 	"strconv"
@@ -218,6 +219,30 @@ func computeUserScores(in userScoreInput, cfg scoringConfig, b benefit, policyEn
 		RiskFactors:         riskFactors,
 		TrustFactors:        trustFactors,
 	}
+}
+
+func (s *Server) userAutoRiskScore(ctx context.Context, uid string, sc scoringConfig, b benefit) int {
+	if uid == "" || s.DB == nil {
+		return 0
+	}
+	var verified bool
+	var status, role string
+	var created time.Time
+	if s.DB.QueryRow(ctx, `SELECT email_verified_at IS NOT NULL, status, platform_role, created_at FROM users WHERE id=$1`, uid).Scan(&verified, &status, &role, &created) != nil {
+		return 0
+	}
+	if role == "admin" {
+		return 0
+	}
+	var triggers int
+	_ = s.DB.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs WHERE actor_id=$1 AND action='risk.trigger' AND created_at > now() - interval '24 hours'`, uid).Scan(&triggers)
+	res := computeUserScores(userScoreInput{
+		EmailVerified: verified,
+		Status:        status,
+		AgeDays:       max(0, int(time.Since(created).Hours()/24)),
+		Triggers24h:   triggers,
+	}, sc, b, true)
+	return res.RiskScore
 }
 
 func (s *Server) userImplicitQuotaScale(ctx context.Context, uid string) int {
@@ -519,8 +544,17 @@ func (s *Server) updateProtectionUserScore(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	tx, err := s.DB.Begin(r.Context())
+	if err != nil {
+		writeErr(w, 500, "internal", "保存失败")
+		return
+	}
+	defer tx.Rollback(r.Context())
 	var p protection
-	s.loadSetting(r.Context(), protectionKey, &p)
+	var raw []byte
+	if tx.QueryRow(r.Context(), `SELECT value FROM settings WHERE key=$1 FOR UPDATE`, protectionKey).Scan(&raw) == nil {
+		_ = json.Unmarshal(raw, &p)
+	}
 	if p.Benefits == nil {
 		p.Benefits = map[string]benefit{}
 	}
@@ -549,7 +583,8 @@ func (s *Server) updateProtectionUserScore(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	if s.saveSetting(r.Context(), protectionKey, p) != nil {
+	nb, _ := json.Marshal(p)
+	if _, err := tx.Exec(r.Context(), `INSERT INTO settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, protectionKey, nb); err != nil || tx.Commit(r.Context()) != nil {
 		writeErr(w, 500, "internal", "保存失败")
 		return
 	}

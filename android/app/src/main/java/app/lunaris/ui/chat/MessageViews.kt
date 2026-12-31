@@ -126,25 +126,7 @@ fun VersionSwitcher(index: Int, count: Int, enabled: Boolean, onPrev: () -> Unit
 
 @Composable
 fun FileChips(files: List<FileRef>, modifier: Modifier = Modifier, onRemove: ((FileRef) -> Unit)? = null) {
-    val c = LunarisTheme.colors
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s2)) {
-        for (f in files) {
-            Row(
-                Modifier
-                    .defaultMinSize(minHeight = 36.dp)
-                    .then(if (onRemove != null) Modifier.pressable { onRemove(f) } else Modifier)
-                    .card(CircleShape, fill = c.subtle, border = false)
-                    .padding(horizontal = Space.s3, vertical = 6.dp)
-                    .semantics { if (onRemove != null) contentDescription = tr("移除 {0}", f.name) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(if (f.mime.startsWith("image/")) Icons.Outlined.Image else Icons.AutoMirrored.Outlined.InsertDriveFile, null, Modifier.size(16.dp), tint = c.text2)
-                Text(f.name, style = MaterialTheme.typography.labelSmall, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
-                if (onRemove != null) Icon(Icons.Outlined.Close, null, Modifier.size(14.dp), tint = c.text3)
-            }
-        }
-    }
+    AttachmentPreviewRow(files = files, modifier = modifier, onRemove = onRemove)
 }
 
 /** 用户消息：右对齐的浅灰气泡（参照 ChatGPT / Claude）。长按复制、编辑。 */

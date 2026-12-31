@@ -759,6 +759,7 @@ class ChatViewModel(private val api: LunarisApi, private val settings: SettingsS
             _state.update { it.copy(uploading = true, error = null) }
             try {
                 val f = api.upload(name, mime, bytes)
+                AttachmentPreviewCache.putBytes(f.id, f.name, f.mime, bytes)
                 _state.update { it.copy(files = it.files + FileRef(f.id, f.name, f.mime)) }
             } catch (e: Exception) {
                 _state.update { it.copy(error = e.userMessage()) }
