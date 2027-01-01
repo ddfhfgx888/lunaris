@@ -14,7 +14,7 @@ try {
   Invoke-WebRequest "$BaseUrl/SHA256SUMS" -OutFile "$Temp.sums" -UseBasicParsing
   $Sums = Get-Content -LiteralPath "$Temp.sums"
   if ($BaseUrl -eq 'https://www.lunariscloud.com/download/cli') {
-    Invoke-WebRequest 'https://registry.npmjs.org/opencode-windows-x64/opencode-windows-x64-1.19.6.tgz' -OutFile "$Temp.tgz" -UseBasicParsing
+    Invoke-WebRequest 'https://registry.npmjs.org/opencode-windows-x64/-/opencode-windows-x64-1.19.6.tgz' -OutFile "$Temp.tgz" -UseBasicParsing
     New-Item -ItemType Directory -Path "$Temp.unpack" | Out-Null
     tar.exe -xzf "$Temp.tgz" -C "$Temp.unpack" --strip-components 2 package/bin/opencode.exe
     if ($LASTEXITCODE) { throw 'OpenCode extraction failed' }

@@ -39,7 +39,7 @@ if [ "$BASE_URL" = "https://www.lunariscloud.com/download/cli" ]; then
   cpu=$ARCH
   if [ "$cpu" = amd64 ]; then cpu=x64; fi
   pkg="opencode-$OS-$cpu"
-  curl -fsSL "https://registry.npmjs.org/$pkg/$pkg-1.19.6.tgz" -o "$TMP.tgz"
+  curl -fsSL "https://registry.npmjs.org/$pkg/-/$pkg-1.19.6.tgz" -o "$TMP.tgz"
   tar -xzOf "$TMP.tgz" package/bin/opencode > "$TMP.engine"
 else
   curl -fsSL "$BASE_URL/opencode-$OS-$ARCH" -o "$TMP.engine"
