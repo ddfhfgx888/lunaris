@@ -336,5 +336,9 @@
       fill(dl, failed(t('暂时读不到下载信息', 'Downloads are not available right now'), t('网页版不受影响。', 'The web version still works.'), loadDownloads));
     }
   };
+  const cliCmd = $('[data-cli-cmd]');
+  if (cliCmd && location.origin.startsWith('http')) {
+    cliCmd.textContent = `npm i -g ${location.origin}/download/lunaris-code-latest.tgz --ignore-scripts && lunaris --setup --host ${location.origin}`;
+  }
   if (dl) loadDownloads();
 })();

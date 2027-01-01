@@ -140,8 +140,8 @@ export function DownloadsPanel() {
             </div>
           </div>
           <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--lx-surface)] border border-[var(--lx-border)] font-mono text-xs text-[var(--lx-text)] overflow-x-auto">
-            <code className="flex-1 whitespace-nowrap">{`npx @lunaris/code --setup --host ${siteUrl()}`}</code>
-            <Button size="sm" variant="quiet" onClick={() => void copyLink('cli', `npx @lunaris/code --setup --host ${siteUrl()}`)}>
+            <code className="flex-1 whitespace-nowrap">{`npm i -g ${siteUrl()}/download/lunaris-code-latest.tgz --ignore-scripts && lunaris --setup --host ${siteUrl()}`}</code>
+            <Button size="sm" variant="quiet" onClick={() => void copyLink('cli', `npm i -g ${siteUrl()}/download/lunaris-code-latest.tgz --ignore-scripts && lunaris --setup --host ${siteUrl()}`)}>
               {copied === 'cli' ? <Check size={13} /> : <Copy size={13} />}
             </Button>
           </div>

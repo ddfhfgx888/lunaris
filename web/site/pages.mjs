@@ -211,7 +211,7 @@ const download = c => `
 </section>
 <section class="wrap dl">
   <div class="dl-row"><div><h2>${c.t('网页版', 'Web')}</h2><p>${c.t('不用安装，电脑和手机的浏览器都能打开。', 'Nothing to install. Works in desktop and phone browsers.')}</p></div>${openApp(c)}</div>
-  <div class="dl-row"><div><h2>${c.t('Lunaris Code CLI（终端版）', 'Lunaris Code CLI')}</h2><p>${c.t('适合开发者的终端 AI 编程工具（Node.js 22+），默认只读计划模式，--ask 逐次确认修改，走浏览器设备码授权并与平台风控同步：<code>npx @lunaris/code --setup</code>', 'Terminal AI coding agent for developers (Node.js 22+). Read-only plan mode by default, --ask for step-by-step confirmation, browser device auth &amp; unified risk policies: <code>npx @lunaris/code --setup</code>')}</p></div><a class="btn quiet" href="${c.to('help/')}">${c.t('使用说明', 'Docs')}</a></div>
+  <div class="dl-row"><div><h2>${c.t('Lunaris Code CLI（终端版）', 'Lunaris Code CLI')}</h2><p>${c.t('适合开发者的终端 AI 编程工具（Node.js 22+），默认只读计划模式，--ask 逐次确认修改，走浏览器设备码授权并与平台风控同步：', 'Terminal AI coding agent for developers (Node.js 22+). Read-only plan mode by default, --ask for step-by-step confirmation, browser device auth &amp; unified risk policies: ')}<code data-cli-cmd>npm i -g https://www.lunariscloud.com/download/lunaris-code-latest.tgz --ignore-scripts &amp;&amp; lunaris --setup --host https://www.lunariscloud.com</code></p></div><div class="row"><a class="btn quiet" href="/download/lunaris-code-latest.tgz">${c.t('下载 CLI 包', 'Download CLI')}</a><a class="btn quiet" href="${c.to('help/')}">${c.t('使用说明', 'Docs')}</a></div></div>
   <div data-downloads aria-live="polite" aria-busy="true"></div>
   <noscript><p class="state">${c.t('客户端下载需要启用 JavaScript 才能显示。', 'Turn on JavaScript to see app downloads.')}</p></noscript>
 </section>

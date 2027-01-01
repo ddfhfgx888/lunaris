@@ -594,7 +594,7 @@ export function CodePanel() {
           {tr('在终端中运行以下命令即可通过设备码登录并接入当前站点；CLI 统一受平台风控、使用权限与 5h/7d 配额策略保护。')}
         </p>
         <code className="block px-3 py-2 rounded-lg bg-[var(--lx-bg)] border border-[var(--lx-border)] text-xs font-mono select-all break-all">
-          {`npx @lunaris/code --setup --host ${typeof location !== 'undefined' && location.origin.startsWith('http') ? location.origin : 'https://www.lunariscloud.com'}`}
+          {`npm i -g ${typeof location !== 'undefined' && location.origin.startsWith('http') ? location.origin : 'https://www.lunariscloud.com'}/download/lunaris-code-latest.tgz --ignore-scripts && lunaris --setup --host ${typeof location !== 'undefined' && location.origin.startsWith('http') ? location.origin : 'https://www.lunariscloud.com'}`}
         </code>
       </div>
       <H>{tr('Git 凭据')}</H>
