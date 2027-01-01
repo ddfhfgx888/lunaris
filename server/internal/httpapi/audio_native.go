@@ -18,10 +18,13 @@ import (
 var mandarinVoices = map[string]string{
 	"alloy": "Warm_Bestie", "echo": "Gentleman", "fable": "Unrestrained_Young_Man",
 	"nova": "Sweet_Lady", "onyx": "Reliable_Executive", "shimmer": "Mature_Woman",
+	// The Live character selector has a separate set of voice IDs.
+	"coral": "Sweet_Lady", "marin": "Warm_Bestie", "cedar": "Reliable_Executive",
+	"sage": "Mature_Woman", "verse": "Unrestrained_Young_Man", "ash": "Gentleman", "ballad": "News_Anchor",
 }
 
 func miniMaxSpeech(ctx context.Context, m *transcribeModel, key, text, voice string) (*http.Response, error) {
-	if id := mandarinVoices[voice]; id != "" {
+	if id := mandarinVoices[strings.ToLower(voice)]; id != "" {
 		voice = "Chinese (Mandarin)_" + id
 	}
 	endpoint := strings.TrimSuffix(strings.TrimRight(m.BaseURL, "/"), "/v1") + "/minimax/v1/t2a_v2"

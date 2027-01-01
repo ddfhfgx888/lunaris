@@ -54,3 +54,11 @@ func TestNativeVoiceAdapters(t *testing.T) {
 		t.Fatalf("%q %v", text, err)
 	}
 }
+
+func TestLiveVoiceAliases(t *testing.T) {
+	for _, voice := range []string{"marin", "cedar", "coral", "sage", "alloy", "verse", "shimmer", "ash", "ballad", "echo", "nova", "onyx", "fable"} {
+		if mandarinVoices[voice] == "" {
+			t.Errorf("missing MiniMax voice for %s", voice)
+		}
+	}
+}

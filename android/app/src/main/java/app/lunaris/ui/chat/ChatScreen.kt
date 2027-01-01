@@ -1117,7 +1117,7 @@ private fun Composer(
         if (!state.busy && !recording && !state.transcribing) realtime()
         if (state.busy) return
         if (onVoice != null && !recording && !state.transcribing && !state.img.on && state.model.isNotBlank()) {
-            RoundIcon(Icons.Outlined.GraphicEq, tr("实时语音对话（Live）"), c.accent.copy(alpha = 0.12f), c.accent, onClick = onVoice)
+            RoundIcon(Icons.Outlined.GraphicEq, tr("实时语音对话（Live）"), Color.Transparent, c.text2, onClick = onVoice)
         }
         if (!micAvailable) return
         if (state.transcribing) {

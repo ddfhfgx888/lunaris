@@ -215,6 +215,7 @@ fun LiveVoiceOverlay(
     var userCaption by remember { mutableStateOf("") }
     var aiCaption by remember { mutableStateOf("") }
     var audioLevel by remember { mutableFloatStateOf(0f) }
+    var speechGeneration by remember { mutableStateOf(0) }
     var pendingReplyForPrompt by remember { mutableStateOf<String?>(null) }
     var listenNonce by remember { mutableIntStateOf(0) }
 
@@ -245,6 +246,7 @@ fun LiveVoiceOverlay(
     }
 
     fun shutdownAll() {
+        speechGeneration++
         stopListeningResources()
         speech.stop()
         pendingReplyForPrompt = null
@@ -329,6 +331,7 @@ fun LiveVoiceOverlay(
         userCaption = clean
         aiCaption = ""
         lastDispatchedCueKey = ""
+        speechGeneration++
         pendingReplyForPrompt = clean
         phase = LivePhase.Thinking
         vm.send(clean)
@@ -408,7 +411,7 @@ fun LiveVoiceOverlay(
         val prompt = pendingReplyForPrompt ?: return@LaunchedEffect
         val assistant = state.path.lastOrNull()?.takeIf { it.role == "assistant" }
         val prevUser = state.path.dropLast(1).lastOrNull()
-        val matchesTurn = assistant != null && (prevUser == null || prevUser.content.text.trim() == prompt)
+        val matchesTurn = assistant != null && prevUser?.role == "user" && prevUser.content.text.trim().endsWith(prompt)
         if (matchesTurn && assistant != null && assistant.content.text.isNotBlank()) {
             val raw = assistant.content.text
             aiCaption = cleanCaption(raw)
@@ -421,19 +424,20 @@ fun LiveVoiceOverlay(
                 }
             }
         }
-        if (!state.busy) {
+        if (!state.busy && !vm.state.value.busy) {
             pendingReplyForPrompt = null
             val replyText = if (matchesTurn) cleanCaption(assistant?.content?.text.orEmpty()) else ""
-            if (replyText.isNotEmpty()) {
+            if (replyText.isNotEmpty() && !muted) {
+                val generation = speechGeneration
                 phase = LivePhase.Speaking
                 val afterSpeak: () -> Unit = {
-                    if (phase == LivePhase.Speaking) {
+                    if (generation == speechGeneration && phase == LivePhase.Speaking) {
                         if (muted) {
                             phase = LivePhase.Paused
                         } else {
                             scope.launch {
                                 delay(320)
-                                if (phase == LivePhase.Speaking && !muted) {
+                                if (generation == speechGeneration && phase == LivePhase.Speaking && !muted) {
                                     phase = LivePhase.Listening
                                     listenNonce++
                                 }
@@ -441,13 +445,16 @@ fun LiveVoiceOverlay(
                         }
                     }
                 }
+                val current = { generation == speechGeneration && phase == LivePhase.Speaking && !muted }
+                val fallback: () -> Unit = {
+                    if (current()) speech.speakLocal(replyText, onComplete = afterSpeak)
+                }
                 vm.speak(
-                    text = replyText,
+                    text = speech.stripMarkup(replyText).ifBlank { replyText },
                     onAudio = { bytes ->
-                        runCatching { speech.play(bytes, onComplete = afterSpeak) }
-                            .onFailure { speech.speakLocal(replyText, onComplete = afterSpeak) }
+                        if (current()) speech.play(bytes, onComplete = afterSpeak, onError = fallback)
                     },
-                    onFallback = { raw -> speech.speakLocal(raw, onComplete = afterSpeak) },
+                    onFallback = { fallback() },
                 )
             } else {
                 if (!muted) {
@@ -786,6 +793,7 @@ fun LiveVoiceOverlay(
                             }
                             when (phase) {
                                 LivePhase.Speaking -> {
+                                    speechGeneration++
                                     speech.stop()
                                     muted = false
                                     phase = LivePhase.Listening
@@ -1031,6 +1039,8 @@ fun LiveVoiceOverlay(
                                 listenNonce++
                             } else {
                                 muted = true
+                                speechGeneration++
+                                pendingReplyForPrompt = null
                                 stopListeningResources()
                                 speech.stop()
                                 phase = LivePhase.Paused

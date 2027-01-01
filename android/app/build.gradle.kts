@@ -12,8 +12,8 @@ android {
         applicationId = "app.lunaris"
         minSdk = 26
         targetSdk = 36
-        versionCode = 51
-        versionName = "0.1.50"
+        versionCode = 52
+        versionName = "0.1.51"
         // 自建发行版可预填服务器：-PlunarisServer=chat.example.com；邀请链接直达 App 的域名：-PlunarisAppLinkHost=…
         buildConfigField("String", "DEFAULT_SERVER", "\"${providers.gradleProperty("lunarisServer").getOrElse("")}\"")
         manifestPlaceholders["appLinkHost"] = providers.gradleProperty("lunarisAppLinkHost").getOrElse("chat.example.com")

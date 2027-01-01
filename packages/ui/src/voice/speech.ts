@@ -90,6 +90,7 @@ export async function playSpeech(
   rawText: string,
   opts: {
     voice?: string;
+    signal?: AbortSignal;
     preferServer?: boolean;
     captureStream?: boolean;
     onStart?: (info: { backend: 'server' | 'browser'; stream?: MediaStream }) => void;
@@ -104,16 +105,19 @@ export async function playSpeech(
 
   let stopped = false;
 
-  if (opts.preferServer !== false && Date.now() >= serverSpeechBackoffUntil) {
+  if (opts.preferServer !== false && (opts.captureStream || Date.now() >= serverSpeechBackoffUntil)) {
     try {
       const r = await apiRaw('/speech', {
         method: 'POST',
+        signal: opts.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: clean, voice: opts.voice || prefs.get('voice', 'alloy') }),
       });
       if (r.ok) {
         const blob = await r.blob();
-        if (stopped) return { stop: () => {}, backend: 'server' };
+        if (stopped || opts.signal?.aborted) return { stop: () => {}, backend: 'server' };
+        if (!blob.size || blob.type.includes('json') || blob.type.includes('html')) throw new Error('Invalid speech response');
+        resetServerSpeechBackoff();
         const url = URL.createObjectURL(blob);
         const audio = new Audio(url);
         let ctx: AudioContext | null = null;
@@ -122,6 +126,11 @@ export async function playSpeech(
         if (opts.captureStream) {
           try {
             ctx = new AudioContext();
+            // Never route speaker audio through a suspended context.
+            if (ctx.state !== 'running') {
+              await Promise.race([ctx.resume(), new Promise(resolve => setTimeout(resolve, 250))]);
+            }
+            if (ctx.state !== 'running') throw new Error('AudioContext suspended');
             const src = ctx.createMediaElementSource(audio);
             const dest = ctx.createMediaStreamDestination();
             src.connect(ctx.destination);
@@ -155,6 +164,7 @@ export async function playSpeech(
         audio.onended = cleanup;
         audio.onerror = cleanup;
         try {
+          if (opts.signal?.aborted) { releaseResources(); return { stop: () => {}, backend: 'server' }; }
           await audio.play();
           opts.onStart?.({ backend: 'server', stream });
           return { stop: cleanup, backend: 'server', stream };
@@ -167,11 +177,12 @@ export async function playSpeech(
         serverSpeechBackoffUntil = Date.now() + 5 * 60_000;
       }
     } catch {
+      if (opts.signal?.aborted) return { stop: () => {}, backend: 'server' };
       serverSpeechBackoffUntil = Date.now() + 60_000;
     }
   }
 
-  if (stopped) return { stop: () => {}, backend: 'browser' };
+  if (stopped || opts.signal?.aborted) return { stop: () => {}, backend: 'browser' };
 
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
     opts.onEnd?.();

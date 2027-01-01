@@ -36,7 +36,7 @@ class SpeechPlayer(private val context: Context) {
         main.post { cb?.invoke() }
     }
 
-    fun play(bytes: ByteArray, onComplete: (() -> Unit)? = null) {
+    fun play(bytes: ByteArray, onComplete: (() -> Unit)? = null, onError: (() -> Unit)? = null) {
         stop()
         val token = seq.incrementAndGet()
         val f = File(context.cacheDir, "exports/speech_$token.mp3")
@@ -71,14 +71,14 @@ class SpeechPlayer(private val context: Context) {
                     if (player === mp) player = null
                     if (activeFile === f) activeFile = null
                     f.delete()
-                    if (seq.get() == token) main.post { onComplete?.invoke() }
+                    main.post { if (seq.get() == token) (onError ?: onComplete)?.invoke() }
                     true
                 }
                 player = p
                 p.prepareAsync()
             } catch (_: Exception) {
                 f.delete()
-                if (seq.get() == token) main.post { onComplete?.invoke() }
+                main.post { if (seq.get() == token) (onError ?: onComplete)?.invoke() }
             }
         }.start()
     }
@@ -153,7 +153,7 @@ class SpeechPlayer(private val context: Context) {
         }
     }
 
-    private fun stripMarkup(s: String): String = s
+    internal fun stripMarkup(s: String): String = s
         .replace(Regex("\\[avatar:[^\\]]+]", RegexOption.IGNORE_CASE), "")
         .replace(Regex("```[\\s\\S]*?```"), " ")
         .replace(Regex("`([^`]+)`"), "$1")
