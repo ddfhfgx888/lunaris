@@ -178,6 +178,9 @@ func (s *Server) speech(w http.ResponseWriter, r *http.Request) {
 }
 
 func forwardSpeech(ctx context.Context, m *transcribeModel, apiKey, text, voice string) (*http.Response, error) {
+	if strings.HasPrefix(m.Upstream, "speech-2.") && strings.Contains(m.BaseURL, "api.openlux.ai") {
+		return miniMaxSpeech(ctx, m, apiKey, text, voice)
+	}
 	body, _ := json.Marshal(map[string]any{"model": m.Upstream, "input": text, "voice": voice, "response_format": "mp3"})
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(m.BaseURL, "/")+"/audio/speech", bytes.NewReader(body))

@@ -16,7 +16,7 @@ import { AccountSection } from './AccountMenu';
 import { openHelp } from '../lib/help';
 import { signOutAll, useAccounts, useProfile } from '../lib/accounts';
 
-export type CodeInfo = { environment: 'cloud' | 'local'; repo?: string; branch?: string; permission: 'ask' | 'auto' | 'turbo' | 'plan'; dir?: string; archive?: string; engine?: 'builtin' | 'pi' };
+export type CodeInfo = { environment: 'cloud' | 'local'; repo?: string; branch?: string; permission: 'ask' | 'auto' | 'turbo' | 'plan'; dir?: string; archive?: string; engine?: 'builtin' | 'pi' | 'opencode' };
 export type ChatItem = { id: string; title: string; pinned: boolean; updatedAt: string; mode?: 'chat' | 'code'; code?: CodeInfo | null };
 export type Theme = 'system' | 'light' | 'dark';
 export type Mode = 'chat' | 'code';

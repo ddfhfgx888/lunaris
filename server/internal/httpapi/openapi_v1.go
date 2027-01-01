@@ -200,6 +200,64 @@ func v1PurposeInput(body map[string]any) purposeInput {
 
 func keyOf(r *http.Request) *keyInfo { return r.Context().Value(keyCtx{}).(*keyInfo) }
 
+// v1Account：GET /v1/account —— 为 Lunaris Code CLI 提供只读账号与百分比配额概览（不暴露任何原始金额或管理权限）。
+func (s *Server) v1Account(w http.ResponseWriter, r *http.Request) {
+	ctx, k := r.Context(), keyOf(r)
+	var email, name string
+	_ = s.DB.QueryRow(ctx, `SELECT email, COALESCE(display_name,'') FROM users WHERE id=$1`, k.UserID).Scan(&email, &name)
+	brand := "Lunaris"
+	var brandRaw json.RawMessage
+	if s.DB.QueryRow(ctx, `SELECT value FROM settings WHERE key='brand'`).Scan(&brandRaw) == nil {
+		var bm struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(brandRaw, &bm) == nil && strings.TrimSpace(bm.Name) != "" {
+			brand = strings.TrimSpace(bm.Name)
+		}
+	}
+	g := s.planGate(ctx, k.UserID, k.OrgID)
+	planName := "Free"
+	if g.planRow != nil && strings.TrimSpace(g.planRow.Name) != "" {
+		planName = g.planRow.Name
+	}
+	q := s.quotaOf(ctx, k.UserID, g)
+	winJSON := func(ws windowStat) map[string]any {
+		usedPct, remPct := 0.0, 100.0
+		if ws.LimitMicro > 0 {
+			usedPct = min(100, float64(ws.UsedMicro)*100/float64(ws.LimitMicro))
+			remPct = max(0, 100-usedPct)
+		}
+		return map[string]any{
+			"window":       ws.Name,
+			"unlimited":    ws.LimitMicro == 0,
+			"usedPct":      usedPct,
+			"remainingPct": remPct,
+			"exceeded":     ws.exceeded(),
+			"resetAt":      ws.ResetAt,
+			"boostPercent": ws.BoostPercent,
+			"boostUntil":   ws.BonusUntil,
+		}
+	}
+	prefs := s.userPrefsMap(ctx, k.UserID)
+	codeEngine, _ := prefs["codeEngine"].(string)
+	if codeEngine == "" {
+		codeEngine = "opencode"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"brand":               brand,
+		"email":               email,
+		"name":                name,
+		"plan":                planName,
+		"codeEngine":          codeEngine,
+		"autoApprovalAllowed": s.autoApprovalAllowed(ctx),
+		"quota": map[string]any{
+			"limited": q.Limited,
+			"w5":      winJSON(q.W5),
+			"w7":      winJSON(q.W7),
+		},
+	})
+}
+
 func (s *Server) v1Models(w http.ResponseWriter, r *http.Request) {
 	k := keyOf(r)
 	rows, err := s.DB.Query(r.Context(),

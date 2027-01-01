@@ -2,6 +2,14 @@
 
 [简体中文](README.zh-CN.md)
 
+## Native CLI
+
+Run `npm run code:native` from the repository root with Go, Node.js, npm and tar installed. Launch `lunaris` from the matching platform folder in `windows/desktop/bin`. Keep the bundled `lunaris-opencode` executable alongside it. Sign in through the device page. Use `/model`, `/session` and `/diff` in the terminal workspace. Local desktop sessions use the same engine. Set `LUNARIS_TRUST_PROJECT_MCP=1` only in trusted projects to enable project MCP commands.
+
+For web distribution, run `npm run code:native -- windows-amd64 darwin-arm64 darwin-amd64 linux-amd64 linux-arm64` before `npm run build:web`. Only built pairs are included.
+
+## Legacy Pi CLI
+
 Terminal coding agent for Lunaris. Runs on **Node 24** and shares the same Pi coding engine, safety guard extension, SSE streaming, and localhost token proxy as the Lunaris Desktop client.
 
 ## Usage

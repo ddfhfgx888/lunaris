@@ -7,6 +7,7 @@ COPY web/package.json web/
 RUN npm ci --no-audit --no-fund
 COPY packages packages
 COPY web web
+COPY cli/ cli/
 RUN npm run build:web
 
 FROM golang:1.27-bookworm AS server

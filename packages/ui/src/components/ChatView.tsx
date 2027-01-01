@@ -86,7 +86,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
   brand: string; logoUrl?: string | null; email: string; displayName?: string | null;
   personalizationPref?: { nickname?: string; greetingName?: string; showGreetingName?: boolean; personaName?: string };
   balance: number; plan?: string; models: Model[]; lockedModels?: Model[]; isAdmin: boolean; orgs: OrgInfo[]; canCreateOrg?: boolean;
-  searchEnabled: boolean; searchPref?: SearchMode; sandboxEnabled: boolean; codeEngines?: { pi?: { local: boolean; cloud: boolean } }; theme: Theme; onTheme: (t: Theme) => void; focusPref?: Partial<Focus>; speechEnabled?: boolean;
+  searchEnabled: boolean; searchPref?: SearchMode; sandboxEnabled: boolean; codeEngines?: { pi?: { local: boolean; cloud: boolean }; opencode?: { local: boolean; cloud: boolean } }; theme: Theme; onTheme: (t: Theme) => void; focusPref?: Partial<Focus>; speechEnabled?: boolean;
   transcribeEnabled: boolean; researchEnabled: boolean; allowAutoApproval: boolean; toolApproval: 'ask' | 'auto' | 'turbo';
   onConsole: () => void; onSwitchOrg: (id: string) => void; onRefresh: () => void; onLogout: () => void;
 }) {
@@ -402,6 +402,24 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
     setMsgs(m => m.map(x => (x.id === aId ? { ...x, content: fn(x.content) } : x)));
   }
 
+  useEffect(() => {
+    const refresh = () => {
+      try {
+        const patch = JSON.parse(prefs.get('code', '{}'));
+        setCodeSetup(c => ({ ...c, ...patch }));
+      } catch {}
+    };
+    window.addEventListener('lunaris-code-settings', refresh);
+    return () => window.removeEventListener('lunaris-code-settings', refresh);
+  }, []);
+  const target = codeSource?.kind === 'dir' ? 'local' : 'cloud';
+  const availableEngines = {
+    pi: can('codeAgent') && !!codeEngines?.pi?.[target],
+    opencode: can('codeAgent') && isDesktopPlatform() && target === 'local' && !!codeEngines?.opencode?.local,
+  };
+  const preferred = codeSetup.engine ?? 'opencode';
+  const selectedEngine = preferred === 'pi' && availableEngines.pi ? 'pi'
+    : preferred === 'opencode' && availableEngines.opencode ? 'opencode' : 'builtin';
   async function send(text: string, opts: { voice?:boolean; parentId?: string | null; root?: boolean; editId?: string } = {}) {
     if (busy) return;
     if (!model) { setInput(v => v || text); setError(tr('当前套餐没有可用的模型，请升级套餐后再试')); return; }
@@ -418,7 +436,7 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
         const src = mode === 'code' ? codeSource : null;
         const code = mode === 'code' ? {
           environment: src?.kind === 'dir' ? 'local' : 'cloud', permission: codeSetup.permission,
-          ...(codeSetup.engine === 'pi' && can('codeAgent') && codeEngines?.pi?.[src?.kind === 'dir' ? 'local' : 'cloud'] ? { engine: 'pi' } : {}),
+          engine: selectedEngine,
           ...(src?.kind === 'archive' ? { archiveFileId: src.fileId } : {}),
           ...(src?.kind === 'repo' ? { repo: src.repo, ...(src.branch ? { branch: src.branch } : {}) } : {}),
           ...(src?.kind === 'dir' ? { dir: src.dir } : {}),
@@ -888,8 +906,8 @@ export function ChatView({ brand, logoUrl, email, displayName, personalizationPr
         onArchive: addArchive, onRepo: (repo, branch) => setCodeSource({ kind: 'repo', repo, branch }), onDir: dir => setCodeSource({ kind: 'dir', dir }),
         onRemove: () => setCodeSource(null),
         permission: chatId && chatCode ? chatCode.permission : codeSetup.permission, onPermission: pm => { const c = { ...codeSetup, permission: pm }; setCodeSetup(c); prefs.set('code', JSON.stringify(c)); },
-        engines: codeEngines?.pi && can('codeAgent') ? { pi: codeEngines.pi[codeSource?.kind === 'dir' ? 'local' : 'cloud'] } : undefined,
-        engine: codeSetup.engine ?? 'builtin', onEngine: en => { const c = { ...codeSetup, engine: en }; setCodeSetup(c); prefs.set('code', JSON.stringify(c)); },
+        engines: availableEngines,
+        engine: selectedEngine, onEngine: en => { const c = { ...codeSetup, engine: en }; setCodeSetup(c); prefs.set('code', JSON.stringify(c)); },
         chip: archUp ? <CodeSourceChip uploading name={archUp.name} onRemove={() => archCtl.current?.abort()} />
           : chatId ? (chatCode && (chatCode.archive || chatCode.repo || chatCode.dir) ? <CodeSourceChip name={chatCode.archive ?? (chatCode.repo ? repoShort(chatCode.repo) + (chatCode.branch ? `@${chatCode.branch}` : '') : chatCode.dir ?? '')} source={chatCode.archive ? { kind: 'archive', fileId: '', name: chatCode.archive } : chatCode.repo ? { kind: 'repo', repo: chatCode.repo, branch: chatCode.branch ?? '' } : null} /> : null)
           : codeSource ? <CodeSourceChip source={codeSource} onRemove={() => setCodeSource(null)} /> : null,

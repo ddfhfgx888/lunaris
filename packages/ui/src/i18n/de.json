@@ -7091,5 +7091,16 @@
   "重置提示：{0} 恢复": "Reset: {0}",
   "翻倍加成至 {0}": "Boost bis {0}",
   "{0} 重置": "Reset {0}",
-  "Free 套餐": "Free-Tarif"
+  "Free 套餐": "Free-Tarif",
+  "全屏 TUI · OpenCode 引擎 · 免 sudo": "Vollbild-TUI · OpenCode-Engine · Ohne sudo",
+  "原生零依赖终端编程工作台：自动登录、多栏 TUI（配额 / 会话 / Git / MCP / Diff 审批），并与桌面端共用内核与会话。": "Nativer Terminal-Coding-Arbeitsbereich ohne Abhängigkeiten: Auto-Login, Multi-Pane-TUI (Kontingent / Sitzungen / Git / MCP / Diffs), gemeinsam mit Desktop.",
+  "Windows PowerShell：": "Windows PowerShell: ",
+  "（支持 macOS Apple Silicon / Intel、Windows、Linux 原生二进制）。": " (native Binärdateien für macOS Apple Silicon / Intel, Windows und Linux).",
+  "执行引擎": "Ausführungs-Engine",
+  "OpenCode 完整引擎（推荐）": "OpenCode-Vollengine (Empfohlen)",
+  "Pi 极速省流引擎": "Pi Schnell- & Token-Spar-Engine",
+  "内置基础引擎": "Integrierte Basis-Engine",
+  "Lunaris Code CLI（全屏 TUI）": "Lunaris Code CLI (Vollbild-TUI)",
+  "原生全屏多栏 TUI（OpenCode 引擎，免 sudo）：输入 lunaris 自动登录并进入终端工作台，内置 5h/7d 配额侧栏、Git 变更、Diff 审批与 MCP，与桌面端共享会话。": "Natives Vollbild-Multi-Pane-TUI (OpenCode-Engine, ohne sudo): Starten Sie lunaris für automatische Anmeldung mit 5h/7d-Kontingent-Seitenleiste, Git-Änderungen, Diff-Freigaben & MCP, synchron mit Desktop.",
+  "一键安装 lunaris 终端命令": "lunaris-Terminalbefehl installieren"
 }

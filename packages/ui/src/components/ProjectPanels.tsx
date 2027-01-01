@@ -98,7 +98,7 @@ export function ThreadsPanel({ projectId, activeId, onOpen, onClose, refreshKey,
             <span className="text-[14px] font-medium truncate">{t.title || tr('子线程')}</span>
             {(t.engine === 'pi' || t.mode === 'code') && (
               <span className="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-[var(--lx-accent)]/12 text-[var(--lx-accent)]">
-                {t.engine === 'pi' ? (t.environment === 'local' ? tr('Pi 本机') : tr('Pi 云端')) : tr('编码')}
+                {t.engine === 'opencode' ? 'OpenCode' : t.engine === 'pi' ? (t.environment === 'local' ? tr('Pi 本机') : tr('Pi 云端')) : tr('编码')}
               </span>
             )}
           </span>

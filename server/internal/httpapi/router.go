@@ -643,6 +643,7 @@ func buildServer(d Deps) (*Server, http.Handler, func(context.Context)) {
 		r.Route("/v1", func(r chi.Router) {
 			r.Use(s.requireAPIKey)
 			r.Get("/models", s.v1Models)
+			r.Get("/account", s.v1Account)
 			r.Post("/chat/completions", s.v1Chat)
 		})
 	}

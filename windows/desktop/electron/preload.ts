@@ -41,6 +41,7 @@ const bridge: LunarisBridge = {
     mcpToggle: (name, on) => invoke('agent:mcp-toggle', name, on),
     mcpRestart: name => invoke('agent:mcp-restart', name),
     installRuntime: id => invoke('agent:install-runtime', id),
+    installCli: () => invoke('agent:install-cli'),
     syncSkills: () => invoke('skills:sync'),
     onRuntimeProgress: cb => listen('agent:runtime-progress', cb),
     onState: cb => listen('agent:state', cb),

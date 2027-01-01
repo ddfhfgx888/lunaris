@@ -27,6 +27,7 @@ import { migrateServer } from './serverMigrate.ts';
 import { isInside } from './agent/policy.ts';
 import { PiEngine } from './pi/engine.ts';
 import type { PiRuntime } from './pi/types.ts';
+import { OpenCodeEngine } from './opencode/engine.ts';
 import { defaultRemote, deviceState, effectiveRemoteRoots, isDeviceUuid, type RemoteConfig } from './agent/remote.ts';
 
 app.setName('Lunaris');
@@ -198,8 +199,22 @@ async function proxyApi(req: Request, url: URL): Promise<Response> {
   });
 }
 
-// ---------- 高级编码（Pi）----------
+// ---------- 高级编码（Pi + OpenCode）----------
 let pi: PiEngine | null = null;
+let opencode: OpenCodeEngine | null = null;
+
+function openCodeBinaryPath(): string | null {
+  const exe = process.platform === 'win32' ? 'lunaris.exe' : 'lunaris';
+  const candidates = [
+    app.isPackaged ? path.join(process.resourcesPath, 'bin', exe) : path.join(app.getAppPath(), 'bin', (process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : process.platform) + '-' + process.arch, exe),
+    path.join(os.homedir(), '.local', 'bin', exe),
+    path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Lunaris', 'bin', exe),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p) && fs.existsSync(path.join(path.dirname(p), process.platform === 'win32' ? 'lunaris-opencode.exe' : 'lunaris-opencode'))) return p;
+  }
+  return null;
+}
 
 /** Pi 运行时：随安装包附带在 resources/agent；开发时在 windows/desktop/agent（npm ci 装好）。缺任何一块就是不可用。 */
 function piRuntime(): PiRuntime | null {
@@ -220,36 +235,59 @@ const jsonBody = (body: Uint8Array | undefined): any => { try { return body ? JS
  *  - POST /chats：建本机 Pi 会话时记住用户选的文件夹（服务端不保存本机路径）
  */
 async function piIntercept(method: string, p: string, body: Uint8Array | undefined, sink: FetchSink, signal: AbortSignal): Promise<{ handled: boolean; sink?: FetchSink }> {
-  if (!pi || method !== 'POST') return { handled: false };
+  if ((!pi && !opencode) || method !== 'POST') return { handled: false };
   const msg = /^\/chats\/([^/?]+)\/messages$/.exec(p);
   if (msg) {
     const chatId = decodeURIComponent(msg[1]);
-    if (!(await pi.localPi(chatId))) return { handled: false };
-    const b = jsonBody(body) ?? {};
-    await pi.handleMessage(chatId, { text: b.text, model: b.model, effort: b.effort, parentId: b.parentId, root: b.root }, sink, signal);
-    return { handled: true };
+    if (opencode && await opencode.localOpenCode(chatId)) {
+      const b = jsonBody(body) ?? {};
+      await opencode.handleMessage(chatId, { text: b.text, model: b.model, effort: b.effort, parentId: b.parentId, root: b.root }, sink, signal);
+      return { handled: true };
+    }
+    if (pi && await pi.localPi(chatId)) {
+      const b = jsonBody(body) ?? {};
+      await pi.handleMessage(chatId, { text: b.text, model: b.model, effort: b.effort, parentId: b.parentId, root: b.root }, sink, signal);
+      return { handled: true };
+    }
+    return { handled: false };
   }
   const ap = /^\/chats\/([^/?]+)\/approvals$/.exec(p);
   if (ap) {
     const b = jsonBody(body);
-    if (b && typeof b.callId === 'string' && pi.answer(decodeURIComponent(ap[1]), b.callId, !!b.allow)) {
-      sink.head(204, {}); sink.end();
-      return { handled: true };
+    const chatId = decodeURIComponent(ap[1]);
+    if (b && typeof b.callId === 'string') {
+      if (opencode && await opencode.answer(chatId, b.callId, !!b.allow)) {
+        sink.head(204, {}); sink.end();
+        return { handled: true };
+      }
+      if (pi && pi.answer(chatId, b.callId, !!b.allow)) {
+        sink.head(204, {}); sink.end();
+        return { handled: true };
+      }
     }
     return { handled: false };
   }
   if (p === '/chats') {
     const b = jsonBody(body);
     const c = b?.code;
-    if (c?.engine === 'pi' && c.environment === 'local' && typeof c.dir === 'string' && c.dir) {
+    if ((c?.engine === 'pi' || c?.engine === 'opencode') && c.environment === 'local' && typeof c.dir === 'string' && c.dir) {
       const dir = path.resolve(c.dir);
+      const isOc = c.engine === 'opencode';
       let status = 0; const parts: Uint8Array[] = [];
       return { handled: false, sink: {
         head: (s, h) => { status = s; sink.head(s, h); },
         chunk: d => { parts.push(d); sink.chunk(d); },
         end: () => {
           sink.end();
-          if (status === 200 || status === 201) { try { const id = JSON.parse(Buffer.concat(parts).toString('utf8')).id; if (id) pi?.rememberDir(String(id), dir); } catch { /* 响应不是 JSON */ } }
+          if (status === 200 || status === 201) {
+            try {
+              const id = JSON.parse(Buffer.concat(parts).toString('utf8')).id;
+              if (id) {
+                if (isOc) opencode?.rememberDir(String(id), dir);
+                else pi?.rememberDir(String(id), dir);
+              }
+            } catch { /* 响应不是 JSON */ }
+          }
         },
       } };
     }
@@ -609,6 +647,7 @@ function registerIpc() {
     reRegister();
     return { skipped, errors };
   });
+  ipc.handle('agent:install-cli', () => opencode ? opencode.installCliToPath() : { ok: false, message: tr('OpenCode 引擎未初始化') });
   ipc.handle('agent:mcp-remove', async (_e, name: string) => {
     forgetModes(name, agentCfg.policy.modes);
     agentCfg.servers = agentCfg.servers.filter(s => s.name !== name);
@@ -652,12 +691,13 @@ let quitAfterPi = false;
 app.on('before-quit', e => {
   closeBrowserControl();
   saveSettings(settings); void mcp.dispose(); void conn?.stop();
-  if (quitAfterPi || !pi?.active) { pi?.killAll(); return; }
-  // 高级编码：先同步结束所有 Pi 进程树，再等撤销代理令牌的请求发完（最多 3 秒），否则令牌会一直有效到过期
+  if (quitAfterPi || (!pi?.active && !opencode?.active)) { pi?.killAll(); opencode?.killAll(); return; }
+  // 高级编码：先同步结束所有 Pi / OpenCode 进程树，再等撤销代理令牌的请求发完（最多 3 秒），否则令牌会一直有效到过期
   e.preventDefault();
   quitAfterPi = true;
-  pi.killAll();
-  void Promise.race([pi.shutdown(), new Promise(r => setTimeout(r, 3000))]).finally(() => app.quit());
+  pi?.killAll();
+  opencode?.killAll();
+  void Promise.race([Promise.all([pi?.shutdown(), opencode?.shutdown()]), new Promise(r => setTimeout(r, 3000))]).finally(() => app.quit());
 });
 
 app.whenReady().then(() => {
@@ -688,9 +728,20 @@ app.whenReady().then(() => {
     isRootAuthorized: dir => agentCfg.policy.roots.some(r => isInside([r], dir)),
     log: (...a) => console.error('[pi]', ...a),
   });
-  api.onSignedOut = () => { send('auth:signed-out'); void stopAgent(); void pi?.shutdown({ revoke: false }); };
+  opencode = new OpenCodeEngine({
+    origin: () => settings.serverUrl.replace(/\/+$/, ''),
+    authed: (method, p, body) => api.request(method, p, body),
+    fetch: (url, init) => net.fetch(url, { ...init, bypassCustomProtocolHandlers: true } as RequestInit & { bypassCustomProtocolHandlers: boolean }),
+    binaryPath: openCodeBinaryPath,
+    dataDir: () => path.join(app.getPath('userData'), 'agent'),
+    deviceId: () => conn?.deviceId,
+    clientName: `Lunaris Desktop ${app.getVersion()}`,
+    isRootAuthorized: dir => agentCfg.policy.roots.some(r => isInside([r], dir)),
+    log: (...a) => console.error('[opencode]', ...a),
+  });
+  api.onSignedOut = () => { send('auth:signed-out'); void stopAgent(); void pi?.shutdown({ revoke: false }); void opencode?.shutdown({ revoke: false }); };
   api.onLogin = () => { void startAgent(); void runSkillSync(); };
-  api.onLogout = () => { void stopAgent(); void pi?.shutdown({ revoke: false }); };
+  api.onLogout = () => { void stopAgent(); void pi?.shutdown({ revoke: false }); void opencode?.shutdown({ revoke: false }); };
   agent = new LocalAgent(agentCfg.policy, mcp, confirmViaRenderer);
   if (pi.available) {
     agent.piExecutor = (req, sig) => pi!.runSubtask(req, sig);

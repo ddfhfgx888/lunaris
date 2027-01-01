@@ -104,7 +104,7 @@ func (s *Server) createChat(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, "request.invalid", msg)
 			return
 		}
-		if cs.Engine == "pi" { // 高级编码：套餐开关 codeAgent；云端还需平台开启（见 pi_engine.go）
+		if cs.Engine == "pi" || cs.Engine == "opencode" { // 高级编码：套餐开关 codeAgent；云端还需平台开启（见 pi_engine.go）
 			if st, code, msg := s.piEngineCheck(r.Context(), c.UserID, c.OrgID, cs); st != 0 {
 				writeErr(w, st, code, msg)
 				return

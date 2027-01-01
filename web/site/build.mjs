@@ -1,7 +1,7 @@
 // 官网的静态构建：把 pages.mjs 里的页面写成 HTML，连同样式、脚本、图片和字体放进 <out>。
 // `npm run build` 会自动调用（见 ../vite.config.ts）；只改官网时可以单独运行：node web/site/build.mjs
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LANGS, PAGES, renderPage } from './pages.mjs';
@@ -13,6 +13,19 @@ export function buildSite(out = join(src, '..', 'dist', 'site')) {
   rmSync(out, { recursive: true, force: true });
   const assets = join(out, 'site-assets');
   mkdirSync(assets, { recursive: true });
+  for (const file of ['install.sh', 'install.ps1']) cpSync(join(src, '../../cli', file), join(out, file));
+  const native = join(src, '../../cli/native');
+  if (existsSync(native)) {
+    const files = readdirSync(native).filter(n => /^(lunaris|opencode)-(darwin|linux|windows)-(amd64|arm64)(\.exe)?$/.test(n));
+    const dest = join(out, 'download/cli');
+    mkdirSync(dest, { recursive: true });
+    const sums = files.map(n => {
+      cpSync(join(native, n), join(dest, n));
+      return createHash('sha256').update(readFileSync(join(native, n))).digest('hex') + '  ' + n;
+    });
+    writeFileSync(join(dest, 'SHA256SUMS'), sums.join('\n') + '\n');
+    cpSync(join(src, '../../cli/OpenCode-LICENSE.txt'), join(dest, 'OpenCode-LICENSE.txt'));
+  }
   const hash = new Map();
   const put = (name, data) => {
     mkdirSync(dirname(join(assets, name)), { recursive: true });

@@ -29,6 +29,10 @@ extraResources:
     to: agent/lunaris-guard.ts
   - from: ../../infra/sandbox/pi/command-safety.ts
     to: agent/command-safety.ts
+  - from: bin/${os}-${arch}
+    to: bin
+    filter:
+      - "**/*"
 # 用已装好的 Electron，不再另外下载一份
 electronDist: node_modules/electron/dist
 asar: true

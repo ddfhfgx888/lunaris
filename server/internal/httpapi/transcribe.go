@@ -174,6 +174,9 @@ func forwardTranscription(ctx context.Context, m *transcribeModel, apiKey, name,
 // transcriptionRequest 发一次 /audio/transcriptions（multipart），返回 200 的响应体与上游请求 ID；非 200 返回 *gateway.UpstreamError。
 // extra 是额外的表单字段（视频转写用 response_format=verbose_json 取句级时间戳）。
 func transcriptionRequest(ctx context.Context, m *transcribeModel, apiKey, name, mime string, audio []byte, lang string, extra map[string]string) ([]byte, []string, error) {
+	if vertexAudioEndpoint(m) {
+		return vertexDictation(ctx, m, apiKey, mime, audio, lang, extra["response_format"] == "verbose_json")
+	}
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	h := textproto.MIMEHeader{}

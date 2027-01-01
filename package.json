@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": ["packages/*", "web"],
   "scripts": {
+    "code:native": "node cli/build-native.mjs",
     "code:pack": "node cli/pack.mjs",
     "code": "node --experimental-transform-types --disable-warning=ExperimentalWarning cli/lunaris.mjs",
     "web": "npm --workspace web run dev",

@@ -7091,5 +7091,16 @@
   "重置提示：{0} 恢复": "초기화: {0}",
   "翻倍加成至 {0}": "{0}까지 배수 적용",
   "{0} 重置": "{0} 초기화",
-  "Free 套餐": "Free 플랜"
+  "Free 套餐": "Free 플랜",
+  "全屏 TUI · OpenCode 引擎 · 免 sudo": "전체 화면 TUI · OpenCode 엔진 · sudo 불필요",
+  "原生零依赖终端编程工作台：自动登录、多栏 TUI（配额 / 会话 / Git / MCP / Diff 审批），并与桌面端共用内核与会话。": "네이티브 무의존성 터미널 코딩 워크스페이스: 자동 로그인, 멀티 패널 TUI(할당량 / 세션 / Git / MCP / Diff 승인), 데스크톱과 코어 엔진 및 세션 공유.",
+  "Windows PowerShell：": "Windows PowerShell: ",
+  "（支持 macOS Apple Silicon / Intel、Windows、Linux 原生二进制）。": " (macOS Apple Silicon / Intel, Windows, Linux 네이티브 바이너리 지원).",
+  "执行引擎": "실행 엔진",
+  "OpenCode 完整引擎（推荐）": "OpenCode 전체 엔진 (권장)",
+  "Pi 极速省流引擎": "Pi 초고속 토큰 절약 엔진",
+  "内置基础引擎": "기본 내장 엔진",
+  "Lunaris Code CLI（全屏 TUI）": "Lunaris Code CLI (전체 화면 TUI)",
+  "原生全屏多栏 TUI（OpenCode 引擎，免 sudo）：输入 lunaris 自动登录并进入终端工作台，内置 5h/7d 配额侧栏、Git 变更、Diff 审批与 MCP，与桌面端共享会话。": "네이티브 전체 화면 멀티 패널 TUI(OpenCode 엔진, sudo 불필요): lunaris 실행 시 자동 로그인되어 5h/7d 할당량, Git 변경 사항, Diff 승인, MCP가 포함된 터미널 워크스페이스를 열며 데스크톱과 세션을 공유합니다.",
+  "一键安装 lunaris 终端命令": "lunaris 터미널 명령 원클릭 설치"
 }

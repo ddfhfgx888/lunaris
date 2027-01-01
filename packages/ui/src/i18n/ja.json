@@ -7091,5 +7091,16 @@
   "重置提示：{0} 恢复": "リセット：{0}",
   "翻倍加成至 {0}": "{0} まで倍増中",
   "{0} 重置": "{0} にリセット",
-  "Free 套餐": "Free プラン"
+  "Free 套餐": "Free プラン",
+  "全屏 TUI · OpenCode 引擎 · 免 sudo": "フルスクリーン TUI · OpenCode エンジン · sudo 不要",
+  "原生零依赖终端编程工作台：自动登录、多栏 TUI（配额 / 会话 / Git / MCP / Diff 审批），并与桌面端共用内核与会话。": "ネイティブ・ゼロ依存のターミナル開発ワークスペース：自動ログイン、マルチペイン TUI（クォータ / セッション / Git / MCP / Diff 承認）、デスクトップとエンジン・セッションを共有。",
+  "Windows PowerShell：": "Windows PowerShell：",
+  "（支持 macOS Apple Silicon / Intel、Windows、Linux 原生二进制）。": "（macOS Apple Silicon / Intel・Windows・Linux ネイティブバイナリ対応）。",
+  "执行引擎": "実行エンジン",
+  "OpenCode 完整引擎（推荐）": "OpenCode フルエンジン（推奨）",
+  "Pi 极速省流引擎": "Pi 高速・省トークンエンジン",
+  "内置基础引擎": "組み込み基本エンジン",
+  "Lunaris Code CLI（全屏 TUI）": "Lunaris Code CLI（フルスクリーン TUI）",
+  "原生全屏多栏 TUI（OpenCode 引擎，免 sudo）：输入 lunaris 自动登录并进入终端工作台，内置 5h/7d 配额侧栏、Git 变更、Diff 审批与 MCP，与桌面端共享会话。": "ネイティブ全画面マルチペイン TUI（OpenCode エンジン、sudo 不要）：lunaris を実行して自動ログインし、5h/7d クォータ・Git 変更・Diff 承認・MCP 搭載のワークスペースを起動。デスクトップとセッションを共有します。",
+  "一键安装 lunaris 终端命令": "lunaris 端末コマンドをインストール"
 }

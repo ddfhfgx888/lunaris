@@ -37,3 +37,6 @@ Thumbs.db
 .vscode/
 .claude/
 !server/internal/httpapi/testdata/**/.claude/
+
+/cli/native/
+/windows/desktop/bin/

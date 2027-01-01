@@ -55,12 +55,15 @@ func parseCodeInput(in *codeInput) (*codeSession, string) {
 	if cs.Permission != "ask" && cs.Permission != "auto" && cs.Permission != "turbo" && cs.Permission != "plan" {
 		return nil, "code.permission 只能是 ask、auto、turbo 或 plan"
 	}
+	if in.Engine == "opencode" && cs.Environment != "local" {
+		return nil, "OpenCode 仅支持本机工作目录"
+	}
 	switch in.Engine {
 	case "", "builtin":
-	case "pi":
-		cs.Engine = "pi"
+	case "pi", "opencode":
+		cs.Engine = in.Engine
 	default:
-		return nil, "code.engine 只能是 builtin 或 pi"
+		return nil, "code.engine 只能是 builtin、pi 或 opencode"
 	}
 	if cs.Repo != "" && (len(cs.Repo) > maxRepoLen || !repoRe.MatchString(cs.Repo)) {
 		return nil, "code.repo 只允许 https:// 开头的 Git 地址（最长 300 字符，不含空白与特殊字符）"
@@ -90,7 +93,7 @@ type codeInput struct {
 	Branch        string `json:"branch"`
 	Permission    string `json:"permission"`
 	ArchiveFileID string `json:"archiveFileId"` // 仅创建会话时有效，不保存
-	Engine        string `json:"engine"`        // builtin（缺省）| pi
+	Engine        string `json:"engine"`        // builtin（缺省）| pi | opencode（仅本机）
 }
 
 // archiveBundle 是校验并规范化之后、等待写入沙箱的 tar.gz（临时文件）。

@@ -32,7 +32,7 @@ func WithSite(d Deps, webDir string, next http.Handler) http.Handler {
 			return
 		}
 		clean := path.Clean("/" + p)
-		if strings.HasPrefix(clean, "/site-assets/") {
+		if strings.HasPrefix(clean, "/site-assets/") || clean == "/install.sh" || clean == "/install.ps1" || strings.HasPrefix(clean, "/download/cli/") {
 			if st, err := os.Stat(filepath.Join(dir, filepath.FromSlash(clean))); err != nil || st.IsDir() {
 				http.NotFound(w, r)
 				return

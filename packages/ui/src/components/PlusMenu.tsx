@@ -13,7 +13,8 @@ import type { CodeInfo } from './Sidebar';
 import type { PersonaRef } from '../lib/personaPrefs';
 import { cx, IncognitoIcon, MenuItem, Popover } from './ui';
 
-const ENGINES: { k: 'builtin' | 'pi'; label: string; hint: string }[] = [
+const ENGINES: { k: 'builtin' | 'pi' | 'opencode'; label: string; hint: string }[] = [
+  { k: 'opencode', label: 'OpenCode', hint: tr('OpenCode 完整引擎（推荐）') },
   { k: 'builtin', label: tr('内置'), hint: tr('默认引擎，网页、手机、桌面都能用') },
   { k: 'pi', label: tr('高级编码'), hint: tr('更擅长长程任务：精确编辑、上下文压缩') },
 ];
@@ -25,7 +26,7 @@ export type CodePlus = {
   onPickArchive: () => void; onRepo: (repo: string, branch: string) => void; onDir: (dir: string) => void; onRemove: () => void;
   permission: CodeInfo['permission']; onPermission: (p: CodeInfo['permission']) => void; desktop: boolean;
   /** 执行引擎：只有后端 / 套餐可用时传 engines（pi = 当前环境下能否选“高级编码”） */
-  engines?: { pi?: boolean }; engine?: 'builtin' | 'pi'; onEngine?: (e: 'builtin' | 'pi') => void;
+  engines?: { pi?: boolean; opencode?: boolean }; engine?: 'builtin' | 'pi' | 'opencode'; onEngine?: (e: 'builtin' | 'pi' | 'opencode') => void;
 };
 
 export type PlusData = {
@@ -257,9 +258,9 @@ export function PlusMenu(p: Props) {
               <PermissionMenuList title="" items={PERMISSIONS} value={cp.permission} onSelect={k => cp.onPermission(k)} />
             </Sub>
           )}
-          {cp && !cp.started && cp.engines?.pi && cp.onEngine && (
+          {cp && !cp.started && (cp.engines?.pi || cp.engines?.opencode) && cp.onEngine && (
             <Sub id="codeengine" {...subProps} icon={<Terminal size={17} />} title={tr('引擎')} count={ENGINES.find(x => x.k === cp.engine)?.label}>
-              {ENGINES.map(x => <MenuItem key={x.k} className={row} title={x.label} hint={x.hint} right={x.k === (cp.engine ?? 'builtin') ? <Check size={15} /> : undefined} onClick={() => cp.onEngine?.(x.k)} />)}
+              {ENGINES.filter(x => x.k === 'builtin' || cp.engines?.[x.k]).map(x => <MenuItem key={x.k} className={row} title={x.label} hint={x.hint} right={x.k === (cp.engine ?? 'builtin') ? <Check size={15} /> : undefined} onClick={() => cp.onEngine?.(x.k)} />)}
             </Sub>
           )}
           <Sep />

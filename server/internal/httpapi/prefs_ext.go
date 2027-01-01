@@ -37,6 +37,7 @@ type extPrefsIn struct {
 	AutoImageGen      *bool              `json:"autoImageGen"`      // 对话中自动生图，默认开
 	AllowExtraUsage   *bool              `json:"allowExtraUsage"`   // 套餐窗口用完后允许使用额外用量积分，默认关
 	RemoteSaveResults *bool              `json:"remoteSaveResults"` // 远程控制的结果是否保存到历史（截断版），默认开；关闭后只存摘要
+	CodeEngine        *string            `json:"codeEngine"`        // Code 默认引擎：opencode | pi | builtin，空恢复默认
 }
 
 // validate 返回要写入的键值（nil 值表示删除该键）与错误信息（空表示通过）。
@@ -76,6 +77,16 @@ func (p extPrefsIn) validate() (map[string]any, string) {
 			set["searchMode"] = *p.SearchMode
 		default:
 			return nil, "searchMode 只能是 auto、on 或 off"
+		}
+	}
+	if p.CodeEngine != nil {
+		switch *p.CodeEngine {
+		case "":
+			set["codeEngine"] = nil
+		case "opencode", "pi", "builtin":
+			set["codeEngine"] = *p.CodeEngine
+		default:
+			return nil, "codeEngine 只能是 opencode、pi 或 builtin"
 		}
 	}
 	for k, v := range map[string]*bool{"searchHistory": p.SearchHistory, "renewalReminder": p.RenewalReminder, "generateFromChats": p.GenerateFromChats, "includeSensitive": p.IncludeSensitive, "allowExtraUsage": p.AllowExtraUsage, "autoImageGen": p.AutoImageGen, "remoteSaveResults": p.RemoteSaveResults} {

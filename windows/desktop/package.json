@@ -1,17 +1,17 @@
 {
   "name": "lunaris-desktop",
   "private": true,
-  "version": "0.2.38",
+  "version": "0.2.39",
   "description": "Lunaris 桌面端（Windows / macOS Electron 壳 + 共用界面包 @lunaris/ui）",
   "main": "dist-electron/main.cjs",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "electron .",
-    "dist": "node scripts/build.mjs && electron-builder --config electron-builder.yml --publish never",
-    "dist:mac": "node scripts/build.mjs && electron-builder --config electron-builder.yml --mac zip --arm64 --x64 --publish never",
+    "dist": "npm --prefix ../.. run code:native && node scripts/build.mjs && electron-builder --config electron-builder.yml --publish never",
+    "dist:mac": "npm --prefix ../.. run code:native -- darwin-arm64 darwin-amd64 && node scripts/build.mjs && electron-builder --config electron-builder.yml --mac zip --arm64 --x64 --publish never",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test --test-force-exit electron/agent/agent.test.ts electron/agent/command-safety.test.ts electron/skills.test.ts electron/serverMigrate.test.ts electron/agent/remote.test.ts electron/pi/pi.test.ts electron/pi/engine.test.ts electron/oauth.test.ts electron/deeplink.test.ts electron/updaterMac.test.ts electron/api.test.ts",
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test --test-force-exit electron/agent/agent.test.ts electron/agent/command-safety.test.ts electron/skills.test.ts electron/serverMigrate.test.ts electron/agent/remote.test.ts electron/pi/pi.test.ts electron/pi/engine.test.ts electron/opencode/engine.test.ts electron/oauth.test.ts electron/deeplink.test.ts electron/updaterMac.test.ts electron/api.test.ts",
     "test:isolation": "node scripts/build.mjs && node scripts/isolation-e2e.mjs"
   },
   "dependencies": {

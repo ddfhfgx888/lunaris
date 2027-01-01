@@ -25,6 +25,12 @@ export function syncFromServer(p?: Record<string, unknown>) {
     const v = r ? p[r] : undefined;
     if (typeof v === 'string' && v) { prefs.set(k, v); document.documentElement.dataset[attr[k]] = v; }
   }
+  if (p.codeEngine === 'opencode' || p.codeEngine === 'pi' || p.codeEngine === 'builtin') {
+    let code = {};
+    try { code = JSON.parse(prefs.get('code', '{}')); } catch {}
+    prefs.set('code', JSON.stringify({ ...code, engine: p.codeEngine }));
+    window.dispatchEvent(new Event('lunaris-code-settings'));
+  }
   if (typeof p.voice === 'string' && p.voice) prefs.set('voice', p.voice);
   if (typeof p.dictationLang === 'string' && p.dictationLang) prefs.set('dictationLang', p.dictationLang);
 }

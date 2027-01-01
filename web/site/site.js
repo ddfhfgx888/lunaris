@@ -338,7 +338,11 @@
   };
   const cliCmd = $('[data-cli-cmd]');
   if (cliCmd && location.origin.startsWith('http')) {
-    cliCmd.textContent = `npm i -g ${location.origin}/download/lunaris-code-latest.tgz --ignore-scripts && lunaris --setup --host ${location.origin}`;
+    cliCmd.textContent = `curl -fsSL ${location.origin}/install.sh | sh && "$HOME/.local/bin/lunaris"`;
+  }
+  const cliWin = $('[data-cli-win]');
+  if (cliWin && location.origin.startsWith('http')) {
+    cliWin.textContent = `irm ${location.origin}/install.ps1 | iex`;
   }
   if (dl) loadDownloads();
 })();

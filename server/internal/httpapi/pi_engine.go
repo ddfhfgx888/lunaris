@@ -550,7 +550,7 @@ func (s *Server) engineMessages(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "chat.not_found", "对话不存在")
 		return
 	}
-	if cs := loadCode(codeRaw); cs == nil || cs.Engine != "pi" || cs.Environment != "local" {
+	if cs := loadCode(codeRaw); cs == nil || (cs.Engine != "pi" && cs.Engine != "opencode") || cs.Environment != "local" {
 		writeErr(w, http.StatusBadRequest, "request.invalid", "只有本机的高级编码会话可以写回引擎消息")
 		return
 	}
@@ -596,7 +596,11 @@ func (s *Server) engineMessages(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "message.invalid_parent", "父消息无效")
 		return
 	}
-	ab, _ := json.Marshal(map[string]any{"text": strings.TrimSpace(in.Text), "reasoning": in.Reasoning, "error": trunc(in.Error, 500), "steps": steps, "engine": "pi"})
+	eng := "pi"
+	if cs := loadCode(codeRaw); cs != nil && cs.Engine != "" {
+		eng = cs.Engine
+	}
+	ab, _ := json.Marshal(map[string]any{"text": strings.TrimSpace(in.Text), "reasoning": in.Reasoning, "error": trunc(in.Error, 500), "steps": steps, "engine": eng})
 	if err := tx.QueryRow(ctx, `INSERT INTO messages (chat_id,parent_id,role,content,model_slug,status,input_tokens,output_tokens) VALUES ($1,$2,'assistant',$3,NULLIF($4,''),$5,$6,$7) RETURNING id`,
 		chatID, userID, ab, trunc(in.Model, 100), in.Status, max(in.InputTokens, 0), max(in.OutputTokens, 0)).Scan(&asstID); err != nil {
 		writeErr(w, http.StatusInternalServerError, "internal", "服务器错误")

@@ -12,3 +12,10 @@ server/data
 **/.env.*
 **/*.pem
 **/*.ppk
+
+!cli
+cli/*
+!cli/native
+!cli/install.sh
+!cli/install.ps1
+!cli/OpenCode-LICENSE.txt

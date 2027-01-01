@@ -9,7 +9,7 @@ import (
 )
 
 // prefKeys 是允许出现在 /me/preferences 与导出里的偏好键（不含任何密钥）。
-var prefKeys = []string{"memory", "toolApproval", "focus", "locale", "voice", "dictationLang", "fontUi", "fontReply", "motion", "searchMode", "searchHistory", "generateFromChats", "includeSensitive", "defaultModels", "modelLines", "autoImageGen", "remoteSaveResults", "personalization"}
+var prefKeys = []string{"memory", "toolApproval", "focus", "locale", "voice", "dictationLang", "fontUi", "fontReply", "motion", "searchMode", "searchHistory", "generateFromChats", "includeSensitive", "defaultModels", "modelLines", "autoImageGen", "remoteSaveResults", "personalization", "codeEngine"}
 
 func (s *Server) userPrefsMap(ctx context.Context, uid string) map[string]any {
 	var raw json.RawMessage

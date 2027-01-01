@@ -202,7 +202,7 @@ func (s *Server) generate(ctx context.Context, p genReq, begin func() emitter) (
 		if !gate.feature("code") {
 			return nil, failf(http.StatusForbidden, "plan.feature_disabled", "当前套餐不包含"+featureLabel("code"))
 		}
-		if cs.Engine == "pi" { // 高级编码：云端由后端在沙箱里驱动 Pi；本机由桌面端运行 Pi，结果经 engine-messages 写回
+		if cs.Engine == "pi" || cs.Engine == "opencode" { // 高级编码：云端由后端在沙箱里驱动 Pi；本机由桌面端运行 OpenCode/Pi，结果经 engine-messages 写回
 			return s.generatePi(ctx, p, cs, leaf, title, kind, begin)
 		}
 		switch {

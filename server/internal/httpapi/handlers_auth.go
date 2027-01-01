@@ -45,8 +45,11 @@ func (s *Server) bootstrap(w http.ResponseWriter, r *http.Request) {
 		"videoUnderstanding": s.videoAvailable(ctx),
 		"allowAutoApproval":  s.autoApprovalAllowed(ctx),
 		"sandboxConfigured":  s.sandboxNodesOK(ctx),
-		// Code 会话可选的执行引擎：pi = “高级编码”。local 由桌面端运行（总是可选，套餐开关另看 /me/plan 的 codeAgent）；cloud 需平台开启并有沙箱节点
-		"codeEngines": map[string]any{"pi": map[string]bool{"local": true, "cloud": s.piCloudEnabled(ctx) && s.sandboxNodesOK(ctx)}},
+		// Code 会话可选的执行引擎：opencode = “Lunaris Code (OpenCode)”、pi = “极速省流 (Pi)”。local 由桌面端运行；cloud 需平台开启并有沙箱节点
+		"codeEngines": map[string]any{
+			"opencode": map[string]bool{"local": true, "cloud": false},
+			"pi":       map[string]bool{"local": true, "cloud": s.piCloudEnabled(ctx) && s.sandboxNodesOK(ctx)},
+		},
 		"orgCreation": s.orgCreationPolicy(ctx),
 		"defaults":    s.visibleDefaults(ctx),
 		"support":     s.supportPublicBootstrap(w, ctx),

@@ -611,7 +611,7 @@ data class Connector(
 data class NamedItem(val id: String, val name: String = "", val defaultModel: String? = null)
 
 @Serializable
-data class Preferences(val memory: Boolean? = null, val toolApproval: String? = null)
+data class Preferences(val memory: Boolean? = null, val toolApproval: String? = null, val codeEngine: String? = null)
 
 @Serializable
 data class ApiErrorBody(val code: String = "error", val message: String = tr("请求失败"))

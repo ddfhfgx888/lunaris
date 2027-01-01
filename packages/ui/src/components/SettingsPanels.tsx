@@ -569,12 +569,29 @@ export function FocusPanel({ focus, onSaved }: { focus: Focus; onSaved: (f: Focu
 
 export function CodePanel() {
   const read = () => { try { return JSON.parse(prefs.get('code', '{}')); } catch { return {}; } };
-  const [c, setC] = useState<{ environment?: string; permission?: string }>(read);
+  const [c, setC] = useState<{ environment?: string; permission?: string; engine?: string }>(read);
   const [git, setGit] = useState({ username: '', token: '', name: '', email: '' });
   const [gitSet, setGitSet] = useState<boolean | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [cliMsg, setCliMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => { api<{ configured: boolean; username?: string; name?: string; email?: string }>('/me/git').then(r => { setGitSet(r.configured); setGit(g => ({ ...g, username: r.username ?? '', name: r.name ?? '', email: r.email ?? '' })); }).catch(() => setGitSet(null)); }, []);
-  const save = (n: typeof c) => { setC(n); prefs.set('code', JSON.stringify({ ...read(), ...n })); };
+  const save = (n: typeof c) => { setC(n); prefs.set('code', JSON.stringify({ ...read(), ...n })); window.dispatchEvent(new Event('lunaris-code-settings')); };
+  const saveEngine = (engine: string) => {
+    save({ ...c, engine });
+    void savePrefs({ codeEngine: engine }).catch(e => setMsg({ ok: false, text: failMsg(e) }));
+  };
+  const installCli = async () => {
+    setCliMsg(null);
+    const fn = (window as unknown as { lunaris?: { agent?: { installCli?: () => Promise<{ ok: boolean; message: string }> } } }).lunaris?.agent?.installCli;
+    if (!fn) return;
+    try {
+      const r = await fn();
+      setCliMsg({ ok: r.ok, text: r.message });
+    } catch (e) {
+      setCliMsg({ ok: false, text: failMsg(e) });
+    }
+  };
+  const origin = typeof location !== 'undefined' && location.origin.startsWith('http') ? location.origin : 'https://www.lunariscloud.com';
   async function saveGit(e: React.FormEvent) {
     e.preventDefault(); setMsg(null);
     try { await api('/me/git', 'PUT', git); setGitSet(true); setGit({ ...git, token: '' }); setMsg({ ok: true, text: tr('已保存') }); } catch (x) { setMsg({ ok: false, text: failMsg(x) }); }
@@ -587,15 +604,27 @@ export function CodePanel() {
     <div>
       <H>{tr('新会话默认值')}</H>
       <SettingRow label={tr('运行环境')}><select className={pick} aria-label={tr('运行环境')} value={c.environment ?? 'cloud'} onChange={e => save({ ...c, environment: e.target.value })}><option value="cloud">{tr('云端沙箱')}</option>{isDesktopPlatform() && <option value="local">{tr('本机')}</option>}</select></SettingRow>
+      <SettingRow label={tr('执行引擎')}><select className={pick} aria-label={tr('执行引擎')} value={c.engine ?? 'opencode'} onChange={e => saveEngine(e.target.value)}><option value="opencode">{tr('OpenCode 完整引擎（推荐）')} · {tr('本机')}</option><option value="pi">{tr('Pi 极速省流引擎')}</option><option value="builtin">{tr('内置基础引擎')}</option></select></SettingRow>
       <SettingRow label={tr('权限模式')}><select className={pick} aria-label={tr('权限模式')} value={c.permission ?? 'ask'} onChange={e => save({ ...c, permission: e.target.value })}>{PERMISSIONS.map(p => <option key={p.k} value={p.k}>{p.label}</option>)}</select></SettingRow>
-      <H>{tr('Lunaris Code CLI（命令行）')}</H>
+      <H>{tr('Lunaris Code CLI（全屏 TUI）')}</H>
       <div className="p-4 rounded-xl bg-[var(--lx-card)] mb-3 flex flex-col gap-2">
         <p className="text-[13px] text-[var(--lx-text-2)] m-0">
-          {tr('在终端中运行以下命令即可通过设备码登录并接入当前站点；CLI 统一受平台风控、使用权限与 5h/7d 配额策略保护。')}
+          {tr('原生全屏多栏 TUI（OpenCode 引擎，免 sudo）：输入 lunaris 自动登录并进入终端工作台，内置 5h/7d 配额侧栏、Git 变更、Diff 审批与 MCP，与桌面端共享会话。')}
         </p>
+        <div className="text-[11.5px] text-[var(--lx-text-3)]">macOS / Linux</div>
         <code className="block px-3 py-2 rounded-lg bg-[var(--lx-bg)] border border-[var(--lx-border)] text-xs font-mono select-all break-all">
-          {`npm i -g ${typeof location !== 'undefined' && location.origin.startsWith('http') ? location.origin : 'https://www.lunariscloud.com'}/download/lunaris-code-latest.tgz --ignore-scripts && lunaris --setup --host ${typeof location !== 'undefined' && location.origin.startsWith('http') ? location.origin : 'https://www.lunariscloud.com'}`}
+          {`curl -fsSL ${origin}/install.sh | sh && "$HOME/.local/bin/lunaris"`}
         </code>
+        <div className="text-[11.5px] text-[var(--lx-text-3)] mt-1">Windows PowerShell</div>
+        <code className="block px-3 py-2 rounded-lg bg-[var(--lx-bg)] border border-[var(--lx-border)] text-xs font-mono select-all break-all">
+          {`irm ${origin}/install.ps1 | iex`}
+        </code>
+        {isDesktopPlatform() && (
+          <div className="flex items-center gap-3 pt-1">
+            <Button size="sm" variant="primary" onClick={() => void installCli()}>{tr('一键安装 lunaris 终端命令')}</Button>
+            <Note m={cliMsg} />
+          </div>
+        )}
       </div>
       <H>{tr('Git 凭据')}</H>
       <p className="text-[13px] text-[var(--lx-text-2)] mb-3">{tr('用于在云端会话里提交和推送。令牌加密保存，保存后不会再显示。')}{gitSet ? tr('当前已配置。') : ''}</p>

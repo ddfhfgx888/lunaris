@@ -38,7 +38,7 @@ type Boot = AuthBoot & {
   transcribeConfigured?: boolean; speechConfigured?: boolean; researchConfigured?: boolean; allowAutoApproval?: boolean;
   billing?: { currency: string; symbol: string; enabled?: boolean };
   /** Code 会话可选引擎：pi = 高级编码（local 由桌面端运行；cloud 需平台开放） */
-  codeEngines?: { pi?: { local: boolean; cloud: boolean } };
+  codeEngines?: { pi?: { local: boolean; cloud: boolean }; opencode?: { local: boolean; cloud: boolean } };
   /** 平台是否允许普通用户自助创建团队组织 */
   orgCreation?: { enabled: boolean; maxPerUser: number };
   /** 客服系统公开配置 */

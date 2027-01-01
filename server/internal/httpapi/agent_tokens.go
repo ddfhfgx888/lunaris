@@ -133,8 +133,8 @@ func (s *Server) requireAgentToken(next http.Handler, w http.ResponseWriter, r *
 		return
 	}
 	defer done()
-	if scope != agentScopeChat || (r.URL.Path != "/v1/chat/completions" && r.URL.Path != "/v1/models") {
-		oaiErr(w, http.StatusForbidden, "insufficient_scope", "代理令牌只能调用 /v1/chat/completions 与 /v1/models")
+	if scope != agentScopeChat || (r.URL.Path != "/v1/chat/completions" && r.URL.Path != "/v1/models" && r.URL.Path != "/v1/account") {
+		oaiErr(w, http.StatusForbidden, "insufficient_scope", "代理令牌只能调用 /v1/chat/completions、/v1/models 与 /v1/account")
 		return
 	}
 	if !s.teamAccessOK(ctx, k.UserID, k.OrgID) {

@@ -1,5 +1,16 @@
 # Lunaris Code
 
+## 原生终端与桌面端
+
+在仓库根目录运行 `npm run code:native`。构建需要 Go、Node.js、npm 和 tar。Windows x64 的入口是 `windows/desktop/bin/win-x64/lunaris.exe`，请保留同目录的 `lunaris-opencode.exe`。首次运行会打开设备授权页，登录后进入全屏工作台。桌面端新建编码会话时选择本机目录即可使用 OpenCode，云端继续使用已有引擎。
+
+- 在工作目录运行 `lunaris`。用 `/model` 切换模型，`/session` 恢复同目录会话，`/diff` 查看变更。默认使用 ask 权限。
+- 本机登录凭据保存在 `~/.lunaris/auth.json`，会话记录位于 `~/.lunaris/sessions`。桌面端使用自己的登录态。全局 MCP 配置位于 `~/.lunaris/mcp.json`，仅在信任项目时设置 `LUNARIS_TRUST_PROJECT_MCP=1` 读取项目的 `.mcp.json`。
+- 发布前运行 `npm run code:native -- windows-amd64 darwin-arm64 darwin-amd64 linux-amd64 linux-arm64`，再运行 `npm run build:web`。官网构建会复制 `cli/native` 中已有的二进制文件。请检查各平台下载文件齐全。
+- 测试时设置 `TEST_OC` 指向 OpenCode 可执行文件，在 `cli/app` 运行 `go test ./... -count=1`。设置 `TEST_LUNARIS_BIN` 指向配套的 lunaris 可执行文件，在 `windows/desktop` 运行 `npm test` 验证桌面桥接。
+
+## 旧版 Pi 命令行
+
 在源码仓库根目录使用 Node 24 和 npm。CLI 与桌面端复用同一版本的 Pi、权限扩展、流式输出和本地转发。命令在本机项目目录执行。
 
 ```sh

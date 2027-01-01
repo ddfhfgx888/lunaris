@@ -129,6 +129,8 @@ export interface LunarisBridge {
     mcpRestart(name: string): Promise<string | null>;
     /** 下载并安装托管的 bun / uv；返回错误信息，成功返回 null */
     installRuntime(id: 'bun' | 'uv'): Promise<string | null>;
+    /** 一键将内嵌的 lunaris 终端命令安装到用户 PATH（免 sudo） */
+    installCli(): Promise<{ ok: boolean; path?: string; message: string }>;
     /** 把已启用的技能下载到本机技能目录，返回结果说明 */
     syncSkills(): Promise<string>;
     onRuntimeProgress(cb: (p: { id: 'bun' | 'uv'; text: string }) => void): () => void;
