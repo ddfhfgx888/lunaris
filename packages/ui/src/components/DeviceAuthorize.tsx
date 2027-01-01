@@ -8,7 +8,7 @@ import { fieldCls, fieldStyle } from './ui';
 type Info = { userCode: string; clientName: string; scope: string; status: 'pending' | 'approved' | 'denied' | 'consumed'; expiresAt: string };
 
 export function DeviceAuthorize({ brand, onDone }: { brand: string; onDone: () => void }) {
-  const [code, setCode] = useState(() => new URLSearchParams(location.search).get('user_code') ?? '');
+  const [code, setCode] = useState(() => (new URLSearchParams(location.search).get('user_code') ?? '').trim().split(/\s+/)[0] ?? '');
   const [info, setInfo] = useState<Info | null>(null);
   const [msg, setMsg] = useState('');
   const [result, setResult] = useState<'approved' | 'denied' | null>(null);
@@ -16,8 +16,10 @@ export function DeviceAuthorize({ brand, onDone }: { brand: string; onDone: () =
 
   const lookup = async (c = code) => {
     setMsg(''); setInfo(null);
-    if (!c.trim()) return;
-    try { setInfo(await api<Info>(`/agent/device?userCode=${encodeURIComponent(c.trim())}`)); }
+    const cleaned = c.trim().split(/\s+/)[0] ?? '';
+    if (!cleaned) return;
+    if (cleaned !== c) setCode(cleaned);
+    try { setInfo(await api<Info>(`/agent/device?userCode=${encodeURIComponent(cleaned)}`)); }
     catch (e) { setMsg(e instanceof ApiError ? e.message : tr('查询失败')); }
   };
   useEffect(() => { if (code) lookup(code); }, []); // 链接里带了 user_code 时直接查

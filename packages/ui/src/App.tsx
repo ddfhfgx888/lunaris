@@ -303,7 +303,7 @@ function LunarisAppInner({ host }: LunarisAppProps) {
           auth={boot} initialError={authErr} initialEmail={relogin || undefined}
           footer={boot.needsSetup ? null : <SavedAccountsOnLogin adding={addingAccount()} onRelogin={setRelogin}
             onBack={() => { cancelAddAccount().then(ok => { if (!ok) { clearAddingFlag(); rerender(n => n + 1); } }).catch(e => { clearAddingFlag(); rerender(n => n + 1); showToast(e instanceof Error ? e.message : tr('切换失败'), 'err'); }); }} />}
-          onDone={() => { if (invite && !hasTokens()) return; setAuthErr(''); history.replaceState(null, '', location.pathname + (/^#settings\//.test(location.hash) ? location.hash : '')); load(); }} />
+          onDone={() => { if (invite && !hasTokens()) return; setAuthErr(''); const keepSearch = (location.pathname === '/device' || location.pathname === '/app/device') ? location.search : ''; history.replaceState(null, '', location.pathname + keepSearch + (/^#settings\//.test(location.hash) ? location.hash : '')); load(); }} />
         <SupportWidget isLoggedIn={false} config={boot.support} brandName={brand} source="login" />
       </>
     );

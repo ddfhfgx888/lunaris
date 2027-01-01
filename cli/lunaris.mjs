@@ -51,7 +51,7 @@ async function auth(origin) {
   if(!token) {
     const d=await post('code',{client_name:'Lunaris Code CLI',scope:'v1:chat'});
     if(!d.device_code || !d.user_code) throw Error('未取得设备码');
-    console.error('在浏览器登录并核对设备码',origin+'/device?user_code='+encodeURIComponent(d.user_code),clean(d.user_code));
+    console.error(`请在浏览器打开以下链接登录并授权：\n  ${origin}/app/device?user_code=${encodeURIComponent(d.user_code)}\n设备码：${clean(d.user_code)}`);
     const until=Date.now()+(Number(d.expires_in)||300)*1000;
     let seconds=Math.max(1, Number(d.interval)||5);
     while(Date.now()<until){
